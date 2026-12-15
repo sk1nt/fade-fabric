@@ -1,0 +1,46 @@
+__pycache__/
+*.py[cod]
+.venv/
+.uv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Run artifacts are the product, and they are big, host-specific and unbounded.
+# They live on disk under results/ and are never committed; the committed record
+# of a measurement is docs/ops/*.md, which cites the run directory by name.
+results/
+
+# Vendored benchmark builds, pinned by SHA in each run's build.json.
+third_party/
+
+# Local-only inventories (hostnames, IPs, jump paths) and operator scratch.
+config/hosts.local.json
+config/secrets.env
+var/
+*.swp
+
+# libgds writes cufile.log into the cwd of whatever touched the GDS probe. It is a
+# target-side side effect, not an artifact of a run.
+cufile.log
+/var/
+
+# Personal prep, drills and scratch notes stay private. This repository is public
+# MIT: a layout page cites the public product record, and nothing tracked here carries
+# the private reasoning behind it.
+docs/drills/
+drills/
+prep/
+scratch/
+*.drill.md
+
+# The built Go binary; rebuilt by make/ci, never committed.
+bin/fab
+
+# `go build` at the repo root drops the binary here; never committed.
+/fab
+
+# The generated knowledge graph, rebuilt on demand by the hooks; never committed.
+graphify-out/

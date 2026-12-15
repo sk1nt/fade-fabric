@@ -1,0 +1,281 @@
+{
+  "schema": "fade-fabric.design.v1",
+  "id": "amd-instinct-mi350x-scale-out",
+  "title": "AMD Instinct MI350X cluster, scale-out plane, top to bottom",
+  "comment": [
+    "The MI350X/MI355X generation at twice the MI300X node count. The published shape is",
+    "unchanged in the parts this sheet models: eight accelerators per node, eight 400G",
+    "NICs, rail-optimised, two-tier Clos at radix 64. What changes is the node power",
+    "class and the cooling consequence, so the same fabric arithmetic yields a different",
+    "rack verdict. The NIC list for this generation is RoCE-only (the AMD validation",
+    "matrix); UALoE scale-up is not modeled here."
+  ],
+  "target_gpus": 4096,
+  "node": {
+    "name": "8 x AMD Instinct MI350X, one 400G NIC per GPU",
+    "gpus": 8,
+    "nics": 8,
+    "nic_gbps": 400,
+    "rails": 8,
+    "pcie": "Gen5 x16, one GPU per root complex",
+    "scale_up": "Infinity Fabric (XGMI) full-mesh domain inside the node; UALoE is the next-generation scale-up domain and is not this sheet",
+    "mtu": 9216,
+    "pmtu": 9000,
+    "gpu_nic": "one NIC per GPU behind the same PCIe switch; GPU-to-NIC locality is the rail"
+  },
+  "underlay": {
+    "platform": "25.6 Tbps leaf/spine, 64 x 400G",
+    "leaf_radix": 64,
+    "spine_radix": 64,
+    "uplink_gbps": 400,
+    "downlink_gbps": 400,
+    "oversubscription": 1,
+    "uplink_min": 2,
+    "mtu": 9216,
+    "routing": "eBGP per leaf, unnumbered, ECMP; EVPN type-2/type-3 for tenant segments",
+    "plane": "scale-out (east-west) plane; scale-up stays in the node",
+    "alternatives": [
+      {
+        "radix": 32,
+        "platform": "12.8 Tbps, 32 x 400G",
+        "note": "cheaper gear; 16 nodes per leaf set"
+      },
+      {
+        "radix": 128,
+        "platform": "51.2 Tbps, 128 x 400G",
+        "note": "64 nodes per leaf set, fewer switches"
+      },
+      {
+        "radix": 144,
+        "platform": "57.6 Tbps, 144 x 400G",
+        "note": "72 nodes per leaf set; chassis class"
+      }
+    ]
+  },
+  "rack": {
+    "nodes_per_rack": 1,
+    "power_feed": "A/B busbar, 415 V three-phase",
+    "cooling_note": "liquid cooling is required by the node power class; the design prints mixed or DLC rather than inventing a number"
+  },
+  "assumptions": {
+    "per_node_kw": 10.0,
+    "air_ceiling_kw_per_rack": 15.0,
+    "dlc_threshold_kw_per_rack": 20.0,
+    "pue": 1.3,
+    "verify_with": "gpu.power_limit_w",
+    "note": "The node kW figure is a planning assumption (eight accelerator board-power figures plus a host allowance), not a measurement. It is replaced by the census value named in verify_with on the first node built."
+  },
+  "tenants": {
+    "count": 16,
+    "vnis_per_tenant": 2,
+    "vni_base": 1010,
+    "vni_step": 100,
+    "rt_base": 65000,
+    "vrf_pattern": "vrf-{tenant}",
+    "quota_classes": [
+      "bare-metal",
+      "partition"
+    ],
+    "qos_classes": [
+      "gold-training",
+      "silver-storage",
+      "best-effort"
+    ],
+    "isolation": "VRF per tenant, VNI per L2 segment, RT import/export pair per tenant"
+  },
+  "layers": [
+    {
+      "id": "power-cooling",
+      "title": "Utility, power and cooling",
+      "practices": [
+        "intake-cooling-threshold",
+        "intake-power-headroom",
+        "rack-rail-density"
+      ],
+      "notes": [
+        "One node per rack is a power decision, not a space decision; the cooling class follows from the census wattage."
+      ]
+    },
+    {
+      "id": "node",
+      "title": "The 8-GPU MI350X node",
+      "practices": [
+        "node-gpu-per-root",
+        "node-gpu-nic-locality",
+        "nic-count-from-the-shape",
+        "rail-optimised-wiring"
+      ],
+      "notes": [
+        "Eight NICs follow from the shape; the validated NIC list for this generation is RoCE-only and is named per generation."
+      ]
+    },
+    {
+      "id": "underlay",
+      "title": "Scale-out underlay",
+      "practices": [
+        "clos-nonblocking",
+        "ecmp-uplink-min",
+        "radix-decides-the-tier-count",
+        "vendor-menu-before-purchase"
+      ],
+      "notes": [
+        "Radix 64 keeps the same leaf-set width; the node count doubles to 512, so the leaf-set count doubles."
+      ]
+    },
+    {
+      "id": "rdma",
+      "title": "RoCEv2 transport",
+      "practices": [
+        "rocev2-lossless",
+        "rdma-stack-pinned",
+        "gpudirect-peermem-live",
+        "cluster-fabric-named-per-generation"
+      ],
+      "notes": [
+        "The NIC vendor and driver are pinned per generation; a mixed fleet is a version-skew finding."
+      ]
+    },
+    {
+      "id": "collectives",
+      "title": "RCCL collective plane",
+      "practices": [
+        "nccl-collective-sweep",
+        "rccl-parity",
+        "nccl-env-tuned"
+      ],
+      "notes": [
+        "AMD publishes a higher 2-node all-reduce reference number for this generation; the acceptance run measures it, the sheet does not assume it."
+      ]
+    },
+    {
+      "id": "observability",
+      "title": "Telemetry, identity and timing",
+      "practices": [
+        "telemetry-gpu",
+        "gpu-identity-uuid",
+        "timing-ptp",
+        "topology-before-telemetry"
+      ],
+      "notes": [
+        "GPU identity is the UUID; per-rail telemetry and a common clock are prerequisites for straggler analysis."
+      ]
+    },
+    {
+      "id": "acceptance",
+      "title": "Acceptance and burn-in",
+      "practices": [
+        "soak-burnin",
+        "witness-runs",
+        "benchmark-hygiene",
+        "baseline-promote-diff"
+      ],
+      "notes": [
+        "Acceptance is a recorded run; the 24-hour soak is thermal- and throttle-aware at this power class."
+      ]
+    },
+    {
+      "id": "software",
+      "title": "Software and firmware",
+      "practices": [
+        "software-skew-zero",
+        "open-nos-is-a-second-firmware-train"
+      ],
+      "notes": [
+        "ROCm and the NIC driver are versioned together; the fleet reports skew, not intent."
+      ]
+    },
+    {
+      "id": "operations",
+      "title": "Operations",
+      "practices": [
+        "read-only-by-default",
+        "preflight-reachability",
+        "occupant-zero-bench"
+      ],
+      "notes": [
+        "A bench never runs on a shared node; the refusal is explicit."
+      ]
+    }
+  ],
+  "services": [
+    {
+      "id": "gaas",
+      "title": "GPUaaS (bare metal and partitions)",
+      "offers": [
+        "bare-metal node",
+        "partitioned node"
+      ],
+      "promise": "A node is delivered with a measured baseline, not a claim: identity, topology, RCCL throughput, and a burn-in verdict.",
+      "gates": [
+        "gpu.count",
+        "gpu.uuids_unique",
+        "gpu.driver_uniform",
+        "topo.oversubscription",
+        "bench.allreduce_busbw",
+        "burnin.duration"
+      ]
+    },
+    {
+      "id": "cluster-acceptance",
+      "title": "Cluster acceptance",
+      "offers": [
+        "per-rail RDMA gate",
+        "collective gate",
+        "24-hour soak"
+      ],
+      "promise": "Every rail is measured against its own baseline; a rail below the floor is an architecture finding, not a tuning suggestion.",
+      "gates": [
+        "gpu.pcie_width",
+        "gpu.pcie_gen",
+        "topo.rail_wiring",
+        "topo.gpu_nic_locality",
+        "net.mtu_jumbo",
+        "node.nic_speed",
+        "bench.ops_measured",
+        "sw.collective_library",
+        "sw.no_version_skew",
+        "burnin.temp",
+        "burnin.throttle",
+        "burnin.xid",
+        "kernel.xid_clean",
+        "pci.aer_clean",
+        "ptp.clock_source"
+      ]
+    },
+    {
+      "id": "observability",
+      "title": "Telemetry and SLO",
+      "offers": [
+        "per-GPU and per-NIC series",
+        "fabric utilization"
+      ],
+      "promise": "The lab's telemetry answers 'which rail, which node, which job' without asking the scheduler.",
+      "gates": [
+        "net.rx_counters_clean",
+        "burnin.temp"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "wave": "canary",
+      "nodes": 64,
+      "goal": "two leaf sets, all eight rails, full acceptance before any second wave"
+    },
+    {
+      "wave": "wave-1",
+      "nodes": 192,
+      "goal": "six more leaf sets; the pod moves only after the canary soaks"
+    },
+    {
+      "wave": "wave-2",
+      "nodes": 256,
+      "goal": "remainder of the 512-node target; baseline promoted per wave"
+    }
+  ],
+  "operations": {
+    "acceptance": "per-rail baseline, rail-to-rail symmetry, 24-hour burn-in, promoted baseline",
+    "change_control": "leaf set canary, then one leaf set per window; rollback written before the change",
+    "telemetry": "GPU and NIC series join on the job label; queries run away from the scheduler"
+  }
+}

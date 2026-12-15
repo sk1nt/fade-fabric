@@ -1,0 +1,14 @@
+{
+  // Top-level markdownlint-cli2 options: what the gate should look at.
+  // results/ and third_party/ are local run artifacts and vendored bench builds -
+  // none of them are this repo's docs, and none are ever linted.
+  "ignores": [
+    "results/**",
+    "third_party/**",
+    ".venv/**",
+    "node_modules/**",
+    "coverage/**",
+    "dist/**",
+    "build/**"
+  ]
+}

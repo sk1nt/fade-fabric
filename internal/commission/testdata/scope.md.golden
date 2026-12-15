@@ -1,0 +1,28 @@
+# Commissioning: lab9
+
+a lab
+
+- fabric: `default`
+- targets in scope (2): gpu-01, vtep-01
+- gate profile: `fabric`  (0 gates must pass, 0 must not skip)
+- burn-in: 60 min, 2 witness runs
+- baseline run: `to be established by the first accepted verify`
+- pinned provenance: {"repo_sha": "0123"}
+
+## What is being claimed
+
+1 required items. Each item names the evidence artifact that closes it and the
+gates that must be green in the verifier's own fresh run.
+
+| # | item | phase | owner | evidence | gates |
+| - | ---- | ----- | ----- | -------- | ----- |
+| i1 | probe | probe | - | facts.json | gpu.nccl_present |
+
+## Rules of this gate
+
+- `skip` never counts as done. Acceptance names the gates that must not skip.
+- The verifier re-measures; a number in a claim is an assertion, not evidence.
+- Benchmarks must reproduce within tolerance across the required witness runs.
+- Required items with no evidence artifact leave the verdict `incomplete`.
+- Burn-in must show zero throttle events and zero Xid errors in the soak window.
+- A signed claim without `FABRIC_SIGNING_KEY` is recorded as `unsigned` and reported as such.

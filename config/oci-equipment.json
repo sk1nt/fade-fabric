@@ -1,0 +1,559 @@
+{
+  "schema": "fade-fabric.equipment.v1",
+  "revision": 2,
+  "comment": [
+    "The equipment census of the OCI frontend fabric: every switch role, GPU shape,",
+    "customer-edge box, control plane and network plane the Frontend Fabric Engineering",
+    "Design team's environment is made of, with the public record behind each one.",
+    "",
+    "Each row carries a confidence. `stated` means the publisher states it (a shape page,",
+    "a requirements page, a verified-device list). `inferred` means this repo derived it,",
+    "and the row says what from - Oracle publishes the multi-planar property, the radix",
+    "math and the switch class for its own engineered products, and never names the",
+    "vendor of its frontend fabric. An inferred row is a design risk with a verification",
+    "owed, not a fact, and `fab equipment` refuses to print the census as if the two were",
+    "the same class of statement.",
+    "",
+    "Nothing here is measured on Oracle silicon: this repo has no access to it. A row that",
+    "names a vendor also names a capture recipe in config/nos_templates.json, because a box",
+    "with no recipe is in the design and in no artifact a run produces. A box the customer",
+    "does not operate is marked collectable=false with the reason.",
+    "",
+    "Revision 2 adds the uael family: the UALoE scale-up switching of a Helios",
+    "rack - 18 CPU nodes with 4 GPUs each communicate internally over one single-hop",
+    "UALoE domain - which is a second plant, not a row of the scale-out plane."
+  ],
+  "families": ["switches", "gpu_skus", "cpe", "controllers", "planes", "uael"],
+  "areas": [
+    "capacity",
+    "cloud-connectivity",
+    "collectives",
+    "methodology",
+    "multitenant",
+    "rdma",
+    "security",
+    "switches"
+  ],
+  "declared_metrics": [
+    "fabric.plane_count",
+    "fabric.edge_prefix_headroom",
+    "fabric.admin_plane_separated",
+    "net.bfd_peers_established",
+    "net.macsec_sessions_active",
+    "net.tcp_ao_peers",
+    "net.lacp_timer_profile",
+    "net.cpe_capture_present",
+    "gpu.front_end_nic_gbps",
+    "sw.ib_firmware_uniform"
+  ],
+  "switches": [
+    {
+      "id": "fe-leaf-plane-a",
+      "role": "leaf (frontend plane A)",
+      "model": "51.2 Tbps class, 64 x 800G (breakout to 100G/400G), one leaf pair per rack",
+      "vendor": "eos",
+      "speed": "100 Gb/s to the node's frontend NICs, 400 Gb/s uplinks",
+      "confidence": "inferred",
+      "source": ["oci-acceleron-multiplanar", "arista-broadcom-ai-networking-guide", "broadcom-tomahawk5"],
+      "statement": "The frontend network is multiplanar, so a leaf set is specified per plane: one pair per rack on plane A, carrying the node's frontend NICs of that plane. Oracle states the property (independent planes, NICs on more than one) and never the vendor; the platform class follows from the published 51.2 Tbps radix, and this row is the inference, recorded as one."
+    },
+    {
+      "id": "fe-spine-multiplanar",
+      "role": "spine (frontend planes)",
+      "model": "modular 400G/800G, deep-buffer class, N+1 per pod",
+      "vendor": "eos",
+      "speed": "400 Gb/s per uplink, 1:1 with the leaf set for a frontend plane",
+      "confidence": "inferred",
+      "source": ["arista-7800r3-datasheet", "broadcom-tomahawk5", "oci-acceleron-multiplanar"],
+      "statement": "Each plane is an independent fabric, so the spine tier is counted per plane, not per pod: a plane can be drained whole for a change only if its own spine pair is spare. The buffer class is a spine property in the vendor menu, and deep buffer is what an RDMA-adjacent frontend plane wants."
+    },
+    {
+      "id": "fe-border-macsec",
+      "role": "border (hybrid edge)",
+      "model": "400G QSFP-DD line card with wire-speed MACsec (7800R3-48CQM-LC class)",
+      "vendor": "eos",
+      "speed": "100 Gb/s and 400 Gb/s cross-connects, 10 km single-mode",
+      "confidence": "inferred",
+      "source": ["arista-7800r3-datasheet", "ieee-802-1ae-macsec", "oci-fastconnect-security"],
+      "statement": "Link-layer encryption is a part number, not a feature: the vendor sells MACsec-capable 400G line cards explicitly, and the cloud provider offers MACsec with a selectable AES cipher suite on Layer-2 connections, so the border card is chosen for a property the far end can negotiate."
+    },
+    {
+      "id": "fastconnect-edge-400g",
+      "role": "peering edge (provider-owned)",
+      "model": "Oracle FastConnect edge: 1/10/100/400 Gb/s, 400GBASE-LR4 QSFP-DD, max 8 ports per speed",
+      "speed": "400 Gb/s cross-connect, interface MTU 9196, IP MTU 9000",
+      "collectable": false,
+      "collect_reason": "The edge device is Oracle's, not the customer's: there is no customer CLI to capture, so the row is a contract to verify against, not a collection target.",
+      "confidence": "stated",
+      "source": ["oci-fastconnect-requirements", "oci-fastconnect-product-faq"],
+      "statement": "The published edge contract: 1/10/100/400 Gb/s cross-connects with named optics and per-lane Rx-power windows, LACP with 1 s timers, 802.1q VLANs 100-4094, interface MTU 9196 / IP MTU 9000, eBGP with optional 128-bit MD5, keepalive 10 s / hold 30 s, prefix caps of 200 public and 2000 IPv4 + 500 IPv6 private, and Oracle AS 31898. Two Oracle pages disagree on the top port speed, so the design orders against the lower."
+    },
+    {
+      "id": "ccc-leaf-100g",
+      "role": "leaf (rack, provider-built)",
+      "model": "100 Gb/s top-of-rack leaf (vendor not published)",
+      "vendor": "nxos",
+      "speed": "100 Gb/s",
+      "confidence": "inferred",
+      "source": ["oci-compute-cloud-at-customer-network", "oci-pca-network-infrastructure"],
+      "statement": "The published pod is a rack carrying its own two leaf and two spine 100 Gb/s switches. The vendor is not published; NX-OS is inferred from the one Oracle engineered product that does name its spine (a Nexus 9336C-FX2), and the inference is recorded so a commissioning run checks the NOS it finds against it."
+    },
+    {
+      "id": "ccc-spine-100g",
+      "role": "spine (rack, provider-built)",
+      "model": "100 Gb/s spine, five ports reserved per switch",
+      "vendor": "nxos",
+      "speed": "100 Gb/s",
+      "confidence": "inferred",
+      "source": ["oci-compute-cloud-at-customer-network"],
+      "statement": "Five ports on each spine are reserved by the published design: four uplinks to the customer data-centre network and one on a physically separate administration network reachable only by provider operators. The reservation is the oversubscription contract of the pod, and the fifth port is the out-of-band plane."
+    },
+    {
+      "id": "pca-spine-n9336c",
+      "role": "spine (engineered appliance)",
+      "model": "Cisco Nexus 9336C-FX2",
+      "vendor": "nxos",
+      "speed": "spine-to-data-centre: square or mesh cabling, all four ports of an uplink in one LAG",
+      "confidence": "stated",
+      "source": ["oci-pca-network-infrastructure"],
+      "statement": "Oracle's engineered appliance names its spine hardware outright and its cabling pattern (square versus mesh, a full four-port LAG per uplink): the closest public statement of what Oracle builds when it owns the whole fabric, with a named NOS family to capture."
+    },
+    {
+      "id": "cluster-leaf-roce",
+      "role": "leaf (cluster network, separate fabric)",
+      "model": "RoCEv2 cluster leaf for ConnectX-7 NICs (switch vendor not published)",
+      "vendor": "sonic",
+      "speed": "400 Gb/s per NIC port, 3.2 Tb/s of cluster wire per node",
+      "confidence": "inferred",
+      "source": ["oci-zettascale-supercluster", "cisco-sonic-open-nos"],
+      "statement": "The cluster fabric is stated (RoCEv2, ConnectX-7, 400 Gb/s per port, 52 Pbps nonblocking at scale); its switch vendor is not. SONiC is inferred as the open-NOS family this class of fleet runs on, which matters as a second firmware train: an open NOS and a vendor NOS on one hardware class is a skew event `sw.no_version_skew` has to see."
+    },
+    {
+      "id": "cluster-spine-ib",
+      "role": "spine (cluster network, InfiniBand variant)",
+      "model": "NVIDIA Quantum-2 (named for GB200 NVL72 superclusters)",
+      "speed": "NDR 400 Gb/s per port",
+      "collectable": false,
+      "collect_reason": "This repo has no InfiniBand capture recipe: the row decides which gates a rack runs, and is not a collection target.",
+      "confidence": "stated",
+      "source": ["oci-zettascale-supercluster", "nvidia-quantum-x800"],
+      "statement": "One GPU product line ships on two fabrics: Oracle names Quantum-2 InfiniBand for GB200 NVL72 and RoCEv2 with ConnectX-7 elsewhere, and the shape pages carry the split per variant. A rack bought on the InfiniBand variant is commissioned with collective gates, not with the Ethernet path gates."
+    },
+    {
+      "id": "edge-juniper-mx240",
+      "role": "customer edge (site-to-site VPN)",
+      "model": "Juniper MX240",
+      "vendor": "juniper_junos",
+      "speed": "cross-connect side: 1/10/100 Gb/s; tunnel side: eBGP over IPsec",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices", "oci-juniper-mx-cpe-config"],
+      "statement": "Oracle verifies this box for site-to-site VPN, publishes a configuration recipe for it, and the verified floor is JunOS 15.1 - a 2015-era release in a list that is the closest public statement of what the provider expects a customer edge to run."
+    },
+    {
+      "id": "cpe-linux-ipsec",
+      "role": "customer edge (software)",
+      "model": "Libreswan / strongSwan daemons",
+      "vendor": "frr_only",
+      "speed": "tunnel endpoints on a Linux host, routing by the host's BGP daemon",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "The verified list includes the open-source IPsec daemons, not only appliances: a software edge is a supported shape, and this repo captures it as a Linux host with the same read-only census, so a fleet of software edges is inventoriable and not a blind spot."
+    }
+  ],
+  "gpu_skus": [
+    {
+      "id": "shape-bm-gpu-h100-8",
+      "shape": "BM.GPU.H100.8",
+      "gpu": "8 x NVIDIA H100 80 GB",
+      "gpus": 8,
+      "fabric": "roce",
+      "front_end_nic": "1 x 100 Gb/s host NIC (ens1200 on mlx5_2)",
+      "cluster_nic": "8 x 2 x 200 Gb/s RoCE = 3.2 Tb/s",
+      "driver": "DOCA-OFED 3.2.1",
+      "cpu_memory": "2 x Xeon Platinum 8480+, 2 TB DDR5, 16 x 3.5 TB NVMe",
+      "confidence": "stated",
+      "source": ["oci-gpu-quickstart-h100"],
+      "statement": "The shape page states the front-end/cluster NIC split, which is the ratio the frontend sheet is sized on: one 100 Gb/s NIC against 3.2 Tb/s of cluster wire. A frontend fabric designed from the aggregate GPU count and not from this ratio is a page of arithmetic over the wrong number."
+    },
+    {
+      "id": "shape-bm-gpu-h200-8",
+      "shape": "BM.GPU.H200.8",
+      "gpu": "8 x NVIDIA H200 141 GB",
+      "gpus": 8,
+      "fabric": "roce",
+      "front_end_nic": "1 x 100 Gb/s host NIC",
+      "cluster_nic": "8 x 1 x 400 Gb/s RoCE = 3.2 Tb/s",
+      "cpu_memory": "3 TB DDR5",
+      "note": "published single-subnet NCCL guidance",
+      "confidence": "stated",
+      "source": ["oci-gpu-quickstart-h200"],
+      "statement": "The same 3.2 Tb/s aggregate reached with half the ports at double the rate, on the same single 100 Gb/s frontend NIC: the wiring, not the aggregate, decides rail mapping, per-flow width and the PMTU, so the sheet records the wiring."
+    },
+    {
+      "id": "shape-bm-gpu-gb200-4",
+      "shape": "BM.GPU.GB200.4 (and -v2.4)",
+      "gpu": "4 x NVIDIA B200 192 GB on 2 x Arm Neoverse V2",
+      "gpus": 4,
+      "fabric": "infiniband",
+      "front_end_nic": "2 x 200 Gb/s host NIC",
+      "cluster_nic": "4 x 400 Gbps InfiniBand RDMA",
+      "note": "GPU Memory Fabric (GMF), GPU Memory Cluster (GMC), IMEX",
+      "confidence": "stated",
+      "source": ["oci-gpu-quickstart-gb200"],
+      "statement": "The rack-scale variant's cluster fabric is InfiniBand and its frontend plane is two 200 Gb/s NICs - twice the frontend bandwidth of the H100/H200 shapes. A frontend sheet that carries every GPU shape at one frontend rate is sizing the cheapest shape in the fleet."
+    },
+    {
+      "id": "shape-bm-gpu-gb200-v34",
+      "shape": "BM.GPU.GB200.4-v3.4",
+      "gpu": "4 x NVIDIA B200 192 GB",
+      "gpus": 4,
+      "fabric": "roce",
+      "front_end_nic": "2 x 200 Gb/s host NIC",
+      "cluster_nic": "8 x 400 Gbps RoCEv2 at layer 3",
+      "note": "SHARP NCCL plugin (NCCL_IB_GID_INDEX=3, NCCL_IB_TC=41)",
+      "confidence": "stated",
+      "source": ["oci-gpu-quickstart-gb200"],
+      "statement": "The -v3.4 variant of the same product line runs RoCEv2 at layer 3 with 8 x 400 Gbps, not InfiniBand: the fabric is keyed on the variant string, because a rack bought on this variant is gated on Ethernet path metrics and collectives, not on the InfiniBand runbook."
+    },
+    {
+      "id": "shape-bm-gpu-mi300x-8",
+      "shape": "BM.GPU.MI300X.8",
+      "gpu": "8 x AMD Instinct MI300X 192 GB (1.5 TB HBM)",
+      "gpus": 8,
+      "fabric": "roce",
+      "front_end_nic": "1 x 100 Gb/s host NIC",
+      "cluster_nic": "8 x 1 x 400 Gb/s RoCE = 3.2 Tb/s",
+      "driver": "ROCm 7.2 / RCCL 2.26.6, XGMI full mesh expected from `amd-smi topology`",
+      "reference": "published 2-node RCCL: 200.11 GB/s algorithm, 375.21 GB/s bus bandwidth at 16 GiB",
+      "confidence": "stated",
+      "source": ["oci-gpu-quickstart-mi300x"],
+      "statement": "The shape page publishes a collective reference number with the driver stack named, which turns it into an acceptance threshold: a commissioning run of this shape reproduces 375.21 GB/s of bus bandwidth, and a fleet sold on this shape is accepted against that number, not against a marketing slide."
+    }
+  ],
+  "cpe": [
+    {
+      "id": "cpe-checkpoint-2200",
+      "vendor": "Check Point",
+      "model": "2200",
+      "os": "R80.20 (verified floor)",
+      "template": null,
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "On the provider's verified customer-edge list at a floor version from the 2018-2019 window; the inventory records model, version and the provider's floor, and an edge below the floor is a dated finding, not a fact about the past."
+    },
+    {
+      "id": "cpe-cisco-asa-2921",
+      "vendor": "Cisco",
+      "model": "ASA 9.7.1 / ISR 2921",
+      "os": "IOS 15.4(3)M3 (verified floor)",
+      "template": null,
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "Verified at an IOS release that is long out of support. A CPE census that records only the model cannot see this: the version is the finding, and the capture recipe for IOS-class edges is a gap in this repo."
+    },
+    {
+      "id": "cpe-fortinet-vm604",
+      "vendor": "Fortinet",
+      "model": "FortiGate-VM",
+      "os": "6.0.4 (verified floor)",
+      "template": null,
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "A virtual edge on the verified list: the provider supports a software CPE, so the fleet's edges are a license and an image, and their version is as governable as a switch's."
+    },
+    {
+      "id": "cpe-juniper-srx240",
+      "vendor": "Juniper",
+      "model": "SRX240",
+      "os": "JunOS 15.1 (verified floor)",
+      "template": "juniper_junos",
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "Verified, with a recipe this repo can capture: the box appears in a run's artifacts, so its version skew is measurable rather than reported."
+    },
+    {
+      "id": "cpe-juniper-mx240",
+      "vendor": "Juniper",
+      "model": "MX240",
+      "os": "JunOS 15.1 (verified floor)",
+      "template": "juniper_junos",
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices", "oci-juniper-mx-cpe-config"],
+      "statement": "The only verified edge family with a published per-vendor configuration recipe, which makes the customer-edge configuration a reviewable artifact: a tunnel that works from a pasted CLI is an inventory gap an audit finds."
+    },
+    {
+      "id": "cpe-paloalto-pa500",
+      "vendor": "Palo Alto Networks",
+      "model": "PA-500",
+      "os": "PanOS 8.0 (verified floor)",
+      "template": null,
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "Verified at a PanOS floor with no capture recipe in this repo: an edge this fleet will ship is invisible to a census, which is exactly the class of gap the improvements list exists to record."
+    },
+    {
+      "id": "cpe-yamaha-rtx1210",
+      "vendor": "Yamaha",
+      "model": "RTX1210 / RTX830",
+      "os": "undisclosed (on the verified list)",
+      "template": null,
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "Regional edges are on the verified list with no published OS floor at all, which is the honest shape of a global CPE estate: some boxes are governed by a vendor release train, some only by a list a provider maintained years ago."
+    },
+    {
+      "id": "cpe-linux-libreswan",
+      "vendor": "Libreswan / strongSwan",
+      "model": "IPsec daemon on a Linux host",
+      "os": "host distribution's package train",
+      "template": "frr_only",
+      "verified_by": "Oracle",
+      "confidence": "stated",
+      "source": ["oci-verified-cpe-devices"],
+      "statement": "The verified list includes the open-source daemons: a software edge is a supported shape, and a Linux host is censusable by the read-only probe, so the version, the SA state and the routing daemon are all collected objects."
+    }
+  ],
+  "controllers": [
+    {
+      "id": "ctrl-vcn-sdn",
+      "kind": "SDN controller",
+      "role": "VCN routing, subnets, security lists and public internet gateway as API objects",
+      "protocol": "provider IaaS API (declarative, not CLI); the only path to most frontend state",
+      "confidence": "stated",
+      "source": ["oci-networking-overview", "oci-vcn-subnets"],
+      "statement": "The frontend network is a software-defined copy of a physical one: a VCN is a set of named, reviewable route tables and security lists, which is what makes a golden blueprint for a service possible and drift a detectable state rather than an opinion."
+    },
+    {
+      "id": "ctrl-smartnic-path-selection",
+      "kind": "NIC control plane",
+      "role": "path selection across the frontend planes",
+      "protocol": "not published",
+      "confidence": "inferred",
+      "source": ["oci-acceleron-multiplanar"],
+      "statement": "The provider states that a SmartNIC shifts traffic when a plane degrades, and publishes no interface, no counters and no failure semantics for that decision. It is recorded as an inference boundary: an operator cannot debug plane failover, only observe its effect, so the frontend SLO has to be measured end to end."
+    },
+    {
+      "id": "ctrl-fastconnect-bgp",
+      "kind": "routing control",
+      "role": "eBGP session to the provider edge over the cross-connect",
+      "protocol": "eBGP with optional 128-bit MD5, keepalive 10 s / hold 30 s (6-60 / 18-180 negotiable)",
+      "confidence": "stated",
+      "source": ["oci-fastconnect-requirements", "rfc-5881-bfd-ebgp", "rfc-5925-tcp-ao"],
+      "statement": "The published control-plane contract for the hybrid circuit: timers, authentication and prefix caps. The design adds what the contract omits - BFD for sub-second detection (RFC 5881) and TCP-AO in place of MD5 (RFC 5925) - and records both as additions, so nobody reads them as provider defaults."
+    },
+    {
+      "id": "ctrl-multipath-rc",
+      "kind": "transport control",
+      "role": "multipath Reliable Connection on the cluster fabric",
+      "protocol": "Acceleron multipath RC (stated as a design goal; interface not published)",
+      "confidence": "stated",
+      "source": ["oci-acceleron-multipath-rc"],
+      "statement": "The provider states that ECMP pins a flow to one path and caps a traditional fabric near 60 % utilization, and answers with multipath RC. It is a stated mechanism with no published counters, so the only honest measurement is the gap between a per-flow number and a fabric number on the same wire."
+    },
+    {
+      "id": "ctrl-telemetry",
+      "kind": "telemetry control plane",
+      "role": "flow logs and streaming telemetry for the frontend plane",
+      "protocol": "VCN flow logs (provider); gRPC streaming telemetry / IPFIX on the self-built side",
+      "confidence": "inferred",
+      "source": ["oci-flow-logs", "oci-acceleron-ai-scale"],
+      "statement": "The provider publishes flow logs per subnet and states the network as the cause of stalled GPU jobs, and publishes nothing about plane-level telemetry. The inference - that a frontend SLO has to be assembled from flow logs, interface counters and the job's own numbers - is the design's, and it is what the SLI has to be built from."
+    }
+  ],
+  "planes": [
+    {
+      "id": "plane-frontend-a",
+      "name": "frontend plane A",
+      "function": "tenant-facing north-south traffic: API, object, storage client, management; one of N independent planes",
+      "gates": ["topo.oversubscription", "bench.overlay_rtt", "net.mtu_jumbo"],
+      "confidence": "inferred",
+      "source": ["oci-acceleron-multiplanar", "oci-compute-cloud-at-customer-network"],
+      "statement": "A frontend plane is an operable object: it has a switch set, a drain window, and gates that can fail it. The plane count is the provider's multi-planar claim; the pod shape is the published two-leaf/two-spine rack; which is which is recorded as an inference."
+    },
+    {
+      "id": "plane-frontend-b",
+      "name": "frontend plane B",
+      "function": "the second frontend plane; a node's NICs are spread across A and B so a plane is drainable whole",
+      "gates": ["topo.oversubscription", "bench.overlay_rtt", "net.rx_counters_clean"],
+      "confidence": "inferred",
+      "source": ["oci-acceleron-multiplanar"],
+      "statement": "Plane independence is the property the provider sells, so a change plan is written per plane: a leaf change that touches every plane a node uses at once is not a canary, and a plane whose capacity is not recorded cannot be drained."
+    },
+    {
+      "id": "plane-cluster-roce",
+      "name": "cluster network (RoCEv2)",
+      "function": "RDMA collectives; a separate fabric that shares silicon only at the node",
+      "gates": ["bench.min_busbw", "net.mtu_jumbo", "topo.rail_wiring"],
+      "confidence": "stated",
+      "source": ["oci-cluster-networks", "oci-zettascale-supercluster"],
+      "statement": "The cluster network is a separate fabric and is judged on its own gates: a collective number and a rail wiring, never the frontend plane's RTT. A design that merges the two planes measures the wrong thing on both."
+    },
+    {
+      "id": "plane-admin-oob",
+      "name": "administration network (provider-only)",
+      "function": "physically separate management path reachable only by provider operators",
+      "gates": ["topo.link_discovery", "tenancy.vrf_present"],
+      "confidence": "stated",
+      "source": ["oci-compute-cloud-at-customer-network"],
+      "statement": "One spine port per switch is reserved for a physically separate administration network. A self-built equivalent has to prove the physical separation: a VRF is not an out-of-band plane, and a gate that only checks link discovery will pass a design that has no separation at all."
+    },
+    {
+      "id": "plane-peering",
+      "name": "peering and egress plane",
+      "function": "FastConnect cross-connects, internet gateway, DRG hub; the prefix and MTU contract at the edge",
+      "gates": ["topo.uplink_min", "net.mtu_jumbo", "overlay.check_fail_zero"],
+      "confidence": "stated",
+      "source": ["oci-fastconnect-requirements", "oci-fastconnect-resiliency"],
+      "statement": "The edge plane is where a published contract is measurable: uplink count against the redundancy the contract expects, the PMTU proved by a bench rather than by a paragraph, and every failover check reported zero failures after a change."
+    }
+  ],
+  "uael": [
+    {
+      "id": "uael-scaleup-helios",
+      "role": "scale-up switch tray (UALoE domain)",
+      "model": "UALoE scale-up switch tray: 18 UALoE stations per GPU, spread across separate trays, one hop per domain",
+      "speed": "72 x MI455X single-hop domain, 260 TB/s aggregate",
+      "collectable": false,
+      "collect_reason": "the scale-up domain is provider-run (AMD Fabric Manager / Fabric OS, partitioned into vPods): no customer capture recipe collects it",
+      "gates": ["bench.allreduce_busbw"],
+      "confidence": "stated",
+      "source": ["amd-infinity-fabric"],
+      "statement": "AMD publishes the Helios scale-up domain: 18 CPU nodes with 4 GPUs each (72 MI455X) communicate internally over UALoE in a single-hop domain, 18 UALoE stations per GPU spread across separate switch trays so one tray event does not end the unified domain. This is the rack's internal fabric, and it is a second plant beside the scale-out plane."
+    }
+  ],
+  "improvements": [
+    {
+      "id": "probe-plane-inventory",
+      "area": "capacity",
+      "statement": "The census carries a plane count and no census key reports how many planes a node's NICs are attached to, so 'plane B is drained' is unprovable from artifacts and a canary change cannot be scoped to a plane.",
+      "authority": "oci-acceleron-multiplanar",
+      "new_metric": "fabric.plane_count",
+      "files": ["probes/facts.sh", "config/gates.json", "docs/overlay.md"],
+      "effect": "a run records the plane count per node, and a gate fails a node whose frontend NICs all land on one plane"
+    },
+    {
+      "id": "probe-bfd-peers",
+      "area": "cloud-connectivity",
+      "statement": "The published edge contract leaves failure detection to keepalive 10 s / hold 30 s, and RFC 5881 exists because that is 30 seconds of blackhole on a 400 Gb/s circuit; today nothing in a run says whether BFD is running.",
+      "authority": "rfc-5881-bfd-ebgp",
+      "new_metric": "net.bfd_peers_established",
+      "files": ["probes/overlay.sh", "config/gates.json", "docs/overlay.md"],
+      "effect": "a peering with no BFD session becomes a visible number at preflight, not a rumour in a design review"
+    },
+    {
+      "id": "probe-macsec-sessions",
+      "area": "security",
+      "statement": "MACsec is offered at the edge and defined by 802.1AE, and a circuit sold as encrypted has no artifact today that states an active session with a negotiated cipher suite.",
+      "authority": "ieee-802-1ae-macsec",
+      "new_metric": "net.macsec_sessions_active",
+      "files": ["probes/overlay.sh", "docs/multitenant.md"],
+      "effect": "encryption state per circuit is a collected object, so a circuit ordered without MACsec is a written decision and not a silence"
+    },
+    {
+      "id": "probe-tcp-ao-peers",
+      "area": "security",
+      "statement": "MD5 keys do not rekey and TCP-AO is the standard replacement; the MD5-to-TCP-AO migration of public peering sessions has no per-session number to be planned against.",
+      "authority": "rfc-5925-tcp-ao",
+      "new_metric": "net.tcp_ao_peers",
+      "files": ["probes/overlay.sh", "docs/multitenant.md"],
+      "effect": "the migration gets a count of sessions on TCP-AO, so the open item has a date and a trend"
+    },
+    {
+      "id": "probe-cpe-capture",
+      "area": "cloud-connectivity",
+      "statement": "Five of the eight verified CPE families in the census have no capture recipe in this repo (Check Point, Cisco IOS/ASA, FortiGate, PanOS, Yamaha), so the customer-edge estate is invisible to a run and its firmware floors are folklore.",
+      "authority": "oci-verified-cpe-devices",
+      "new_metric": "net.cpe_capture_present",
+      "files": ["config/nos_templates.json", "probes/facts.sh", "docs/nos-matrix.md"],
+      "effect": "the CPE families the fleet ships get a read-only capture, so an out-of-support edge is a finding with a date"
+    },
+    {
+      "id": "probe-edge-prefix-headroom",
+      "area": "cloud-connectivity",
+      "statement": "The edge contract caps 200 public and 2000 IPv4 + 500 IPv6 private prefixes; a route leak presents as an outage, because nothing tracks used against cap.",
+      "authority": "oci-fastconnect-requirements",
+      "new_metric": "fabric.edge_prefix_headroom",
+      "files": ["probes/overlay.sh", "docs/sizing-limits.md"],
+      "effect": "used-over-cap becomes a preflight number, and an announced-prefix plan becomes a reviewable artifact"
+    },
+    {
+      "id": "probe-lacp-timers",
+      "area": "switches",
+      "statement": "The contract specifies LACP with 1 s short timers; a box configured with the 30 s default converges 30x slower than the design assumes, and no gate reads the timer profile.",
+      "authority": "oci-fastconnect-requirements",
+      "new_metric": "net.lacp_timer_profile",
+      "files": ["probes/overlay.sh", "docs/overlay.md"],
+      "effect": "the configured timer profile is compared against the contract at commissioning, where it is a fix and not an incident"
+    },
+    {
+      "id": "probe-admin-plane-separation",
+      "area": "multitenant",
+      "statement": "The published pod reserves a physically separate administration network; the repo can prove a VRF exists and can link-discover a device, and cannot prove physical separation - the property that matters is the one not gated.",
+      "authority": "oci-compute-cloud-at-customer-network",
+      "new_metric": "fabric.admin_plane_separated",
+      "files": ["probes/tenancy.sh", "config/gates.json", "docs/multitenant.md"],
+      "effect": "an out-of-band plane is recorded as physically separate with its evidence, so a VRF-only design fails the gate it deserves to fail"
+    },
+    {
+      "id": "gate-shape-nic-ratio",
+      "area": "capacity",
+      "statement": "Each shape page states the front-end/cluster NIC split, and the frontend sheet's node NIC count is today an assumption in a design request rather than a measured ratio.",
+      "authority": "oci-gpu-quickstart-h100",
+      "gate": "node.nic_speed",
+      "files": ["probes/facts.sh", "config/gates.json", "docs/hardware-matrix.md"],
+      "effect": "the measured host-NIC rate per shape is recorded, so a sheet sized on 100 Gb/s frontend NICs is checkable against the box"
+    },
+    {
+      "id": "gate-two-tier-radix",
+      "area": "capacity",
+      "statement": "The tier count of a 9,000-GPU fabric follows from one published number - the radix of a 51.2 Tbps class device (64 x 800G, 128 x 400G with breakouts) - and the sheet's radix is an operator's input with no citation attached.",
+      "authority": "broadcom-tomahawk5",
+      "gate": "topo.two_tier_capacity",
+      "files": ["internal/radix/radix.go", "docs/sizing-limits.md"],
+      "effect": "the radix behind a two-tier claim is attributable to a data sheet, and a 25.6 T tier decision becomes a stated alternative on the page"
+    },
+    {
+      "id": "gate-busbw-reference",
+      "area": "collectives",
+      "statement": "A shape page publishes a 2-node RCCL bus-bandwidth reference with the driver stack named; a commissioning run today has no threshold attached to the shape it is commissioning.",
+      "authority": "oci-gpu-quickstart-mi300x",
+      "gate": "bench.min_busbw",
+      "files": ["benches/nccl.sh", "config/gates.json", "docs/collectives.md"],
+      "effect": "a published vendor collective number becomes the floor a run reproduces, with the shape, driver and size recorded beside it"
+    },
+    {
+      "id": "gate-dual-fabric-gates",
+      "area": "rdma",
+      "statement": "One GPU product line ships on InfiniBand and on RoCEv2 across variants, and a profile that quotes one collective number for both cannot be verified on the Ethernet variant.",
+      "authority": "nvidia-quantum-x800",
+      "gate": "bench.allreduce_busbw",
+      "files": ["benches/nccl.sh", "docs/collectives.md"],
+      "effect": "the fabric type keys the gate set, so an InfiniBand rack and a RoCE rack of the same GPU are each accepted on their own fabric"
+    },
+    {
+      "id": "gate-ib-firmware-uniform",
+      "area": "switches",
+      "statement": "The cluster fabric is stated per GPU generation, and the version-skew gates read a software census of hosts: a mixed-generation RDMA control plane inside one supercluster is not a gateable object today.",
+      "authority": "oci-zettascale-supercluster",
+      "new_metric": "sw.ib_firmware_uniform",
+      "files": ["probes/facts.sh", "config/gates.json", "docs/software-matrix.md"],
+      "effect": "RDMA/NIC firmware uniformity inside a fabric becomes a skew event with a count, the same way an NOS mix already is"
+    },
+    {
+      "id": "gate-edge-contradiction",
+      "area": "methodology",
+      "statement": "Two provider pages state different top port speeds for the same service, and the repo's gate for edge uplinks reads only a count, so the limit a design is built on is not tied to the page it was read from.",
+      "authority": "oci-fastconnect-product-faq",
+      "gate": "topo.uplink_min",
+      "files": ["docs/runbooks/04-oci-frontend-change.md", "docs/sizing-limits.md"],
+      "effect": "a published limit two pages disagree about is ordered against the lower number, cited in the MOP, and verified at change time"
+    }
+  ]
+}

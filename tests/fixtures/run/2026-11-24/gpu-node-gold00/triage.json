@@ -1,0 +1,41 @@
+{
+  "degraded": [
+    "gpu-node"
+  ],
+  "generated_at": "2026-12-15T07:51:39Z",
+  "killed": [],
+  "schema": "fade-fabric.triage.v1",
+  "targets": {
+    "gpu-node": {
+      "attributions": [
+        {
+          "admission_impact": "drain-rail",
+          "blast_radius": "one rail per NIC; a NIC fault costs that rail's share of every collective",
+          "domain": "ainic-vulcano",
+          "evidence": "2 of 2 rail(s) below the 400G published shape (min 1000 Mbps)",
+          "owner_checks": [
+            "net.ip_json_link",
+            "net.netdev_sysfs",
+            "node.nic_min_speed_mbps"
+          ],
+          "role": "scale-out AI NICs: the rails that carry the collectives",
+          "severity": "degrade"
+        }
+      ],
+      "spraying": {
+        "planes": [],
+        "rails": [
+          {
+            "congested": true,
+            "evidence": "2 of 2 rail(s) below the 400G published shape (min 1000 Mbps)",
+            "kind": "rail",
+            "name": "ainic-vulcano"
+          }
+        ],
+        "source": "domain-model"
+      },
+      "verdict": "degraded"
+    }
+  },
+  "verdict": "degraded"
+}

@@ -1,0 +1,114 @@
+{
+  "schema": "fade-fabric.hosts.v1",
+  "targets": [
+    {
+      "name": "local-node",
+      "host": "127.0.0.1",
+      "transport": "local",
+      "roles": ["gpu-node"],
+      "groups": ["lab", "gpu"],
+      "fabric": "lab",
+      "expect": {"gpus_expected": 2, "min_pcie_width": 16, "nccl_required": true}
+    },
+    {
+      "name": "gpu-01",
+      "host": "10.0.0.21",
+      "transport": "ssh-sh",
+      "user": "fabric",
+      "jump": "bastion",
+      "roles": ["gpu-node"],
+      "groups": ["rack-a", "gpu"],
+      "fabric": "train-01",
+      "expect": {"gpus_expected": 8, "min_pcie_width": 16, "nic_min_speed_mbps": 100000}
+    },
+    {
+      "name": "gpu-02",
+      "host": "10.0.0.22",
+      "transport": "ssh-sh",
+      "user": "fabric",
+      "jump": "bastion",
+      "roles": ["gpu-node"],
+      "groups": ["rack-a", "gpu"],
+      "fabric": "train-01",
+      "expect": {"gpus_expected": 8, "min_pcie_width": 16, "nic_min_speed_mbps": 100000}
+    },
+    {
+      "name": "vtep-01",
+      "host": "10.0.0.31",
+      "transport": "ssh-sh",
+      "user": "fabric",
+      "vendor": "frr_only",
+      "roles": ["vtep"],
+      "groups": ["rack-a", "overlay"],
+      "fabric": "train-01",
+      "expect": {"vrf": "vrf-red", "vnis": [1010, 1020], "vtep_source": "loopback"}
+    },
+    {
+      "name": "vtep-02",
+      "host": "10.0.0.32",
+      "transport": "ssh-sh",
+      "user": "fabric",
+      "vendor": "frr_only",
+      "roles": ["vtep"],
+      "groups": ["rack-b", "overlay"],
+      "fabric": "train-01",
+      "expect": {"vrf": "vrf-red", "vnis": [1010, 1020], "vtep_source": "loopback"}
+    },
+    {
+      "name": "leaf-1a",
+      "host": "10.0.0.11",
+      "transport": "nos-cli",
+      "user": "netadmin",
+      "vendor": "eos",
+      "roles": ["switch"],
+      "groups": ["rack-a", "underlay"],
+      "fabric": "train-01",
+      "expect": {"min_uplinks": 4, "max_oversubscription": 3.0}
+    },
+    {
+      "name": "leaf-2a",
+      "host": "10.0.0.12",
+      "transport": "nos-cli",
+      "user": "netadmin",
+      "vendor": "sonic",
+      "roles": ["switch"],
+      "groups": ["rack-b", "underlay"],
+      "fabric": "train-01",
+      "expect": {"min_uplinks": 4, "max_oversubscription": 3.0}
+    },
+    {
+      "name": "spine-1",
+      "host": "10.0.0.2",
+      "transport": "nos-cli",
+      "user": "netadmin",
+      "vendor": "sonic",
+      "roles": ["switch"],
+      "groups": ["core", "underlay"],
+      "fabric": "train-01",
+      "expect": {"min_uplinks": 8}
+    },
+    {
+      "name": "leaf-j1",
+      "host": "10.0.0.14",
+      "transport": "netconf",
+      "port": 830,
+      "user": "netadmin",
+      "vendor": "juniper_junos",
+      "roles": ["switch"],
+      "groups": ["rack-c", "underlay"],
+      "fabric": "train-01",
+      "expect": {}
+    },
+    {
+      "name": "rr-1",
+      "host": "10.0.0.41",
+      "transport": "ssh-sh",
+      "user": "fabric",
+      "vendor": "frr_only",
+      "roles": ["route-reflector"],
+      "groups": ["core", "overlay"],
+      "fabric": "train-01",
+      "expect": {"vnis": [1010, 1020], "evpn_peers_expected": 4}
+    }
+  ]
+}

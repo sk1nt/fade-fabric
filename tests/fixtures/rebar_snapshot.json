@@ -1,0 +1,44 @@
+{
+  "machines": [
+    {
+      "name": "helios-01",
+      "phase": "provisioning",
+      "workflow": "helios-bringup",
+      "workflow_version": "1.4.0",
+      "phase_at": "2026-12-15T00:00:00Z",
+      "error": ""
+    },
+    {
+      "name": "helios-02",
+      "phase": "provisioning",
+      "workflow": "helios-bringup",
+      "workflow_version": "1.4.0",
+      "phase_at": "2026-12-14T20:00:00Z",
+      "error": ""
+    },
+    {
+      "name": "helios-03",
+      "phase": "done",
+      "workflow": "helios-bringup",
+      "workflow_version": "1.4.0",
+      "phase_at": "2026-12-14T22:00:00Z",
+      "error": ""
+    },
+    {
+      "name": "helios-04",
+      "phase": "done",
+      "workflow": "helios-bringup",
+      "workflow_version": "1.3.0",
+      "phase_at": "2026-12-14T22:30:00Z",
+      "error": ""
+    },
+    {
+      "name": "helios-05",
+      "phase": "error",
+      "workflow": "helios-bringup",
+      "workflow_version": "1.4.0",
+      "phase_at": "2026-12-14T21:00:00Z",
+      "error": "image checksum mismatch on pxe boot"
+    }
+  ]
+}

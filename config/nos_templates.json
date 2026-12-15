@@ -1,0 +1,170 @@
+{
+  "schema": "fade-fabric.nos.v1",
+  "comment": [
+    "Vendor command templates, consumed by collect.collect_vendor(). Keys are the vendor ids",
+    "used in config/hosts.json: every vendor an inventory names must have a block here, or",
+    "the target is collected with no vendor captures at all.",
+    "Keys in `commands` are canonical and dotted; overlay.build() reads overlay.vteps and",
+    "overlay.vnis as text tables, and everything else is captured for the operator and the diff.",
+    "pager_off: a '|'-prefixed string attaches to the command and survives a fresh SSH exec",
+    "channel; anything else is a session prefix, which is best-effort over a one-shot channel.",
+    "'unavailable' names the sections a NOS box cannot produce (no /proc, no lspci, no",
+    "/sys/class/infiniband). They stay absent, and the gates over them skip with",
+    "'substrate absent' instead of passing on a zero."
+  ],
+  "vendors": {
+    "eos": {
+      "transport": "nos-cli",
+      "privilege": "none",
+      "pager_off": "| no-more",
+      "detect": { "command": "show version", "match": "Arista EOS" },
+      "unavailable": ["pci", "gpu", "rdma", "dev", "storage", "sched", "topo", "limits", "dpu"],
+      "commands": {
+        "overlay.vteps": { "cmd": "show vxlan vrf", "section": "overlay" },
+        "overlay.vnis": { "cmd": "show vxlan vni", "section": "overlay" },
+        "overlay.peers": { "cmd": "show bgp l2vpn evpn summary", "section": "overlay" },
+        "overlay.vtep_source": { "cmd": "show vxlan tunnel", "section": "overlay" },
+        "net.interfaces": { "cmd": "show interfaces description", "section": "net" },
+        "net.mtu": { "cmd": "show interfaces | include MTU", "section": "net" },
+        "net.lags": { "cmd": "show port-channel summary", "section": "net" },
+        "net.lldp": { "cmd": "show lldp neighbors detail", "section": "net" },
+        "net.vlans": { "cmd": "show vlan", "section": "net" },
+        "net.mlag": { "cmd": "show mlag", "section": "net" },
+        "net.acl_counters": { "cmd": "show access-lists", "section": "net" },
+        "ptp.boundary_clock": { "cmd": "show ptp", "section": "ptp" },
+        "ptp.clock_class": { "cmd": "show ptp clock", "section": "ptp" },
+        "tenancy.vrfs": { "cmd": "show vrf", "section": "tenancy" },
+        "tenancy.routes": { "cmd": "show ip route vrf all", "section": "tenancy" },
+        "tenancy.mac_table": { "cmd": "show mac-address-table", "section": "tenancy" },
+        "tenancy.route_lease": { "cmd": "show vrf route-lease peer-cfs", "section": "tenancy" }
+      }
+    },
+    "nxos": {
+      "transport": "nos-cli",
+      "privilege": "none",
+      "pager_off": "terminal length 0",
+      "detect": { "command": "show version", "match": "Cisco Nexus Operating System" },
+      "unavailable": ["pci", "gpu", "rdma", "dev", "storage", "sched", "topo", "limits", "dpu"],
+      "commands": {
+        "overlay.vteps": { "cmd": "show vxlan remote-mac summary", "section": "overlay" },
+        "overlay.vnis": { "cmd": "show vni", "section": "overlay" },
+        "overlay.peers": { "cmd": "show bgp l2vpn evpn summary", "section": "overlay" },
+        "overlay.vtep_source": { "cmd": "show vxlan tunnel", "section": "overlay" },
+        "net.interfaces": { "cmd": "show interface brief", "section": "net" },
+        "net.mtu": { "cmd": "show system mtu", "section": "net" },
+        "net.lags": { "cmd": "show port-channel summary", "section": "net" },
+        "net.lldp": { "cmd": "show lldp neighbors", "section": "net" },
+        "net.vlans": { "cmd": "show vlan brief", "section": "net" },
+        "net.vpc": { "cmd": "show vpc", "section": "net" },
+        "ptp.boundary_clock": { "cmd": "show ptp brief", "section": "ptp" },
+        "ptp.clock_class": { "cmd": "show ptp clock", "section": "ptp" },
+        "tenancy.vrfs": { "cmd": "show vrf all", "section": "tenancy" },
+        "tenancy.routes": { "cmd": "show ip route vrf all", "section": "tenancy" },
+        "tenancy.mac_table": { "cmd": "show mac-address-table", "section": "tenancy" }
+      }
+    },
+    "iosxr": {
+      "transport": "nos-cli",
+      "privilege": "none",
+      "pager_off": "terminal length 0",
+      "detect": { "command": "show version", "match": "Cisco IOS XR Software" },
+      "unavailable": ["pci", "gpu", "rdma", "dev", "storage", "sched", "topo", "limits", "dpu", "tenancy"],
+      "commands": {
+        "overlay.vteps": { "cmd": "show l2vpn bridge-domain brief", "section": "overlay" },
+        "overlay.vnis": { "cmd": "show l2vpn xconnect group brief", "section": "overlay" },
+        "overlay.peers": { "cmd": "show bgp l2vpn evpn summary", "section": "overlay" },
+        "net.interfaces": { "cmd": "show interface brief", "section": "net" },
+        "net.mtu": { "cmd": "show interfaces | include MTU", "section": "net" },
+        "net.bundles": { "cmd": "show bundle", "section": "net" },
+        "net.lldp": { "cmd": "show lldp neighbors", "section": "net" },
+        "ptp.boundary_clock": { "cmd": "show ptp clock", "section": "ptp" },
+        "ptp.alarms": { "cmd": "show ptp alarms", "section": "ptp" }
+      }
+    },
+    "sonic": {
+      "transport": "nos-cli",
+      "privilege": "none",
+      "pager_off": "",
+      "detect": { "command": "show version", "match": "SONiC Software Version" },
+      "unavailable": ["pci", "gpu", "rdma", "dev", "storage", "sched", "topo", "limits", "dpu"],
+      "commands": {
+        "overlay.vteps": { "cmd": "show vxlan remote-mac", "section": "overlay" },
+        "overlay.vnis": { "cmd": "show vxlan vni", "section": "overlay" },
+        "overlay.peers": { "cmd": "show bgp summary", "section": "overlay" },
+        "overlay.config_keys": { "cmd": "sonic-db-cli CONFIG_DB KEYS 'VLAN*' 2>/dev/null", "section": "overlay" },
+        "net.interfaces": { "cmd": "show interfaces status", "section": "net" },
+        "net.mtu": { "cmd": "show interfaces mtu", "section": "net" },
+        "net.lags": { "cmd": "show interfaces portchannel", "section": "net" },
+        "net.lldp": { "cmd": "show lldp table", "section": "net" },
+        "net.vlans": { "cmd": "show vlan brief", "section": "net" },
+        "net.acl_counters": { "cmd": "show acl counter", "section": "net" },
+        "ptp.boundary_clock": { "cmd": "show ptp mode 2>/dev/null", "section": "ptp" },
+        "tenancy.vrfs": { "cmd": "show vrf", "section": "tenancy" },
+        "tenancy.routes": { "cmd": "show ip route vrf all", "section": "tenancy" }
+      }
+    },
+    "epzg": {
+      "transport": "nos-cli",
+      "privilege": "none",
+      "pager_off": "no page",
+      "detect": { "command": "show version", "match": "Pegasus" },
+      "unavailable": ["pci", "gpu", "rdma", "dev", "storage", "sched", "topo", "limits", "dpu"],
+      "commands": {
+        "overlay.vteps": { "cmd": "show bridge-table", "section": "overlay" },
+        "overlay.vnis": { "cmd": "show vni", "section": "overlay" },
+        "overlay.peers": { "cmd": "show bgp l2vpn evpn summary", "section": "overlay" },
+        "net.interfaces": { "cmd": "show netdev", "section": "net" },
+        "net.mtu": { "cmd": "show netdev", "section": "net" },
+        "net.bonds": { "cmd": "show bond", "section": "net" },
+        "net.lldp": { "cmd": "show lldp", "section": "net" },
+        "net.bgp": { "cmd": "show bgp summary", "section": "net" },
+        "ptp.boundary_clock": { "cmd": "show ptp", "section": "ptp" },
+        "tenancy.vrfs": { "cmd": "show vrf", "section": "tenancy" },
+        "tenancy.routes": { "cmd": "show ip route vrf all", "section": "tenancy" },
+        "tenancy.acls": { "cmd": "show acl", "section": "tenancy" }
+      }
+    },
+    "frr_only": {
+      "transport": "ssh-sh",
+      "privilege": "none",
+      "pager_off": "",
+      "detect": { "command": "vtysh -c 'show version'", "match": "FRRouting" },
+      "comment": "A Linux VTEP running FRR: the shell census covers the box, and these vtysh/ip/bridge captures cover the control plane the census cannot read from /proc.",
+      "unavailable": ["dpu"],
+      "commands": {
+        "overlay.vteps": { "cmd": "vtysh -c 'show bgp l2vpn evpn summary json'", "section": "overlay" },
+        "overlay.vnis": { "cmd": "bridge -j link show type vxlan", "section": "overlay" },
+        "overlay.peers": { "cmd": "vtysh -c 'show bgp summary json'", "section": "overlay" },
+        "overlay.evpn_routes": { "cmd": "vtysh -c 'show bgp l2vpn evpn json'", "section": "overlay" },
+        "net.interfaces": { "cmd": "ip -j -d -json addr show", "section": "net" },
+        "net.mtu": { "cmd": "ip -j link show", "section": "net" },
+        "net.lldp": { "cmd": "lldpctl -f json", "section": "net" },
+        "net.bridge_vlan": { "cmd": "bridge -j vlan show", "section": "net" },
+        "net.qdisc": { "cmd": "tc -s -j qdisc show", "section": "net" },
+        "net.tc_classes": { "cmd": "tc -s class show dev lo 2>/dev/null", "section": "net" },
+        "ptp.boundary_clock": { "cmd": "pmc -u -b 0 'GET TIME_STATUS_NP' 2>&1", "section": "ptp" },
+        "tenancy.vrfs": { "cmd": "ip -d link show type vrf", "section": "tenancy" },
+        "tenancy.routes": { "cmd": "vtysh -c 'show ip route vrf all json'", "section": "tenancy" },
+        "tenancy.frr_rd_rt": { "cmd": "vtysh -c 'show running-config'", "section": "tenancy" },
+        "tenancy.neighbours_by_vrf": { "cmd": "ip -j -json neigh show", "section": "tenancy" }
+      }
+    },
+    "juniper_junos": {
+      "transport": "netconf",
+      "privilege": "none",
+      "pager_off": "",
+      "detect": { "command": "<get-software-information/>", "match": "junos" },
+      "comment": "netconf: an XML command runs as <get>, and a non-XML command falls back to get-configuration in text. Junos EVPN/VNI state lives in the configuration, so overlay.vteps and overlay.vnis capture the config text: the table parsers find nothing there, and the raw capture is in the artifact for the operator and the diff.",
+      "unavailable": ["pci", "gpu", "rdma", "dev", "storage", "sched", "topo", "limits", "dpu", "tenancy"],
+      "commands": {
+        "overlay.vteps": { "cmd": "show configuration bridge-domains | display set", "section": "overlay" },
+        "overlay.vnis": { "cmd": "show configuration routing-instances | display set", "section": "overlay" },
+        "net.interfaces": { "cmd": "<get-interface-information><terse/></get-interface-information>", "section": "net" },
+        "net.lldp": { "cmd": "<get-lldp-neighbors-information/>", "section": "net" },
+        "net.routes": { "cmd": "<get-route-information/>", "section": "net" },
+        "net.configuration": { "cmd": "show configuration | display set", "section": "net" },
+        "ptp.boundary_clock": { "cmd": "show configuration system | display set", "section": "ptp" }
+      }
+    }
+  }
+}

@@ -1,0 +1,294 @@
+{
+  "checks": [
+    {
+      "check": "overlay.tenant_vtep_membership",
+      "observed": {
+        "expected": 2,
+        "observed": []
+      },
+      "subject": "red",
+      "verdict": "fail",
+      "why": "expected VTEPs are not advertising the tenant's VNIs"
+    },
+    {
+      "check": "overlay.rt_advertised",
+      "observed": {
+        "expected_rts": [
+          "65000:1010",
+          "65000:1020",
+          "65000:64512"
+        ],
+        "observed": []
+      },
+      "subject": "red",
+      "verdict": "fail",
+      "why": "no EVPN route carries the tenant RTs: nothing leaks"
+    },
+    {
+      "check": "overlay.rt_symmetry",
+      "observed": {
+        "export": [
+          "65000:1020"
+        ],
+        "import": [
+          "65000:1020",
+          "65000:64512"
+        ]
+      },
+      "subject": "red",
+      "verdict": "warn",
+      "why": "asymmetric RTs are deliberate in hub-and-spoke and a black hole in any-to-any"
+    },
+    {
+      "check": "overlay.tenant_vtep_membership",
+      "observed": {
+        "expected": 2,
+        "observed": []
+      },
+      "subject": "blue",
+      "verdict": "fail",
+      "why": "expected VTEPs are not advertising the tenant's VNIs"
+    },
+    {
+      "check": "overlay.rt_advertised",
+      "observed": {
+        "expected_rts": [
+          "65000:2030"
+        ],
+        "observed": []
+      },
+      "subject": "blue",
+      "verdict": "fail",
+      "why": "no EVPN route carries the tenant RTs: nothing leaks"
+    },
+    {
+      "check": "overlay.encap_mtu_headroom.info",
+      "observed": {
+        "effective": 9166,
+        "overhead": 50
+      },
+      "subject": 9216,
+      "verdict": "pass",
+      "why": "effective overlay MTU"
+    },
+    {
+      "check": "overlay.evpn_peers_established",
+      "observed": {
+        "vteps": 1
+      },
+      "subject": null,
+      "verdict": "fail",
+      "why": "inventory expects an EVPN RR and no VTEP has an established peer"
+    }
+  ],
+  "evpn_route_count": 0,
+  "evpn_type5": [],
+  "expectations": {
+    "schema": "fade-fabric.overlay-expect.v1",
+    "site": "train-01",
+    "tenants": [
+      {
+        "expected_vteps": 2,
+        "name": "red",
+        "rd": "65000:100",
+        "rt": {
+          "export": [
+            "65000:1020"
+          ],
+          "import": [
+            "65000:1020",
+            "65000:64512"
+          ],
+          "l2": [
+            "65000:1010"
+          ],
+          "rt_import_only": false
+        },
+        "type5": {
+          "advertise": "anycast-gw",
+          "aggregate": "10.10.0.0/16",
+          "prefixes": [
+            "10.10.0.0/24",
+            "10.10.20.0/24"
+          ]
+        },
+        "vnis": [
+          {
+            "anycast": [
+              "10.10.0.1"
+            ],
+            "bum": "mcast:239.1.10.10",
+            "role": "l2",
+            "subnets": [
+              "10.10.0.0/24"
+            ],
+            "vni": 1010
+          },
+          {
+            "anycast": [
+              "10.10.20.1"
+            ],
+            "bum": "mcast:239.1.10.20",
+            "role": "l2",
+            "subnets": [
+              "10.10.20.0/24"
+            ],
+            "vni": 1020
+          }
+        ],
+        "vrf": "vrf-red"
+      },
+      {
+        "expected_vteps": 2,
+        "name": "blue",
+        "rd": "65000:200",
+        "rt": {
+          "export": [
+            "65000:2030"
+          ],
+          "import": [
+            "65000:2030"
+          ],
+          "l2": [
+            "65000:2030"
+          ]
+        },
+        "type5": null,
+        "vnis": [
+          {
+            "anycast": [
+              "10.20.30.1"
+            ],
+            "bum": "flood",
+            "role": "l2",
+            "subnets": [
+              "10.20.30.0/24"
+            ],
+            "vni": 2030
+          }
+        ],
+        "vrf": "vrf-blue"
+      }
+    ],
+    "underlay": {
+      "dscp_for_roce": 26,
+      "ecmp_min": 2,
+      "ecn_enabled": true,
+      "evpn_peers_per_vtep_min": 1,
+      "loopback_pool": "10.0.0.0/24",
+      "mtu_min": 9216,
+      "pfc_priority": 3,
+      "rr": true,
+      "vtep_source": "loopback"
+    },
+    "vxlan": {
+      "anycast_mac": "00:00:5e:00:01:01",
+      "arp_nd_suppression": true,
+      "dstport": 4789,
+      "effective_mtu_min": 9000,
+      "encap_overhead": 50,
+      "igmp_snooping": true,
+      "learning": "prohibited-with-evpn",
+      "underlay_mtu": 9216
+    }
+  },
+  "host": "gpu-node",
+  "radix": {
+    "bum_fanout": {},
+    "max_bum_fanout": 0,
+    "max_vni_vtep_radix": 0,
+    "max_vtep_vni_radix": 0,
+    "vni_count": 0,
+    "vni_vtep_radix": {},
+    "vtep_count": 1,
+    "vtep_vni_radix": {
+      "gpu-node": 0
+    }
+  },
+  "schema": "fade-fabric.overlay.v1",
+  "tenants": [
+    {
+      "expected_vteps": 2,
+      "name": "red",
+      "observed_rds": [],
+      "observed_rts": [],
+      "observed_vteps": [],
+      "rd": "65000:100",
+      "rt": {
+        "export": [
+          "65000:1020"
+        ],
+        "import": [
+          "65000:1020",
+          "65000:64512"
+        ],
+        "l2": [
+          "65000:1010"
+        ],
+        "rt_import_only": false
+      },
+      "subnets": [],
+      "type5": {
+        "advertise": "anycast-gw",
+        "aggregate": "10.10.0.0/16",
+        "prefixes": [
+          "10.10.0.0/24",
+          "10.10.20.0/24"
+        ]
+      },
+      "vnis": [
+        1010,
+        1020
+      ],
+      "vrf": "vrf-red"
+    },
+    {
+      "expected_vteps": 2,
+      "name": "blue",
+      "observed_rds": [],
+      "observed_rts": [],
+      "observed_vteps": [],
+      "rd": "65000:200",
+      "rt": {
+        "export": [
+          "65000:2030"
+        ],
+        "import": [
+          "65000:2030"
+        ],
+        "l2": [
+          "65000:2030"
+        ]
+      },
+      "subnets": [],
+      "type5": null,
+      "vnis": [
+        2030
+      ],
+      "vrf": "vrf-blue"
+    }
+  ],
+  "vnis": [],
+  "vteps": [
+    {
+      "bgp_peers": [],
+      "bum_groups": 0,
+      "devices": [],
+      "evpn_routes": 0,
+      "fdb_remote": 0,
+      "kind": "linux",
+      "nos_captures": [
+        "evpn.routes_mac",
+        "evpn.routes_ip",
+        "evpn.routes_prefix_type5",
+        "evpn.instances",
+        "bgp.neighbors",
+        "bgp.vrf_all_summary"
+      ],
+      "source_loopback": null,
+      "target": "gpu-node",
+      "vnis": [],
+      "vrfs": []
+    }
+  ]
+}

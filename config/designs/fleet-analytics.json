@@ -1,0 +1,679 @@
+{
+  "schema": "fade-fabric.design.v1",
+  "id": "fleet-analytics",
+  "title": "Fleet-telemetry analytics pod: part-replacement, service-contract and depot stocking for 300,000 machines",
+  "target_gpus": 48,
+  "node": {
+    "name": "8-GPU baseboard node, 4 x 400G (4-wire)",
+    "gpus": 8,
+    "nics": 4,
+    "nic_gbps": 400,
+    "rails": 4,
+    "pcie": "Gen5 x16, one GPU per root complex",
+    "nvlink": "NVSwitch full-mesh domain (8 GPUs)",
+    "mtu": 9216,
+    "pmtu": 9000,
+    "gpu_nic": "two GPUs share a NIC behind the same PCIe switch (PIX)",
+    "note": "The repo's standard node is 8-wire, one NIC per GPU, because a training fabric pays for collective tail latency. This pod is 4-wire: at 48 GPUs the collective is not the constraint, feature reads are, so the BOM is halved and the H2D floor is gated instead (node-pcie-h2d-floor, bench.pcie_h2d)."
+  },
+  "underlay": {
+    "platform": "51.2 Tbps leaf/spine, 64 x 800G",
+    "leaf_radix": 64,
+    "spine_radix": 64,
+    "uplink_gbps": 800,
+    "downlink_gbps": 400,
+    "oversubscription": 1,
+    "uplink_min": 2,
+    "routing": "unnumbered BGP, ECMP, BGP EVPN address family",
+    "alternatives": [
+      {
+        "radix": 32,
+        "platform": "25.6 Tbps, 32 x 800G",
+        "note": "cheaper gear; 16 nodes per leaf set, and the pod still fits in one tier"
+      },
+      {
+        "radix": 128,
+        "platform": "102.4 Tbps, 128 x 800G",
+        "note": "64 nodes per leaf set; buys room for the second pod, not for this workload"
+      }
+    ]
+  },
+  "rack": {
+    "nodes_per_rack": 2,
+    "power_feed": "A/B busbar, 415 V three-phase",
+    "cooling_note": "retrofit into an enterprise hall: 24 kW per rack is above the air ceiling and below the DLC threshold, so the row is mixed and the ceiling is measured, not assumed"
+  },
+  "assumptions": {
+    "per_node_kw": 12.0,
+    "air_ceiling_kw_per_rack": 15.0,
+    "dlc_threshold_kw_per_rack": 30.0,
+    "pue": 1.4,
+    "verify_with": "gpu.power_limit_w",
+    "note": "Watts and PUE are planning assumptions, replaced by the census value named in verify_with on the first node built. The host GPU power limit is managed externally by systemd, which is read-only to this tool."
+  },
+  "tenants": {
+    "count": 2,
+    "vnis_per_tenant": 2,
+    "vni_base": 1100,
+    "vni_step": 100,
+    "rt_base": 65100,
+    "vrf_pattern": "vrf-{tenant}",
+    "quota_classes": [
+      "gpu-partition",
+      "platform"
+    ],
+    "qos_classes": [
+      "gold-training",
+      "silver-features",
+      "best-effort"
+    ],
+    "isolation": "VRF per team, VNI per segment, RT import/export pair per team: the model factory and the pricing desk share silicon and cannot see each other's L2"
+  },
+  "services": [
+    {
+      "id": "model-factory",
+      "title": "Model factory (survival, sequence and early-warning training)",
+      "offers": [
+        "GPU partition per retrain job with topology affinity",
+        "local NVMe feature and checkpoint tier",
+        "experiment tracking with the feature version pinned"
+      ],
+      "promise": "a retrain completes inside its GPU-hour budget on measured hardware, with the checkpoint path measured before the job is queued",
+      "gates": [
+        "gpu.occupant_zero",
+        "bench.pcie_h2d",
+        "bench.min_busbw",
+        "burnin.duration"
+      ]
+    },
+    {
+      "id": "scoring-service",
+      "title": "Scoring service (daily machine scores, leading indicators)",
+      "offers": [
+        "inference slice scored from the registry",
+        "A/B slot with the scored-machine list published to the service desk",
+        "latency-bounded batch window"
+      ],
+      "promise": "the estate is scored every day inside the window, and the score that fired is the signal that is published, not a post-hoc explanation",
+      "gates": [
+        "bench.allreduce_busbw",
+        "burnin.temp",
+        "burnin.throttle",
+        "tenancy.qos"
+      ]
+    },
+    {
+      "id": "analytics-tenancy",
+      "title": "Shared analytics tenancy (model factory, pricing desk, parts planning)",
+      "offers": [
+        "namespace per team with NetworkPolicy and ResourceQuota",
+        "egress shaping per class",
+        "one feature store, three access patterns"
+      ],
+      "promise": "a team cannot exceed the GPUs and egress it bought, and cannot read another team's data path",
+      "gates": [
+        "tenancy.l2_separation",
+        "tenancy.rt_isolation",
+        "tenancy.egress_shape",
+        "overlay.tenant_membership"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "wave": 1,
+      "nodes": 2,
+      "goal": "one pod, one team: prove rail wiring, PMTU, H2D floor, collective busbw, 60-min soak"
+    },
+    {
+      "wave": 2,
+      "nodes": 4,
+      "goal": "add the scoring slice and the pricing desk: L2/L3 separation, QoS, baseline promoted"
+    }
+  ],
+  "layers": [
+    {
+      "id": "utility",
+      "title": "Utility, power and cooling",
+      "practices": [
+        "intake-power-headroom",
+        "intake-cooling-threshold"
+      ],
+      "notes": [
+        "Sustained training load, not idle, sizes the feeds; a 6-node retrofit is a kW-per-rack problem before it is a U-height problem.",
+        "The pod runs in an existing hall, so the cooling method follows the measured ceiling rather than a datasheet."
+      ]
+    },
+    {
+      "id": "rack",
+      "title": "Rack and row",
+      "practices": [
+        "rack-rail-density"
+      ],
+      "notes": [
+        "Nodes per rack follows kW per rack; the optics trunks stay inside reach of the leaf set."
+      ]
+    },
+    {
+      "id": "node",
+      "title": "Node: PCIe, NVLink and the feature-read path",
+      "practices": [
+        "node-nvlink-domain",
+        "node-gpu-per-root",
+        "node-gpu-nic-locality",
+        "node-iommu-acs-peermem",
+        "node-pcie-h2d-floor",
+        "node-gds-checkpoints"
+      ],
+      "notes": [
+        "This workload is feature-read bound: the H2D floor is the gate that says the node can feed its GPUs.",
+        "Checkpoints land on the local NVMe tier and go to the lake with GPUDirect Storage where the stack supports it."
+      ]
+    },
+    {
+      "id": "rail",
+      "title": "Rail: 4 NICs, shared by GPU pairs",
+      "practices": [
+        "rail-optimised-wiring",
+        "rocev2-lossless",
+        "rdma-stack-pinned",
+        "gpudirect-peermem-live"
+      ],
+      "notes": [
+        "4-wire on purpose at this size: NIC k of every node lands on leaf set k, RoCEv2 with PFC/ECN, MTU 9216, PMTU 9000.",
+        "The trade is stated on the sheet: 8-wire is the training shape, and this pod buys the feature-read path instead."
+      ]
+    },
+    {
+      "id": "leaf",
+      "title": "Leaf tier",
+      "practices": [
+        "clos-nonblocking",
+        "ecmp-uplink-min",
+        "underlay-bgp-evpn"
+      ],
+      "notes": [
+        "Half the radix down, half up; the pod is one leaf set, so the fabric is not what constrains this build."
+      ]
+    },
+    {
+      "id": "spine",
+      "title": "Spine tier",
+      "practices": [
+        "clos-nonblocking",
+        "capacity-from-radix",
+        "nos-capture-snapshot"
+      ],
+      "notes": [
+        "Capacity is computed from measured radix and re-gated from artifacts, never from a purchase order."
+      ]
+    },
+    {
+      "id": "overlay",
+      "title": "Overlay: VXLAN/EVPN",
+      "practices": [
+        "evpn-anycast-gateway",
+        "evpn-rd-rt-plan",
+        "overlay-pmtu-endtoend"
+      ],
+      "notes": [
+        "Type-2/3 EVPN with anycast gateway per VNI; PMTU is measured end to end because the feature reads cross the overlay."
+      ]
+    },
+    {
+      "id": "tenant",
+      "title": "Tenant isolation and QoS",
+      "practices": [
+        "tenant-l2-l3-separation",
+        "tenant-qos-shaping",
+        "gaas-quota-visibility",
+        "evpn-rd-rt-plan"
+      ],
+      "notes": [
+        "Two teams, one pod: VRF per team, RT pair per team, DSCP-marked shaping so a retrain cannot starve the scoring window.",
+        "Quota visibility is the same mechanism a GPUaaS offer sells: it is what lets the pricing desk run at 02:00."
+      ]
+    },
+    {
+      "id": "platform",
+      "title": "Data platform: ingest, lakehouse, feature store, registry",
+      "practices": [
+        "paas-k8s-isolation",
+        "paas-rdma-device-plugin",
+        "dpu-offload-datapath",
+        "telemetry-gpu"
+      ],
+      "notes": [
+        "Ingest is Kafka-class with per-signal schemas; the lake is an open table format for time travel and schema evolution; the feature store serves point-in-time correct rows.",
+        "A backtest that reads a feature computed after the failure is not a backtest: feature and label versions are pinned together, and the registry records the pair.",
+        "The estate's ingest does not cross the GPU fabric's data path; where a DPU offloads the gateway fan-in, the offloaded flows are counted, not assumed."
+      ]
+    },
+    {
+      "id": "ops",
+      "title": "Operations: baseline, soak, model governance",
+      "practices": [
+        "baseline-promote-diff",
+        "soak-burnin",
+        "telemetry-gpu",
+        "gpu-identity-uuid",
+        "timing-ptp",
+        "timing-realtime",
+        "software-skew-zero",
+        "occupant-zero-bench",
+        "witness-runs",
+        "benchmark-hygiene",
+        "preflight-reachability",
+        "read-only-by-default",
+        "nccl-collective-sweep",
+        "dpu-switchdev-drift"
+      ],
+      "notes": [
+        "Two witness runs within 15%, a 60-minute soak with Xid/throttle accounting, then a promoted baseline: the same discipline the GPUaaS sheet uses, applied to a pod.",
+        "Model governance is the fleet's own version of the baseline: every published score traces to a model version, a feature version and the cohort rates that priced it."
+      ]
+    }
+  ],
+  "operations": {
+    "burnin_minutes": 60,
+    "witness_runs": 2,
+    "soak_window": "scheduled: the host is PREEMPT_RT and runs the PTP grandmaster, and the pricing desk runs nightly",
+    "commands": [
+      "fab --hosts config/hosts.json probe --no-vendors",
+      "fab --hosts config/hosts.json map && fab verify --explain-skips",
+      "fab bench --bench nccl --collectives allreduce,allgather --sizes 8M,2G",
+      "fab burnin --minutes 60",
+      "fab baseline && fab diff --baseline baselines/metrics.json",
+      "fab fleet",
+      "fab design --designs config/designs/fleet-analytics.json",
+      "fab exec init --site fleet-analytics --targets '*' --profile fabric --burnin-minutes 60 --witness-runs 2"
+    ]
+  },
+  "fleet": {
+    "installed_base": 300000,
+    "connected_share": 0.82,
+    "ping_multiplier": 1.15,
+    "part_families": 42,
+    "cadence_bytes": {
+      "1min": 1400,
+      "10min": 240,
+      "hourly": 96,
+      "daily": 260,
+      "event": 120,
+      "per_work_order": 2200,
+      "ondemand": 400
+    },
+    "compression_ratio": 4.5,
+    "feature_assumptions": {
+      "grain_rows_per_unit_day": 1,
+      "feature_expansion": 12,
+      "feature_bytes": 8,
+      "sequence_window_days": 14,
+      "sequence_stride_minutes": 10,
+      "sequence_features": 40,
+      "dtype_bytes": 4
+    },
+    "model_assumptions": {
+      "params_billions": 0.7,
+      "tokens_per_retrain": 72000000000,
+      "peak_tflops": 700,
+      "mfu_pct": 32,
+      "retrain_runs_per_month": 6,
+      "backtest_scenarios": 24,
+      "backtest_cohorts": 12,
+      "gpu_hours_per_backtest": 6,
+      "backtest_quarters_per_year": 4,
+      "embedding_minutes_per_unit": 0.6,
+      "embedding_refreshes_per_month": 4,
+      "inference_queries_per_day": 640000,
+      "inference_ms_per_query": 45,
+      "days_per_month": 30.4,
+      "hours_per_month": 730,
+      "utilisation_pct": 62,
+      "headroom_pct": 35,
+      "gpu_round_to": 8
+    },
+    "depot_assumptions": {
+      "z_score": 1.65,
+      "order_cost": 220,
+      "holding_rate_pct": 22,
+      "part_families": [
+        {
+          "family": "undercarriage (rollers, idlers, links)",
+          "failures_per_unit_year": 0.38,
+          "affinity": 0.9,
+          "unit_cost": 2950
+        },
+        {
+          "family": "friction (pads, discs, calipers)",
+          "failures_per_unit_year": 1.1,
+          "affinity": 0.8,
+          "unit_cost": 410
+        },
+        {
+          "family": "filters, seals and consumables",
+          "failures_per_unit_year": 6.2,
+          "affinity": 0.7,
+          "unit_cost": 68
+        },
+        {
+          "family": "hydraulic pumps and motors",
+          "failures_per_unit_year": 0.07,
+          "affinity": 0.92,
+          "unit_cost": 3600
+        },
+        {
+          "family": "final drives and travel motors",
+          "failures_per_unit_year": 0.055,
+          "affinity": 0.9,
+          "unit_cost": 6200
+        },
+        {
+          "family": "aftertreatment (DOC, DPF, SCR, dosing)",
+          "failures_per_unit_year": 0.09,
+          "affinity": 0.85,
+          "unit_cost": 2450
+        },
+        {
+          "family": "transmission and torque converter",
+          "failures_per_unit_year": 0.035,
+          "affinity": 0.88,
+          "unit_cost": 8900
+        },
+        {
+          "family": "electrical, sensors and ECUs",
+          "failures_per_unit_year": 0.42,
+          "affinity": 0.75,
+          "unit_cost": 240
+        }
+      ]
+    },
+    "depots": [
+      {
+        "name": "columbus-us",
+        "region": "north-america",
+        "served_units": 68000,
+        "lead_time_days": 21,
+        "demand_factor": 1.0
+      },
+      {
+        "name": "denver-us",
+        "region": "north-america",
+        "served_units": 50000,
+        "lead_time_days": 24,
+        "demand_factor": 1.05
+      },
+      {
+        "name": "dortmund-de",
+        "region": "europe",
+        "served_units": 56000,
+        "lead_time_days": 18,
+        "demand_factor": 1.0
+      },
+      {
+        "name": "poitiers-fr",
+        "region": "europe",
+        "served_units": 40000,
+        "lead_time_days": 26,
+        "demand_factor": 0.95
+      },
+      {
+        "name": "singapore-sg",
+        "region": "asia-pacific",
+        "served_units": 30000,
+        "lead_time_days": 30,
+        "demand_factor": 1.05
+      },
+      {
+        "name": "shanghai-cn",
+        "region": "asia-pacific",
+        "served_units": 30000,
+        "lead_time_days": 28,
+        "demand_factor": 1.1
+      },
+      {
+        "name": "pune-in",
+        "region": "asia-pacific",
+        "served_units": 26000,
+        "lead_time_days": 42,
+        "demand_factor": 1.15
+      }
+    ],
+    "contract_assumptions": {
+      "margin_pct": 18,
+      "downtime_cost_per_day": 3400,
+      "labour_rate_per_hour": 118,
+      "monitor_band_pct": 15
+    },
+    "cohorts": [
+      {
+        "id": "na-standard-0-2",
+        "age_band": "0-2y",
+        "duty_class": "standard",
+        "region": "north-america",
+        "units": 26000,
+        "age_years": 1,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 4200,
+        "labour_hours_per_failure": 8,
+        "days_down_per_failure": 3,
+        "willingness_to_pay_per_unit_year": 6000
+      },
+      {
+        "id": "na-standard-2-4",
+        "age_band": "2-4y",
+        "duty_class": "standard",
+        "region": "north-america",
+        "units": 22000,
+        "age_years": 3,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 5200,
+        "labour_hours_per_failure": 10,
+        "days_down_per_failure": 4,
+        "willingness_to_pay_per_unit_year": 6500
+      },
+      {
+        "id": "na-standard-4-6",
+        "age_band": "4-6y",
+        "duty_class": "standard",
+        "region": "north-america",
+        "units": 14000,
+        "age_years": 5,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 6400,
+        "labour_hours_per_failure": 12,
+        "days_down_per_failure": 5,
+        "willingness_to_pay_per_unit_year": 7000
+      },
+      {
+        "id": "na-severe-2-4",
+        "age_band": "2-4y",
+        "duty_class": "severe",
+        "region": "north-america",
+        "units": 12000,
+        "age_years": 3,
+        "weibull_shape": 1.9,
+        "weibull_scale_years": 4.2,
+        "parts_cost_per_failure": 7400,
+        "labour_hours_per_failure": 12,
+        "days_down_per_failure": 5,
+        "willingness_to_pay_per_unit_year": 23500
+      },
+      {
+        "id": "na-continuous-8plus",
+        "age_band": "8+y",
+        "duty_class": "continuous",
+        "region": "north-america",
+        "units": 6000,
+        "age_years": 9.5,
+        "weibull_shape": 1.6,
+        "weibull_scale_years": 3.4,
+        "parts_cost_per_failure": 8600,
+        "labour_hours_per_failure": 14,
+        "days_down_per_failure": 7,
+        "willingness_to_pay_per_unit_year": 26000
+      },
+      {
+        "id": "eu-standard-0-2",
+        "age_band": "0-2y",
+        "duty_class": "standard",
+        "region": "europe",
+        "units": 21000,
+        "age_years": 1,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 4400,
+        "labour_hours_per_failure": 9,
+        "days_down_per_failure": 3,
+        "labour_rate_per_hour": 128,
+        "willingness_to_pay_per_unit_year": 5800
+      },
+      {
+        "id": "eu-standard-4-6",
+        "age_band": "4-6y",
+        "duty_class": "standard",
+        "region": "europe",
+        "units": 11000,
+        "age_years": 5,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 6600,
+        "labour_hours_per_failure": 13,
+        "days_down_per_failure": 5,
+        "labour_rate_per_hour": 128,
+        "willingness_to_pay_per_unit_year": 6800
+      },
+      {
+        "id": "eu-severe-4-6",
+        "age_band": "4-6y",
+        "duty_class": "severe",
+        "region": "europe",
+        "units": 9000,
+        "age_years": 5,
+        "weibull_shape": 1.9,
+        "weibull_scale_years": 4.2,
+        "parts_cost_per_failure": 7800,
+        "labour_hours_per_failure": 13,
+        "days_down_per_failure": 5.5,
+        "labour_rate_per_hour": 128,
+        "willingness_to_pay_per_unit_year": 24000
+      },
+      {
+        "id": "eu-continuous-6-8",
+        "age_band": "6-8y",
+        "duty_class": "continuous",
+        "region": "europe",
+        "units": 5000,
+        "age_years": 7,
+        "weibull_shape": 1.6,
+        "weibull_scale_years": 3.4,
+        "parts_cost_per_failure": 9000,
+        "labour_hours_per_failure": 15,
+        "days_down_per_failure": 7,
+        "labour_rate_per_hour": 128,
+        "willingness_to_pay_per_unit_year": 27000
+      },
+      {
+        "id": "apac-standard-2-4",
+        "age_band": "2-4y",
+        "duty_class": "standard",
+        "region": "asia-pacific",
+        "units": 19000,
+        "age_years": 3,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 5000,
+        "labour_hours_per_failure": 11,
+        "days_down_per_failure": 4,
+        "labour_rate_per_hour": 96,
+        "willingness_to_pay_per_unit_year": 5200
+      },
+      {
+        "id": "apac-standard-6-8",
+        "age_band": "6-8y",
+        "duty_class": "standard",
+        "region": "asia-pacific",
+        "units": 8000,
+        "age_years": 7,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 7000,
+        "labour_hours_per_failure": 13,
+        "days_down_per_failure": 6,
+        "labour_rate_per_hour": 96,
+        "willingness_to_pay_per_unit_year": 6200
+      },
+      {
+        "id": "apac-severe-2-4",
+        "age_band": "2-4y",
+        "duty_class": "severe",
+        "region": "asia-pacific",
+        "units": 9000,
+        "age_years": 3,
+        "weibull_shape": 1.9,
+        "weibull_scale_years": 4.2,
+        "parts_cost_per_failure": 7000,
+        "labour_hours_per_failure": 13,
+        "days_down_per_failure": 5,
+        "labour_rate_per_hour": 96,
+        "willingness_to_pay_per_unit_year": 20000
+      },
+      {
+        "id": "apac-severe-6-8",
+        "age_band": "6-8y",
+        "duty_class": "severe",
+        "region": "asia-pacific",
+        "units": 5000,
+        "age_years": 7,
+        "weibull_shape": 1.9,
+        "weibull_scale_years": 4.2,
+        "parts_cost_per_failure": 8200,
+        "labour_hours_per_failure": 15,
+        "days_down_per_failure": 6,
+        "labour_rate_per_hour": 96,
+        "willingness_to_pay_per_unit_year": 21000
+      },
+      {
+        "id": "apac-continuous-8plus",
+        "age_band": "8+y",
+        "duty_class": "continuous",
+        "region": "asia-pacific",
+        "units": 4000,
+        "age_years": 9.5,
+        "weibull_shape": 1.6,
+        "weibull_scale_years": 3.4,
+        "parts_cost_per_failure": 8800,
+        "labour_hours_per_failure": 16,
+        "days_down_per_failure": 8,
+        "labour_rate_per_hour": 96,
+        "willingness_to_pay_per_unit_year": 22000
+      },
+      {
+        "id": "na-standard-6-8",
+        "age_band": "6-8y",
+        "duty_class": "standard",
+        "region": "north-america",
+        "units": 8000,
+        "age_years": 7,
+        "weibull_shape": 2.4,
+        "weibull_scale_years": 6.5,
+        "parts_cost_per_failure": 7200,
+        "labour_hours_per_failure": 12,
+        "days_down_per_failure": 5,
+        "willingness_to_pay_per_unit_year": 7600
+      }
+    ],
+    "verify_with": {
+      "cadence_bytes": "gateway payload census: bytes per sampled message, per cadence class, from the ingest tier's own counters",
+      "compression_ratio": "lakehouse table size after the first compaction, per domain",
+      "ping_multiplier": "gateway retransmit/batch ratio measured on the ingest tier for one region-week",
+      "model_assumptions": "measured GPU-hours per retrain and achieved MFU from the first training job, recorded in the run directory",
+      "utilisation_pct": "scheduler occupancy over a month (job-hours queued against job-hours run)",
+      "depot_assumptions": "inv.lead_time_days (measured purchase-order lead), inv.usage_by_part_family (consumption), and the finance carrying-cost rate",
+      "contract_assumptions": "comm.claim_ratio, comm.warranty_claim_cost, maint.labour_hours, maint.downtime_days, comm.contract_premium and comm.contract_pnl by cohort"
+    }
+  }
+}

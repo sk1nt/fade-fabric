@@ -1,0 +1,265 @@
+{
+  "schema": "fade-fabric.design.v1",
+  "id": "oci-frontend",
+  "title": "OCI frontend fabric, one region pod, top to bottom",
+  "comment": [
+    "The frontend fabric a Frontend Fabric Engineering Design team owns in OCI: the",
+    "north-south plane a tenant logs into - VCN overlays, EVPN/VXLAN segments, the DRG",
+    "hub, FastConnect and IPsec edges, load balancing and private endpoints - sized for",
+    "a 9,000-GPU GPUaaS/PaaS pod in one region. The RDMA cluster network is a separate",
+    "fabric and is deliberately not sized here: the two planes share silicon only at the",
+    "node, and a design that merges them measures the wrong thing.",
+    "Nothing on the generated page is measured. Every number is arithmetic over this",
+    "request, and every planning figure is an assumption naming the census key that",
+    "replaces it."
+  ],
+  "target_gpus": 9000,
+  "node": {
+    "gpus": 8,
+    "nics": 2,
+    "nic_gbps": 100,
+    "rails": 2,
+    "shape": "BM.GPU.H100.8 (bare metal, 8 GPUs)",
+    "frontend_plane": "2 x 100 Gb/s VCN NICs: management, storage client, object, API, tenant-facing traffic",
+    "cluster_plane": "8 x 200 Gb/s RoCEv2 NICs on the OCI cluster network - a separate fabric, not on this sheet",
+    "note": "The frontend rails are the VCN NICs. The sheet's leaf count is therefore the frontend fabric's, and the cluster fabric is commissioned against its own reference design."
+  },
+  "underlay": {
+    "leaf_radix": 64,
+    "spine_radix": 64,
+    "oversubscription": 1,
+    "uplink_gbps": 400,
+    "downlink_gbps": 100,
+    "uplink_min": 2,
+    "platform": "64 x 400G leaf/spine, 51.2 Tbps class",
+    "plane": "frontend (north-south) plane; the RDMA cluster plane is a separate fabric",
+    "mtu": "9000 byte MTU end to end, PMTU proved by bench.overlay_pmtu",
+    "routing": "eBGP per leaf, unnumbered, IPv4 + IPv6 dual stack; EVPN type-2/3 for tenant segments, no iBGP mesh in the frontend fabric",
+    "alternatives": [
+      {"radix": 32, "platform": "32 x 400G leaf/spine, 25.6 Tbps class", "note": "needs a super-spine tier at 1,125 nodes"},
+      {"radix": 128, "platform": "128 x 400G leaf/spine, 102.4 Tbps class", "note": "halves the leaf sets, doubles the port budget per switch"},
+      {"radix": 144, "platform": "144 x 800G leaf/spine on 400G optics, 115.2 Tbps chassis class", "note": "72 nodes per leaf set; chassis-class gear, not a 1U leaf"}
+    ]
+  },
+  "rack": {
+    "nodes_per_rack": 4,
+    "note": "Bare metal GPU nodes are 2 U each with their own top-of-rack frontend leaf pair; the row is sized by kW per rack and by optics reach to the leaf set, not by U height.",
+    "power": "A/B busbar feeds, N+1 UPS and generator per pod, one frontend leaf pair per rack with a cross-rack spare pair in the row"
+  },
+  "assumptions": {
+    "per_node_kw": 12,
+    "air_ceiling_kw_per_rack": 20,
+    "dlc_threshold_kw_per_rack": 40,
+    "pue": 1.3,
+    "verify_with": "gpu.power_limit_w",
+    "note": "OCI publishes ~10.2 kW typical for BM.GPU.H100.8; 12 kW is the planning figure per node until the census reads the installed power limit, and 4 nodes per rack is a frontend-plane rack, not a full NVL rack. PUE is a facility property, not a fabric one, and the region's number replaces this one."
+  },
+  "tenants": {
+    "count": 24,
+    "vnis_per_tenant": 2,
+    "vni_base": 1010,
+    "vni_step": 100,
+    "rt_base": 65000,
+    "vrf_pattern": "vcn-{tenant}",
+    "quota_classes": ["bare-metal-gpu", "vm-standard", "platform-managed", "object-and-management"],
+    "qos_classes": ["gold-frontend", "silver-management", "best-effort"],
+    "isolation": "One VCN per tenant compartment, VRF/EVPN instance per tenant, VNI per L2 segment, RT import/export pair per tenant, NSG per tier, flow log per subnet"
+  },
+  "layers": [
+    {
+      "id": "region-and-availability-domain",
+      "title": "Region, availability domain and fault domain",
+      "notes": [
+        "One complete frontend plane per availability domain: leaf sets, border leaves, VTEP sets and DRG attachments never straddle an AD boundary, because an AD shares no power, cooling or internal network with its neighbours.",
+        "Inside the AD the three fault domains are the anti-affinity unit for the tiers in front of the fabric (bastion, login, load balancer, storage proxy); the inter-AD links are Oracle's, encrypted, low latency, and they are the DR path, so they are planned for, not assumed.",
+        "Capacity is quoted per AD and per shape: an RDMA-capable GPU shape is reservable only where the hardware is installed, so the capacity review names the AD."
+      ],
+      "practices": ["fabric-ad-failure-domain", "spread-across-fault-domains", "capacity-is-per-ad-per-shape"]
+    },
+    {
+      "id": "utility",
+      "title": "Utility, power and cooling",
+      "notes": [
+        "Sustained all-GPU load sizes the feeds, not idle: N+1 UPS and generator per pod, load bank and thermal soak before the pod is sold.",
+        "kW per rack comes from the shape; the air ceiling and the DLC threshold are assumptions on this page and the census replaces them."
+      ],
+      "practices": ["intake-power-headroom", "intake-cooling-threshold"]
+    },
+    {
+      "id": "rack-and-row",
+      "title": "Rack and row",
+      "notes": [
+        "Nodes per rack follows kW per rack and optics reach to the leaf pair, not U height; the frontend leaf pair is a rack object with a cross-rack spare in the row.",
+        "The frontend NIC count and speed are the shape's published numbers, and the census is the diff against them: the transceiver count on this page is only as honest as that diff."
+      ],
+      "practices": ["rack-rail-density", "nic-count-from-the-shape", "placement-is-an-object"]
+    },
+    {
+      "id": "frontend-underlay",
+      "title": "Frontend underlay: eBGP, dual stack, 1:1",
+      "notes": [
+        "Unnumbered eBGP per leaf, IPv4 and IPv6, ECMP across every uplink: no iBGP mesh, no IGP in the frontend fabric, so a leaf is a routing object that can be added, drained and removed.",
+        "1:1 bisection on the frontend plane is a design position, not a datasheet claim: `topo.oversubscription` and `topo.uplink_min` fail the fabric when the switches report something else.",
+        "Dual stack by default, with egress-only IPv6 where inbound is not required; a v6-only path is proven in the sandbox before it is sold."
+      ],
+      "practices": ["underlay-bgp-evpn", "dual-stack-by-default", "clos-nonblocking", "ecmp-uplink-min"]
+    },
+    {
+      "id": "evpn-vxlan-tenancy",
+      "title": "EVPN/VXLAN: the tenant L2/L3 contract",
+      "notes": [
+        "EVPN type-2/3 with anycast gateway per tenant segment, MAC/ARP as routes, and a route-distinguisher/route-target plan that is arithmetic, so tenant onboarding is a row in a table.",
+        "BUM fanout and VTEP radix are gated, not hoped at: the leaf pair is the VTEP, and the tenant's VNI set is what `overlay.vni_count`, `overlay.max_bum_fanout` and `evpn.mac_routes_present` judge.",
+        "PMTU end to end is measured through the overlay, and QoS classes are shaped at the egress the tenant buys."
+      ],
+      "practices": [
+        "evpn-anycast-gateway",
+        "evpn-rd-rt-plan",
+        "vni-vtep-bum-scale",
+        "overlay-pmtu-endtoend",
+        "tenant-l2-l3-separation",
+        "tenant-qos-shaping"
+      ]
+    },
+    {
+      "id": "cloud-edges",
+      "title": "Cloud edges: VCN, subnets, DRG hub, private endpoints",
+      "notes": [
+        "Every service lands on a named VCN blueprint: regional subnets, one route table per tier, security lists per subnet, public/private decided by the route table that reaches an internet gateway.",
+        "Connectivity is hub-and-spoke on a DRG: one attachment per VCN, a route table per attachment, route distribution as the policy object, remote peering as an exception with an owner.",
+        "The VCN's shape is read from the API and diffed against the blueprint: inventory and drift detection are API calls, not a diagram, and topology is drawn before the first alert is written."
+      ],
+      "practices": ["vcn-blueprint-per-service", "drg-hub-and-spoke", "cloud-constructs-are-api-readable", "gpu-cluster-two-plane-reference"]
+    },
+    {
+      "id": "hybrid-connectivity",
+      "title": "Hybrid edges: FastConnect and IPsec",
+      "notes": [
+        "At least two cross-connects per metro, spread over providers and FastConnect locations, with equal BGP attributes so the CPE load-shares; minimum links on the cross-connect group is the operational knob that says when the group is degraded.",
+        "A circuit is drained before it is touched - BGP graceful-shutdown community 65535:0 plus AS-path prepending - and the counters are watched to zero: the MOP starts with a drain.",
+        "IPsec runs active/active per customer gateway with BGP and BFD inside the tunnels, so encryption is the transport and failover is sub-second."
+      ],
+      "practices": ["fastconnect-redundant-circuits", "fastconnect-drain-before-change", "ipsec-active-active-egress"]
+    },
+    {
+      "id": "separation-of-planes",
+      "title": "Separation of planes: frontend vs cluster",
+      "notes": [
+        "The frontend fabric and the RDMA cluster network are separate planes: separate addressing, separate MTU stories, separate failure models. Nothing a tenant logs into shares a bridge domain with the cluster plane.",
+        "Storage, management and API traffic ride the frontend plane through service gateways and private endpoints; a collective that lands here, or an object-storage flow that lands on the cluster plane, is a measured defect found by the acceptance bench."
+      ],
+      "practices": ["frontend-plane-separate-from-rdma", "object-traffic-off-the-cluster-plane"]
+    },
+    {
+      "id": "security-and-compliance",
+      "title": "Segmentation, rulebase hygiene, guardrails",
+      "notes": [
+        "Tiers are network security groups referenced by other rules, so membership is the policy; CIDR lists are the escape hatch and each is justified in review.",
+        "Security lists, NSGs and route tables are reviewed on a fixed cycle, with shadowed, duplicated and any-to-any rules removed and the diff reviewed as a config change.",
+        "Write authority is an IAM policy on a compartment, least privilege, reviewed in code, with a logged break-glass path; every change is an API call, so the audit evidence is produced by the platform."
+      ],
+      "practices": ["nsg-per-tier", "rulebase-cycle-review", "change-authority-in-policy", "api-evidence-for-audits"]
+    },
+    {
+      "id": "telemetry-and-slos",
+      "title": "Telemetry, SLIs and SLOs",
+      "notes": [
+        "Flow logs on every frontend subnet, load balancer and network load balancer, shipped to the log platform: the rulebase review, the anomaly hunt, the capacity review and the incident timeline read the same evidence.",
+        "Availability, latency, loss and jitter are SLIs with an error budget and a dashboard each; health checks drive failover, and the DR plan across ADs is executed on a schedule.",
+        "GPU-plane telemetry stays attached: a frontend SLO that never looks at the tenants' silicon is a number nobody trusts."
+      ],
+      "practices": ["flow-logs-on-every-subnet", "slo-driven-reliability-review", "topology-before-telemetry", "telemetry-gpu"]
+    },
+    {
+      "id": "automation-and-change",
+      "title": "Automation, canaries and change control",
+      "notes": [
+        "Network change ships as Terraform through a pipeline - plan, review, apply - one module per blueprint, drift read against state, no console edit.",
+        "A fabric change is applied to one canary leaf set, held, verified with the same gates the acceptance run uses, then staged; rollback is written and rehearsed before the change.",
+        "Acceptance is two witness runs and a promoted baseline, and the baseline is what `fab diff` judges drift against afterwards."
+      ],
+      "practices": ["iac-single-module", "canary-leaf-change", "baseline-promote-diff", "witness-runs", "benchmark-hygiene"]
+    },
+    {
+      "id": "software-and-firmware",
+      "title": "Software, firmware and skew",
+      "notes": [
+        "NOS and firmware versions are collected per box and skew is a blocking gate: a frontend pod with three generations of firmware is three failure models, not one.",
+        "The node's RDMA and driver stack is pinned and reported; the preflight checks reachability and read-only collection before anything is claimed."
+      ],
+      "practices": ["software-skew-zero", "rdma-stack-pinned", "nos-capture-snapshot", "preflight-reachability"]
+    }
+  ],
+  "services": [
+    {
+      "id": "iaas-frontend",
+      "title": "IaaS frontend (VCN, subnets, LBaaS)",
+      "offers": ["regional VCN with per-tier subnets", "layer 7 load balancer and layer 4 network load balancer", "NAT, service gateway, internet gateway, DNS resolver"],
+      "promise": "the tenant's shape is the blueprint, its MTU and PMTU are measured through the overlay, and its segments do not reach each other",
+      "gates": ["net.mtu_jumbo", "overlay.tenant_membership", "bench.overlay_pmtu"]
+    },
+    {
+      "id": "gaas",
+      "title": "GPUaaS (bare-metal GPU pod on the frontend plane)",
+      "offers": ["bare-metal 8-GPU node (BM.GPU.H100.8)", "cluster network membership on the separate RDMA plane", "time-boxed pod reservation"],
+      "promise": "measured collective bus bandwidth and frontend PMTU per unit sold, occupant-zero verified before the number is quoted",
+      "gates": ["gpu.occupant_zero", "bench.allreduce_busbw", "bench.overlay_pmtu", "tenancy.egress_shape"]
+    },
+    {
+      "id": "paas",
+      "title": "PaaS (OKE namespaces on the fabric)",
+      "offers": ["namespace-per-tenant with NetworkPolicy", "GPU and RDMA device plugins", "ResourceQuota/LimitRange per namespace"],
+      "promise": "a tenant cannot exceed the GPUs, egress and QoS it bought, and cannot see another tenant's L2",
+      "gates": ["tenancy.l2_separation", "tenancy.qos", "overlay.tenant_membership"]
+    },
+    {
+      "id": "connectivity",
+      "title": "Connectivity (DRG hub, FastConnect, IPsec, remote peering)",
+      "offers": ["DRG attachments with per-attachment route tables", "redundant FastConnect virtual circuits with BFD", "active/active IPsec, cross-region remote peering"],
+      "promise": "every edge is a BGP session that is established, drained on purpose, and counted, and the spoke set is a route table, not a favour",
+      "gates": ["evpn.peers_established", "topo.uplink_min", "net.rx_counters_clean"]
+    },
+    {
+      "id": "privatelink",
+      "title": "Private connectivity (private endpoints, service gateway)",
+      "offers": ["private endpoints for SaaS and partner services", "service gateway for Object Storage and APIs", "no public internet path for management traffic"],
+      "promise": "tenant-facing and Oracle-service traffic stays private, and the reserved address space a tenant must not advertise is enforced",
+      "gates": ["overlay.reserved_vni", "overlay.rt_advertised"]
+    },
+    {
+      "id": "security",
+      "title": "Security (NSGs, segmentation, encryption, audit)",
+      "offers": ["NSG-per-tier segmentation", "IPsec/TLS in transit, least-privilege IAM on the network", "audit events as the change evidence"],
+      "promise": "tenant separation is proved by measurement, the rulebase shrinks on a cycle, and every change is an API call with an owner",
+      "gates": ["tenancy.rt_isolation", "tenancy.l2_separation", "overlay.reserved_vni"]
+    },
+    {
+      "id": "observability",
+      "title": "Observability (flow logs, metrics, SLIs/SLOs)",
+      "offers": ["flow logs per subnet, LB and NLB", "streaming interface and BGP telemetry", "SLIs/SLOs with dashboards, alerts and runbooks"],
+      "promise": "latency, loss, jitter and availability are measured per segment, and the incident timeline is assembled from recorded evidence",
+      "gates": ["bench.overlay_rtt", "overlay.check_fail_zero", "net.rx_counters_clean", "ptp.clock_source"]
+    }
+  ],
+  "stages": [
+    {"wave": 1, "nodes": 128, "goal": "one AD, one leaf set, one tenant: eBGP, dual stack, PMTU, EVPN type-2, flow logs on, DRG hub attached"},
+    {"wave": 2, "nodes": 256, "goal": "two tenants and the hybrid edges: L2/L3 separation, redundant FastConnect drained and restored, canary leaf set proven"},
+    {"wave": 3, "nodes": 512, "goal": "pods across all three fault domains, PaaS device plugins, private endpoints, SLO dashboards live, baseline promoted"},
+    {"wave": 4, "nodes": 229, "goal": "fill the pod: full frontend sweep with the second AD's DRG and remote peering, 60-min soak, drift report"}
+  ],
+  "operations": {
+    "burnin_minutes": 60,
+    "witness_runs": 2,
+    "soak_window": "scheduled per pod; the frontend plane carries live tenant traffic, so soak runs on the canary leaf set first and the staged rollout carries the rest",
+    "commands": [
+      "fab --hosts config/hosts.json probe --no-vendors",
+      "fab --hosts config/hosts.json map && fab verify --explain-skips",
+      "fab bench --bench nccl --collectives allreduce,alltoall --sizes 8M,2G",
+      "fab bench --bench overlay",
+      "fab bench --bench multitenant",
+      "fab burnin --minutes 60",
+      "fab baseline && fab diff --baseline baselines/metrics.json",
+      "fab exec init --site oci-frontend --targets '*' --profile oci-frontend --burnin-minutes 60 --witness-runs 2"
+    ]
+  }
+}

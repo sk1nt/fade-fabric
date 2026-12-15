@@ -1,0 +1,78 @@
+{
+  "degraded_count": 1,
+  "domains": [
+    "dpu-salina",
+    "ainic-vulcano",
+    "ualoe-scaleup",
+    "host-gpu",
+    "fabric-planes"
+  ],
+  "generated_at": "2026-12-15T07:51:39Z",
+  "schema": "fade-fabric.domains.v1",
+  "targets": {
+    "gpu-node": {
+      "domains": {
+        "ainic-vulcano": {
+          "admission_impact": "drain-rail",
+          "blast_radius": "one rail per NIC; a NIC fault costs that rail's share of every collective",
+          "evidence": "2 of 2 rail(s) below the 400G published shape (min 1000 Mbps)",
+          "owner_checks": [
+            "net.ip_json_link",
+            "net.netdev_sysfs",
+            "node.nic_min_speed_mbps"
+          ],
+          "role": "scale-out AI NICs: the rails that carry the collectives",
+          "verdict": "degraded"
+        },
+        "dpu-salina": {
+          "admission_impact": "degrade-node",
+          "blast_radius": "front-end bandwidth and offload; storage/KV-cache path; not the scale-out fabric",
+          "evidence": "no offload device in the dpu census",
+          "owner_checks": [
+            "dpu.lspci_offload_devices",
+            "dpu.eswitch_mode",
+            "dpu.representors"
+          ],
+          "role": "server front-end: packet processing, host CPU offload, DPU-managed NVMe",
+          "verdict": "unmeasured"
+        },
+        "fabric-planes": {
+          "admission_impact": "drain-plane",
+          "blast_radius": "a plane carries a fraction of every sprayed flow; losing one degrades, not kills",
+          "evidence": "node hangs off the planes; plane health is judged at the switches",
+          "owner_checks": [
+            "topo.oversubscription",
+            "topo.link_discovery",
+            "net.rx_counters_clean"
+          ],
+          "role": "the scale-out planes: leaves and spines between the rails",
+          "verdict": "ok"
+        },
+        "host-gpu": {
+          "admission_impact": "quarantine-node",
+          "blast_radius": "the node's own compute; a throttling GPU slows every collective it joins",
+          "evidence": "gpu census ok, dmesg clean of throttle/Xid",
+          "owner_checks": [
+            "gpu.count",
+            "kernel.xid_clean",
+            "burnin.temp",
+            "burnin.throttle"
+          ],
+          "role": "EPYC hosts, Instinct GPUs, thermal and power",
+          "verdict": "ok"
+        },
+        "ualoe-scaleup": {
+          "admission_impact": "degrade-domain",
+          "blast_radius": "the scale-up domain degrades to its surviving station count; a tray event is degraded, not dead",
+          "evidence": "no fabric_manager in the sw census: UALoE is documented, not modelled",
+          "owner_checks": [
+            "sw.fabric_manager",
+            "topo.rail_wiring"
+          ],
+          "role": "rack-scale scale-up domain: UALoE stations across trays, partitioned into vPods",
+          "verdict": "unmeasured"
+        }
+      }
+    }
+  }
+}

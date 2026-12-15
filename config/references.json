@@ -1,0 +1,1587 @@
+{
+  "schema": "fade-fabric.references.v1",
+  "revision": 5,
+  "comment": [
+    "The external authorities this tool's processes answer to, and the internal process that",
+    "answers each one. `internal` is a join key, not prose: every gate id must exist in",
+    "config/gates.json and every path must exist in the tree, so `fab references` fails when a",
+    "documented authority has stopped being enforced, instead of quietly keeping the citation.",
+    "`version_seen` is filled only by an operator who read the source (`fab references --check`",
+    "fetches it and prints what it found; the tool never rewrites this file). null means",
+    "unpinned, and an unpinned or unchecked source is `unpinned`/`unknown`, never `current`."
+  ],
+  "subsystems": [
+    "accelerators",
+    "cloud-networking",
+    "collectives",
+    "dpu",
+    "evpn",
+    "methodology",
+    "multitenant",
+    "observability",
+    "overlay",
+    "pcie",
+    "rdma",
+    "security",
+    "software",
+    "switches",
+    "timing"
+  ],
+  "entries": [
+    {
+      "id": "nvidia-dgx-superpod-h100",
+      "title": "NVIDIA DGX SuperPOD Scalable System Architecture (H100)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-h100/latest/index.html",
+      "kind": "whitepaper",
+      "claim": "A rack-scale AI system is a defined set of fabric choices: rail-optimised leaf/spine, one GPU per NIC rail, NVLink domain inside the node, and a stated software stack per tier.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["accelerators", "pcie", "switches", "software"],
+      "keywords": ["reference architecture", "rail optimised", "rail-optimised", "spine", "leaf", "DGX", "SuperPOD", "rack scale", "hgx", "8-gpu node"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.rail_wiring", "topo.gpu_per_root", "gpu.count", "gpu.nvlink_expected"],
+        "benches": [],
+        "docs": ["docs/hardware-matrix.md", "docs/fabric-models.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gb200-nvl72",
+      "title": "NVIDIA GB200 NVL72 multi-node NVLink rack architecture",
+      "publisher": "NVIDIA",
+      "url": "https://www.nvidia.com/en-us/data-center/gb200-nvl72/",
+      "kind": "whitepaper",
+      "claim": "The NVLink domain can span trays in a rack, so the accelerator link fabric, not the Ethernet fabric, bounds the all-to-all group.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["accelerators"],
+      "keywords": ["nvlink", "nvl72", "gb200", "b200", "blackwell", "multi-node nvlink", "rack", "nvswitch"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.gpu_nvlink_full_mesh", "gpu.nvlink_expected"],
+        "benches": [],
+        "docs": ["docs/hardware-matrix.md", "docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-fabric-manager-guide",
+      "title": "NVIDIA Fabric Manager User Guide",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/datacenter/tesla/fabric-manager-user-guide/index.html",
+      "kind": "manual",
+      "claim": "NVSwitch-partitioned systems need fabric-manager running and version-matched to the driver before P2P across GPUs works.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["accelerators", "software"],
+      "keywords": ["fabric manager", "nvswitch", "partition", "p2p", "nvlink"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["sw.driver_present", "gpu.driver_uniform", "topo.gpu_nvlink_full_mesh"],
+        "benches": [],
+        "docs": ["docs/software-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-multi-node-nvlink-imex",
+      "title": "NVIDIA IMEX guide (multi-node NVLink systems)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/multi-node-nvlink-systems/imex-guide/index.html",
+      "kind": "manual",
+      "claim": "Cross-node NVLink memory export requires the IMEX channel service to be deployed and configured per partition.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["accelerators", "software"],
+      "keywords": ["imex", "internode memory exchange", "multi-node nvlink", "export", "channel"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["sw.components_collected", "sw.no_version_skew"],
+        "benches": [],
+        "docs": ["docs/software-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gpu-debug-guidelines",
+      "title": "NVIDIA GPU Debug Guidelines (Xid reference)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/deploy/gpu-debug-guidelines/index.html",
+      "kind": "manual",
+      "claim": "A sustained GPU load test is the way to surface Xid errors, throttling and thermal events; each Xid names a subsystem that failed.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["accelerators", "methodology"],
+      "keywords": ["xid", "throttle", "ecc", "thermal", "soak", "debug", "burn-in", "burnin"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["burnin.xid", "burnin.temp", "burnin.throttle", "burnin.duration", "kernel.xid_clean"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-nccl-user-guide",
+      "title": "NVIDIA NCCL User Guide",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html",
+      "kind": "manual",
+      "claim": "Collective performance depends on the transport NCCL selects (P2P, SHM, net) and on topology detection; a busbw number is only comparable with the same selection.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["collectives", "accelerators"],
+      "keywords": ["nccl", "collective", "busbw", "topology detection", "p2p", "shm", "algorithm", "protocol"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["bench.allreduce_busbw", "bench.min_busbw", "gpu.nccl_present", "topo.gpu_nic_locality"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-nccl-env",
+      "title": "NCCL environment variables (NCCL_ALGO, NCCL_PROTO, NCCL_NET_GDR_LEVEL, NCCL_SOCKET_IFNAME)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html",
+      "kind": "manual",
+      "claim": "Algo, protocol, GDR level and interface selection are the knobs that change a measured collective, so a number without them is not reproducible.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["collectives", "rdma"],
+      "keywords": ["nccl_algo", "nccl_proto", "nccl_net_gdr_level", "nccl_socket_ifname", "gdr", "tuning", "environment"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["bench.ops_measured", "bench.min_busbw", "dpu.peermem"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-tests-performance",
+      "title": "nccl-tests: how busbw is computed",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md",
+      "kind": "manual",
+      "claim": "busbw is derived from the algorithm's data movement per rank; comparing it across sizes, ranks, algos and protos requires every collective the tool claims to cover to be run.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["collectives", "methodology"],
+      "keywords": ["nccl-tests", "rccl-tests", "busbw", "per rank", "allreduce", "alltoall", "sweep", "formula"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["bench.ops_measured", "bench.allreduce_busbw", "bench.min_busbw"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "amd-rccl",
+      "title": "ROCm Communication Collectives Library (RCCL)",
+      "publisher": "AMD",
+      "url": "https://github.com/ROCm/rccl",
+      "kind": "manual",
+      "claim": "The AMD collective library is a separate implementation with its own build and version reporting; a mixed vendor fabric is judged on its own numbers.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["collectives", "software"],
+      "keywords": ["rccl", "rocm", "amd", "instinct", "collective", "hip"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["gpu.nccl_present", "sw.collective_library", "sw.no_version_skew"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/software-matrix.md", "docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gpudirect-rdma",
+      "title": "NVIDIA GPUDirect RDMA",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/cuda/gpudirect-rdma/index.html",
+      "kind": "manual",
+      "claim": "NIC-to-GPU zero copy needs a peermem module, a BAR/ACS-usable PCIe path, and pinned-memory limits raised; otherwise the transport silently falls back through host memory.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["rdma", "pcie"],
+      "keywords": ["gpudirect", "peermem", "bar", "acs", "memlock", "pinned memory", "zero copy", "fallback"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["dpu.peermem", "net.memlock_raised", "gpu.pcie_gen", "topo.gpu_nic_locality"],
+        "benches": [],
+        "docs": ["docs/hardware-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gpudirect-storage",
+      "title": "NVIDIA GPUDirect Storage",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/gpudirect-storage/index.html",
+      "kind": "manual",
+      "claim": "Storage-to-GPU direct copies require the GDS toolkit, a supported filesystem and a local NVMe on the GPU's PCIe subtree; the fall back is a bounce buffer through the CPU.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["pcie", "software"],
+      "keywords": ["gds", "gdsctrl", "cufile", "nvme", "storage", "bounce buffer", "locality"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.gpu_nic_locality", "gpu.pcie_width", "sw.components_collected"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/software-matrix.md", "docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "infinibandta-rocev2",
+      "title": "IBTA RDMA over Converged Ethernet (RoCE)",
+      "publisher": "IBTA",
+      "url": "https://www.infinibandta.org/roce/",
+      "kind": "spec",
+      "claim": "RoCE transports RDMA over an Ethernet fabric that must be loss-controlled (priority flow control and a congestion-control algorithm) to perform.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["rdma", "switches"],
+      "keywords": ["roce", "rocev2", "rdma", "pfc", "lossless", "congestion control", "dcqcn", "priority flow control"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["net.memlock_raised", "dpu.peermem", "node.nic_speed", "net.rx_counters_clean"],
+        "benches": [],
+        "docs": ["docs/hardware-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rdma-core",
+      "title": "rdma-core (userspace verbs, ibv_devinfo, ibv_devices)",
+      "publisher": "linux-rdma",
+      "url": "https://github.com/linux-rdma/rdma-core",
+      "kind": "manual",
+      "claim": "RDMA availability on a Linux host is a device list plus a userspace stack: no device, no verbs, and the transport is TCP, not a fault.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["rdma", "software"],
+      "keywords": ["rdma-core", "verbs", "ibv_devices", "ibv_devinfo", "infiniband", "mlx5", "device list"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["sw.components_collected", "net.memlock_raised", "node.nic_speed"],
+        "benches": [],
+        "docs": ["docs/software-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rfc-7348-vxlan",
+      "title": "RFC 7348: VXLAN",
+      "publisher": "IETF",
+      "url": "https://www.rfc-editor.org/rfc/rfc7348.html",
+      "kind": "rfc",
+      "claim": "VXLAN adds 50 bytes of UDP/VXLAN encapsulation, so the underlay MTU must exceed the tenant MTU, and BUM traffic is flooded to every VTEP in the segment.",
+      "version_seen": "RFC 7348 (May 2014)",
+      "checked_on": null,
+      "history": [
+        {
+          "date": "2026-11-16",
+          "version_seen": "RFC 7348 (May 2014)",
+          "note": "pin recorded from the RFC identifier as the corpus was written; nothing fetched, so the freshness verdict stays unknown"
+        }
+      ],
+      "subsystems": ["overlay"],
+      "keywords": ["vxlan", "encapsulation", "mtu", "pmtu", "bum", "flood", "vtep", "vni", "udp 4789"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["overlay.pmtu", "net.mtu_jumbo", "bench.overlay_pmtu", "overlay.max_bum_fanout", "overlay.vni_count"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md"],
+        "runbooks": ["docs/runbooks/01-overlay-partition.md"]
+      }
+    },
+    {
+      "id": "rfc-8365-evpn-vxlan",
+      "title": "RFC 8365: A Cloud-Scale Approach to Overlay a Multipoint Campur",
+      "publisher": "IETF",
+      "url": "https://www.rfc-editor.org/rfc/rfc8365.html",
+      "kind": "rfc",
+      "claim": "An EVPN/VXLAN fabric advertises MAC reachability in BGP, uses an anycast gateway MAC per tenant, and replicates BUM by ingress replication or multicast.",
+      "version_seen": "RFC 8365 (March 2018)",
+      "checked_on": null,
+      "history": [
+        {
+          "date": "2026-11-16",
+          "version_seen": "RFC 8365 (March 2018)",
+          "note": "pin recorded from the RFC identifier as the corpus was written; nothing fetched, so the freshness verdict stays unknown"
+        }
+      ],
+      "subsystems": ["overlay", "evpn"],
+      "keywords": ["evpn", "vxlan-evpn", "anycast gateway", "mac advertisement", "ingress replication", "multicast", "ethernet segment"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["evpn.mac_routes_present", "overlay.anycast_mac_uniform", "overlay.max_bum_fanout", "evpn.peers_established"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/multitenant.md"],
+        "runbooks": ["docs/runbooks/01-overlay-partition.md"]
+      }
+    },
+    {
+      "id": "rfc-7432-bgp-evpn",
+      "title": "RFC 7432: BGP MPLS-Based Ethernet VPN",
+      "publisher": "IETF",
+      "url": "https://www.rfc-editor.org/rfc/rfc7432.html",
+      "kind": "rfc",
+      "claim": "Tenant separation in EVPN is carried by route targets and per-tenant instances; two tenants sharing an RT are one broadcast domain.",
+      "version_seen": "RFC 7432 (January 2015)",
+      "checked_on": null,
+      "history": [
+        {
+          "date": "2026-11-16",
+          "version_seen": "RFC 7432 (January 2015)",
+          "note": "pin recorded from the RFC identifier as the corpus was written; nothing fetched, so the freshness verdict stays unknown"
+        }
+      ],
+      "subsystems": ["evpn", "multitenant"],
+      "keywords": ["route target", "rt", "vrf", "evpn", "bgp", "import", "export", "isolation", "broadcast domain"],
+      "internal": {
+        "probes": ["probes/overlay.sh", "probes/tenancy.sh"],
+        "gates": ["overlay.rt_advertised", "tenancy.rt_isolation", "tenancy.vrf_present", "evpn.peers_established"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md", "docs/overlay.md"],
+        "runbooks": ["docs/runbooks/01-overlay-partition.md", "docs/runbooks/03-tenant-noisy-neighbour.md"]
+      }
+    },
+    {
+      "id": "nvidia-cumulus-networking-docs",
+      "title": "NVIDIA Cumulus Linux / NVUE networking documentation (EVPN, VXLAN, MLAG, QoS)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/networking-ethernet-software/",
+      "kind": "manual",
+      "claim": "A leaf/spine EVPN fabric prescribes underlay addressing, per-tenant VRFs, MTU on every hop, PFC/DSCP maps for lossless classes, and a single NOS version per role.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["switches", "evpn", "overlay"],
+      "keywords": ["cumulus", "nvue", "leaf", "spine", "underlay", "mlag", "qos", "dscp", "pfc", "nos"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["topo.link_discovery", "topo.uplink_min", "topo.oversubscription", "sw.no_version_skew", "tenancy.qos"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/nos-matrix.md", "docs/overlay.md"],
+        "runbooks": ["docs/runbooks/01-overlay-partition.md"]
+      }
+    },
+    {
+      "id": "nvidia-doca",
+      "title": "NVIDIA DOCA (BlueField DPU SDK and documentation)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/doca/index.html",
+      "kind": "manual",
+      "claim": "DPU offload means the packet path runs on the Arm side: OVS flows are hardware-resident, the host sees representors, and offload is verifiable per flow rather than assumed.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["dpu", "software"],
+      "keywords": ["doca", "bluefield", "dpu", "ovs", "offload", "arm", "dpu offload", "hardware", "flows"],
+      "internal": {
+        "probes": ["probes/dpu.sh"],
+        "gates": ["dpu.offload_flows", "dpu.switchdev", "dpu.representors", "sw.components_collected"],
+        "benches": ["benches/dpu.sh"],
+        "docs": ["docs/dpu-matrix.md"],
+        "runbooks": ["docs/runbooks/02-dpu-offload-drift.md"]
+      }
+    },
+    {
+      "id": "linux-devlink-switchdev",
+      "title": "devlink(8) / switchdev representors (mlx5)",
+      "publisher": "Linux",
+      "url": "https://man7.org/linux/man-pages/man8/devlink.8.html",
+      "kind": "manual",
+      "claim": "A NIC in switchdev mode exposes representor netdevs and an eswitch; the representor count and the mode are what prove offload is wired, not a version string.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["dpu"],
+      "keywords": ["devlink", "switchdev", "representor", "eswitch", "mlx5", "ovs-offload", "netdev"],
+      "internal": {
+        "probes": ["probes/dpu.sh"],
+        "gates": ["dpu.switchdev", "dpu.representors", "dpu.offload_flows"],
+        "benches": ["benches/dpu.sh"],
+        "docs": ["docs/dpu-matrix.md"],
+        "runbooks": ["docs/runbooks/02-dpu-offload-drift.md"]
+      }
+    },
+    {
+      "id": "k8s-network-policies",
+      "title": "Kubernetes Network Policies",
+      "publisher": "CNCF",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+      "kind": "manual",
+      "claim": "Tenant isolation between workloads is a policy the platform enforces; a namespace boundary alone does not stop traffic, so isolation has to be tested.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["multitenant"],
+      "keywords": ["kubernetes", "network policy", "namespace", "tenant", "isolation", "ingress", "egress", "cni"],
+      "internal": {
+        "probes": ["probes/tenancy.sh"],
+        "gates": ["tenancy.l2_separation", "tenancy.vnis_present", "tenancy.vrf_present", "tenancy.rt_isolation"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md"],
+        "runbooks": ["docs/runbooks/03-tenant-noisy-neighbour.md"]
+      }
+    },
+    {
+      "id": "k8s-resource-quotas",
+      "title": "Kubernetes Resource Quotas and Limit Ranges",
+      "publisher": "CNCF",
+      "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/",
+      "kind": "manual",
+      "claim": "A tenant's share of a shared resource is a quota, and an unbounded tenant is the noisy neighbour; the promise is measurable as a bounded rate.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["multitenant"],
+      "keywords": ["quota", "limit range", "noisy neighbour", "tenant", "share", "fairness", "guaranteed"],
+      "internal": {
+        "probes": ["probes/tenancy.sh"],
+        "gates": ["tenancy.qos", "tenancy.egress_shape", "tenancy.l2_separation"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md"],
+        "runbooks": ["docs/runbooks/03-tenant-noisy-neighbour.md"]
+      }
+    },
+    {
+      "id": "linux-htb-shaping",
+      "title": "tc(8) / tc-htb(8) classful queuing and shaping",
+      "publisher": "Linux",
+      "url": "https://man7.org/linux/man-pages/man8/tc-htb.8.html",
+      "kind": "manual",
+      "claim": "A rate limit on a tenant's egress is a qdisc class with a rate and a ceil; a shaping claim that survives measurement shows up as a bounded throughput under load.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["multitenant"],
+      "keywords": ["tc", "htb", "tbf", "qdisc", "shaping", "rate limit", "ceil", "egress", "bandwidth control"],
+      "internal": {
+        "probes": ["probes/tenancy.sh"],
+        "gates": ["tenancy.egress_shape", "tenancy.qos"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md"],
+        "runbooks": ["docs/runbooks/03-tenant-noisy-neighbour.md"]
+      }
+    },
+    {
+      "id": "linuxptp-ptp4l",
+      "title": "linuxptp (ptp4l, phc2sys, pmc)",
+      "publisher": "Linux",
+      "url": "https://github.com/linuxptp/ptp4l",
+      "kind": "manual",
+      "claim": "A hardware-timestamped PTP stack, not NTP, is what makes GPU/NIC timestamps comparable across nodes; the clock's source and state are observable with pmc.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["timing", "software"],
+      "keywords": ["ptp", "ptp4l", "phc2sys", "pmc", "grandmaster", "hardware timestamping", "clock", "ntp", "timestamp"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["ptp.clock_source", "sw.components_collected"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/software-matrix.md", "docs/overlay.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "linux-preempt-rt",
+      "title": "PREEMPT_RT real-time Linux documentation",
+      "publisher": "Linux",
+      "url": "https://rt.wiki.kernel.org/index.php/Main_Page",
+      "kind": "manual",
+      "claim": "Latency-sensitive hosts need a realtime kernel and isolated CPUs (rcu_nocbs, isolcpus); a measurement taken on a kernel that is not configured for latency is a measurement of scheduler noise.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["timing", "software"],
+      "keywords": ["preempt_rt", "realtime", "latency", "isolcpus", "rcu_nocbs", "rt kernel", "scheduler noise", "kernel config"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["ptp.clock_source", "overlay.rtt", "bench.overlay_rtt", "sw.driver_present"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/sizing-limits.md", "docs/software-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rfc-2544-benchmarking",
+      "title": "RFC 2544: Benchmarking Methodology for Network Interconnect Devices",
+      "publisher": "IETF",
+      "url": "https://www.rfc-editor.org/rfc/rfc2544.html",
+      "kind": "rfc",
+      "claim": "Throughput and latency claims require a stated frame size sweep, a stated duration, and a device at rest: a number measured on a loaded device measures the load.",
+      "version_seen": "RFC 2544 (March 1999)",
+      "checked_on": null,
+      "history": [
+        {
+          "date": "2026-11-16",
+          "version_seen": "RFC 2544 (March 1999)",
+          "note": "pin recorded from the RFC identifier as the corpus was written; nothing fetched, so the freshness verdict stays unknown"
+        }
+      ],
+      "subsystems": ["methodology"],
+      "keywords": ["benchmark methodology", "throughput", "frame size", "sweep", "idle device", "occupancy", "duration", "latency"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["gpu.occupant_zero", "bench.ops_measured", "bench.min_busbw"],
+        "benches": ["benches/nccl.sh", "benches/overlay.sh"],
+        "docs": ["docs/collectives.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rfc-3393-pdm",
+      "title": "RFC 3393: IP PMDM — Packet Delay Variation metric",
+      "publisher": "IETF",
+      "url": "https://www.rfc-editor.org/rfc/rfc3393.html",
+      "kind": "rfc",
+      "claim": "Round-trip time is not one number: the distribution (min, mean, variation) is what exposes a shared queue, so a latency gate needs a sample, not a ping.",
+      "version_seen": "RFC 3393 (October 2002)",
+      "checked_on": null,
+      "history": [
+        {
+          "date": "2026-11-16",
+          "version_seen": "RFC 3393 (October 2002)",
+          "note": "pin recorded from the RFC identifier as the corpus was written; nothing fetched, so the freshness verdict stays unknown"
+        }
+      ],
+      "subsystems": ["methodology", "overlay"],
+      "keywords": ["delay variation", "jitter", "rtt", "latency distribution", "sample", "ping", "pdm", "queue"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["overlay.rtt", "bench.overlay_rtt", "overlay.pmtu"],
+        "benches": ["benches/overlay.sh", "benches/multitenant.sh"],
+        "docs": ["docs/overlay.md", "docs/sizing-limits.md"],
+        "runbooks": ["docs/runbooks/03-tenant-noisy-neighbour.md"]
+      }
+    },
+    {
+      "id": "pcisig-pcie-base-spec",
+      "title": "PCI Express Base Specification (PCI-SIG)",
+      "publisher": "PCI-SIG",
+      "url": "https://pcisig.com/specifications",
+      "kind": "spec",
+      "claim": "A PCIe link negotiates a speed and a width per side; the usable bandwidth is the min of the two, and a degraded link is visible in the negotiated pair, not in the device's marketing rate.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["pcie", "accelerators"],
+      "keywords": ["pci express", "pcie", "link width", "link speed", "gen5", "negotiated", "aer", "root complex", "degraded link"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["gpu.pcie_gen", "gpu.pcie_width", "pci.aer_clean", "bench.pcie_h2d", "topo.gpu_per_root"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/fabric-models.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "amd-infinity-fabric",
+      "title": "AMD Infinity Fabric (inter-GPU links on Instinct platforms)",
+      "publisher": "AMD",
+      "url": "https://www.amd.com/en/technologies/infinity-fabric",
+      "kind": "whitepaper",
+      "claim": "AMD accelerators reach each other over xGMI links whose fan-out and full-mesh status is a platform property, measurable from the board, and it changes the collective cost.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["accelerators"],
+      "keywords": ["infinity fabric", "xgmi", "instinct", "amd", "mesh", "fan-out", "mi300"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.gpu_xgmi_full_mesh", "gpu.topology_no_numa_hop", "gpu.count"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "frr-bgp",
+      "title": "FRRouting BGP documentation",
+      "publisher": "FRR",
+      "url": "https://docs.frrouting.org/en/latest/bgp.html",
+      "kind": "manual",
+      "claim": "EVPN reachability is BGP: peer sessions must be established, and address-family negotiation per peer is what makes MAC routes appear.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["evpn", "switches"],
+      "keywords": ["frr", "frrouting", "bgp", "address family", "l2vpn", "evpn", "peer", "established", "underlay"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["evpn.peers_established", "evpn.mac_routes_present", "overlay.rt_advertised"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/nos-matrix.md", "docs/overlay.md"],
+        "runbooks": ["docs/runbooks/01-overlay-partition.md"]
+      }
+    },
+    {
+      "id": "sonic-net",
+      "title": "SONiC (network operating system for the data plane)",
+      "publisher": "OCP",
+      "url": "https://github.com/sonic-net/SONiC",
+      "kind": "manual",
+      "claim": "A fabric switch's NOS is a software component with a version and a feature set; switch state is readable programmatically, not only from a console pager.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["switches", "software"],
+      "keywords": ["sonic", "nos", "switch", "version", "programmatic", "database", "acl", "vrf"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["sw.no_version_skew", "sw.skew_measurable", "topo.leaf_uplink_budget"],
+        "benches": [],
+        "docs": ["docs/nos-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-dcgm",
+      "title": "NVIDIA DCGM (Data Center GPU Manager)",
+      "publisher": "NVIDIA",
+      "url": "https://developer.nvidia.com/dcgm",
+      "kind": "manual",
+      "claim": "GPU health under load is a field-level diagnostic (Xid, throttle reasons, ECC counters), and its daemon is socket-activated, so a missing process is not a missing capability.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["accelerators", "methodology"],
+      "keywords": ["dcgm", "dcgmi", "health", "diagnostics", "xid", "throttle reason", "field", "nvhostengine", "profiling"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["burnin.throttle", "burnin.xid", "gpu.persistence", "sw.components_collected"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/software-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "k8s-rdma-shared-device-plugin",
+      "title": "k8s-rdma-shared-dev-plugin (RDMA device sharing for pods)",
+      "publisher": "NVIDIA/Mellanox",
+      "url": "https://github.com/Mellanox/k8s-rdma-shared-dev-plugin",
+      "kind": "manual",
+      "claim": "Tenants reach an RDMA device through a device plugin that advertises a count of shared devices; the advertised set, not the node label, decides who can use the fabric.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["multitenant", "rdma"],
+      "keywords": ["device plugin", "rdma shared device", "kubernetes", "tenant", "gpu sharing", "advertise", "pod"],
+      "internal": {
+        "probes": ["probes/tenancy.sh", "probes/facts.sh"],
+        "gates": ["tenancy.vnis_present", "tenancy.l2_separation", "gpu.occupant_zero"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md"],
+        "runbooks": ["docs/runbooks/03-tenant-noisy-neighbour.md"]
+      }
+    },
+    {
+      "id": "oci-regions-availability-domains",
+      "title": "OCI Regions and Availability Domains",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm",
+      "kind": "manual",
+      "claim": "A region is a localized geographic area and an availability domain is one or more data centers inside it; ADs share no power, cooling or internal AD network, each AD contains three fault domains, and traffic between ADs and between regions is encrypted - so the frontend fabric's failure domains are the AD and the fault domain, and its inter-AD links are a design object.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["cloud-networking", "switches", "multitenant"],
+      "keywords": ["region", "availability domain", "fault domain", "realm", "anti-affinity", "blast radius", "regional backbone", "encrypted inter-AD"],
+      "internal": {
+        "probes": ["probes/facts.sh", "probes/overlay.sh"],
+        "gates": ["topo.link_discovery", "topo.uplink_min", "evpn.peers_established"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/nos-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-networking-overview",
+      "title": "OCI Networking Overview",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/overview.htm",
+      "kind": "manual",
+      "claim": "Networking in OCI is a software-defined copy of a physical network - VCNs and regional subnets, route tables, security lists and network security groups, internet/NAT/service/local-peering gateways, a DRG, load balancers and private endpoints - so every cloud-side construct a frontend fabric carries has an API-readable shape that can be inventoried and diffed.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "multitenant"],
+      "keywords": ["vcn", "subnet", "route table", "security list", "nat gateway", "service gateway", "load balancer", "private endpoint", "software-defined"],
+      "internal": {
+        "probes": ["probes/overlay.sh", "probes/tenancy.sh"],
+        "gates": ["net.mtu_jumbo", "overlay.vni_count", "tenancy.vrf_present"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/multitenant.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-vcn-subnets",
+      "title": "OCI Overview of VCNs and Subnets",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/Overview_of_VCNs_and_Subnets.htm",
+      "kind": "manual",
+      "claim": "A VCN is a regional private network of address blocks divided into subnets, each with its own route table and security lists, and a public subnet is simply one whose route table reaches an internet gateway - so segmentation is a set of named, reviewable objects, which is what a golden blueprint for a service is made of.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "multitenant"],
+      "keywords": ["vcn", "regional subnet", "cidr", "route table", "public subnet", "private subnet", "blueprint", "golden config", "dns resolver"],
+      "internal": {
+        "probes": ["probes/tenancy.sh"],
+        "gates": ["tenancy.vrf_present", "overlay.tenant_membership", "net.mtu_jumbo"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md", "docs/overlay.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-drg-managing",
+      "title": "OCI Dynamic Routing Gateways (managing DRGs)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingDRGs.htm",
+      "kind": "manual",
+      "claim": "A DRG is a scalable virtual router that joins VCN attachments, FastConnect virtual circuits, IPsec tunnels and cross-region remote peering on one object, with a route table per attachment and route distribution as the policy between them: the hub in hub-and-spoke, and a BGP speaker with an AS number.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "evpn"],
+      "keywords": ["drg", "dynamic routing gateway", "attachment", "route distribution", "remote peering", "hub and spoke", "bgp", "transit"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["evpn.peers_established", "topo.uplink_min", "overlay.rt_advertised"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/nos-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-fastconnect-overview",
+      "title": "OCI FastConnect Overview",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnectoverview.htm",
+      "kind": "manual",
+      "claim": "FastConnect is a private physical connection into OCI at 1/10/100/400 Gbps per port: a cross-connect group is a LAG with a configurable minimum-links threshold, every virtual circuit is a BGP session (BFD available for sub-second failure detection) with private or public peering, and a circuit is taken out of service by draining it with the RFC 8326 graceful-shutdown community 65535:0 plus AS-path prepending.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["cloud-networking", "evpn"],
+      "keywords": ["fastconnect", "cross-connect", "cross-connect group", "lag", "minimum links", "virtual circuit", "bgp", "bfd", "graceful shutdown", "traffic drain", "private peering", "public peering", "loa"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["evpn.peers_established", "topo.uplink_min", "net.rx_counters_clean"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/nos-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-fastconnect-resiliency",
+      "title": "OCI FastConnect redundancy best practices",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnectresiliency.htm",
+      "kind": "manual",
+      "claim": "Resilient hybrid connectivity means several cross-connects in a group, circuits spread over providers and FastConnect locations in the same metro, and equal BGP attributes so the CPE load-shares across circuits instead of sitting in failover-only standby.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking"],
+      "keywords": ["redundancy", "cross-connect group", "metro area", "ecmp", "equal as path", "failover", "resiliency"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["topo.uplink_min", "topo.oversubscription"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-ipsec-vpn",
+      "title": "OCI Site-to-Site VPN",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingIPsec.htm",
+      "kind": "manual",
+      "claim": "Site-to-Site VPN terminates a pair of IPsec tunnels at a DRG against a customer gateway, in active/standby or active/active, carrying BGP (with BFD) inside the tunnels so an encrypted overlay is the transport and failover is sub-second.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking"],
+      "keywords": ["ipsec", "site-to-site vpn", "tunnel", "customer gateway", "active/active", "bfd", "encryption", "zero trust"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["evpn.peers_established"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-ipv6-dual-stack",
+      "title": "OCI IPv6 Addresses",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/ipv6.htm",
+      "kind": "manual",
+      "claim": "IPv6 is supported in every commercial and government region, subnets can be dual-stack, and an egress-only security rule gives outbound-only IPv6 - so the frontend fabric's addressing plan is dual-stack by default, with v4-only as the reviewed exception.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "overlay"],
+      "keywords": ["ipv6", "dual-stack", "egress-only", "slaac", "mtu", "pmtu", "addressing plan"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["net.mtu_jumbo", "overlay.pmtu"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-flow-logs",
+      "title": "OCI VCN Flow Logs",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/vcn-flow-logs.htm",
+      "kind": "manual",
+      "claim": "VCN flow logs record source and destination VNIC, addresses, ports, the ACCEPT/REJECT action and packet/byte counts aggregated per interval, enabled on a subnet, instance, load balancer or network load balancer: the evidence stream a rulebase review, an anomaly hunt and an incident timeline all read from.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["observability", "security"],
+      "keywords": ["flow log", "ipfix", "netflow", "accept", "reject", "vnic", "retention", "forensics", "anomaly detection"],
+      "internal": {
+        "probes": ["probes/overlay.sh", "probes/tenancy.sh"],
+        "gates": ["net.rx_counters_clean", "bench.overlay_rtt"],
+        "benches": ["benches/overlay.sh", "benches/multitenant.sh"],
+        "docs": ["docs/overlay.md", "docs/multitenant.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-security-lists",
+      "title": "OCI Security Lists",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/securitylists.htm",
+      "kind": "manual",
+      "claim": "Security lists are stateful ingress and egress rules attached to a subnet and evaluated as the union of every list on that subnet, so a rulebase that grows by accretion shadows the whole subnet: the review that removes shadowed and duplicate rules is a first-class control.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["security", "multitenant"],
+      "keywords": ["security list", "stateful", "ingress", "egress", "shadow rule", "duplicate rule", "least privilege", "attack surface"],
+      "internal": {
+        "probes": ["probes/tenancy.sh"],
+        "gates": ["tenancy.l2_separation", "overlay.reserved_vni"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-network-security-groups",
+      "title": "OCI Network Security Groups",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/networksecuritygroups.htm",
+      "kind": "manual",
+      "claim": "A network security group is a stateful rule set applied to VNICs, and other rules can name an NSG as source or destination, so a tier is expressed as a security zone whose membership is the policy rather than a list of CIDRs.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["security", "multitenant"],
+      "keywords": ["nsg", "network security group", "security zone", "segmentation", "vnic", "reference rule", "zero trust"],
+      "internal": {
+        "probes": ["probes/tenancy.sh"],
+        "gates": ["tenancy.rt_isolation", "tenancy.l2_separation"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-cluster-networks",
+      "title": "OCI Cluster Networks with Instance Pools",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/managingclusternetworks.htm",
+      "kind": "manual",
+      "claim": "A cluster network is a group of identical bare-metal HPC/GPU nodes on a high-bandwidth RDMA fabric with latency as low as single-digit microseconds, built from an instance pool over a fixed shape list (BM.GPU.H100.8, BM.GPU4.8, BM.GPU.A100-v2.8): the east-west plane the frontend fabric must stay off.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["cloud-networking", "rdma", "accelerators"],
+      "keywords": ["cluster network", "rdma", "rocev2", "instance pool", "bare metal", "bm.gpu.h100.8", "single-digit microseconds", "hpc", "separate plane"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["node.nic_speed", "net.mtu_jumbo", "bench.min_busbw"],
+        "benches": ["benches/nccl.sh", "benches/overlay.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/collectives.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-compute-clusters",
+      "title": "OCI Compute Clusters",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/compute-clusters.htm",
+      "kind": "manual",
+      "claim": "A compute cluster groups HPC/GPU instances placed in close physical proximity on the high-bandwidth, ultra low-latency network, so locality is an object in the tenancy that can be named, tagged and failed over - not a scheduler side effect.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "accelerators"],
+      "keywords": ["compute cluster", "placement", "proximity", "anti-affinity", "fault domain", "topology"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.gpu_per_root", "node.nic_speed"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-compute-shapes",
+      "title": "OCI Compute Shapes",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/References/computeshapes.htm",
+      "kind": "manual",
+      "claim": "Every shape publishes OCPU, GPU, memory and network bandwidth, so the frontend NIC count and speed of a GPU node are a quoted number, and the census that reads the machine is the diff against it.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "accelerators"],
+      "keywords": ["shape", "ocpu", "network bandwidth", "gpu", "bare metal", "nic count", "bill of materials", "transceiver"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["node.nic_speed", "gpu.count", "gpu.pcie_width"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-hpc-guide",
+      "title": "OCI Getting Started with High Performance Computing",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/References/high-performance-compute.htm",
+      "kind": "manual",
+      "claim": "Multi-node RDMA workloads are launched through a cluster workflow in an availability domain whose hardware supports it, so reservable capacity is counted per AD and per shape, and the fabric - not the region - is the unit of placement.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "methodology"],
+      "keywords": ["hpc", "rdma network group", "availability domain", "service limit", "capacity", "placement", "cluster"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.two_tier_capacity", "gpu.count"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/sizing-limits.md", "docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-gpu-hpc-cluster-solution",
+      "title": "Deploy a GPU High Performance Computing Cluster in OCI (architecture tutorial)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en/learn/oci-gpu-hpc-cluster/index.html",
+      "kind": "whitepaper",
+      "claim": "The published GPU cluster design is a VCN with a public subnet for the login tier and private subnets for the GPU tier, on a shape whose RDMA NICs are separate from the VCN NIC: two planes, one tenancy, and the frontend plane is the one the customer logs into.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "multitenant"],
+      "keywords": ["gpu cluster", "login node", "public subnet", "private subnet", "two planes", "security list", "hpc", "tutorial"],
+      "internal": {
+        "probes": ["probes/overlay.sh", "probes/facts.sh"],
+        "gates": ["net.mtu_jumbo", "overlay.vni_count", "node.nic_speed"],
+        "benches": ["benches/overlay.sh", "benches/nccl.sh"],
+        "docs": ["docs/overlay.md", "docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-bm-gpu-cluster-dedicated",
+      "title": "Deploy a Bare Metal GPU Cluster for AI Workloads (OCI solution)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en/solutions/deploy-bare-metal-gpu-cluster-for-ai/index.html",
+      "kind": "whitepaper",
+      "claim": "Bare metal GPU clusters ride OCI RoCEv2 cluster networks while the VCN frontend plane carries management, storage-client and object traffic - so the frontend fabric's contract is the second plane, and a collective that lands on it is a design defect.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "rdma"],
+      "keywords": ["bare metal", "rocev2 cluster network", "frontend plane", "object storage", "nfs", "management traffic", "dedicated cloud"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["net.mtu_jumbo", "bench.min_busbw"],
+        "benches": ["benches/nccl.sh", "benches/overlay.sh"],
+        "docs": ["docs/collectives.md", "docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-network-deployment-guide",
+      "title": "OCI Networking Deployment guide",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en/solutions/oci-network-deployment/index.html",
+      "kind": "whitepaper",
+      "claim": "Oracle's own deployment sequence is architecture first, then hub-and-spoke connectivity on a DRG with a shared networking hub, then visibility: topology visualisation, flow logs, monitoring and management - in that order, because a fabric nobody can draw is a fabric nobody can debug.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "observability"],
+      "keywords": ["deployment guide", "hub and spoke", "network visualizer", "topology", "monitoring", "observability", "landing zone"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["topo.link_discovery", "overlay.check_fail_zero"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/fabric-models.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-resource-manager",
+      "title": "OCI Resource Manager (Terraform as a service)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Concepts/resourcemanager.htm",
+      "kind": "manual",
+      "claim": "Resource Manager runs Terraform and Terraform-module stacks against a managed state file, with private endpoints so the control-plane path stays off the public internet: a network blueprint becomes a stack that is planned, reviewed and applied, and drift is read against state.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["software", "cloud-networking"],
+      "keywords": ["terraform", "stack", "state", "plan", "drift", "infrastructure as code", "gitops", "module", "private endpoint"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["sw.components_collected", "sw.no_version_skew"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/software-matrix.md", "docs/fabric-models.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-identity-policies",
+      "title": "OCI IAM Policies: Getting Started",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policygetstarted.htm",
+      "kind": "manual",
+      "claim": "IAM policies grant verbs on resource sets inside a compartment with least privilege, and are cross-region objects, so network write authority is a reviewed policy in code - not a console habit, and not a shared login.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["security"],
+      "keywords": ["iam policy", "compartment", "least privilege", "group", "dynamic group", "break-glass", "change control"],
+      "internal": {
+        "probes": ["probes/tenancy.sh"],
+        "gates": ["overlay.reserved_vni", "tenancy.rt_isolation"],
+        "benches": ["benches/multitenant.sh"],
+        "docs": ["docs/multitenant.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-audit",
+      "title": "OCI Audit Overview",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Audit/Concepts/auditoverview.htm",
+      "kind": "manual",
+      "claim": "Audit records every API call as an event - who, which resource, when, from which address - exportable to immutable storage, so the compliance evidence an audit asks for is produced by the platform rather than by an operator's notes.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["security", "observability"],
+      "keywords": ["audit events", "evidence collection", "grc", "immutable", "change log", "api call", "compliance guardrail"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["net.rx_counters_clean"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/fabric-models.md", "docs/software-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-compute-best-practices",
+      "title": "OCI Best Practices for Your Compute Instances",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/References/bestpracticescompute.htm",
+      "kind": "manual",
+      "claim": "Instances are spread across fault domains and availability domains with the fault domain chosen explicitly, and the spare-capacity plan is written down - the anti-affinity pattern every frontend HA claim inherits.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "methodology"],
+      "keywords": ["fault domain", "spread", "anti-affinity", "spare capacity", "maintenance", "high availability"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.uplink_min", "topo.two_tier_capacity"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-extreme-reliability",
+      "title": "OCI Cloud Adoption Framework: Extreme Reliability",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/cloud-adoption-framework/extreme-reliability.htm",
+      "kind": "whitepaper",
+      "claim": "Reliability is designed as redundancy across availability domains, health-check-driven failover and a disaster-recovery plan exercised across regions: a measured objective with an owner, not a property of a box.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["methodology", "cloud-networking", "observability"],
+      "keywords": ["high availability", "disaster recovery", "health check", "failover", "slo", "error budget", "rto", "rpo"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["bench.overlay_rtt", "overlay.check_fail_zero"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/fabric-models.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-gpu-quickstart-h100",
+      "title": "OCI GPU Quick Start: NVIDIA H100 (BM.GPU.H100.8)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/gpu-quick-start/nvidia/H100/README-H100.htm",
+      "kind": "manual",
+      "claim": "Oracle publishes the shape's own NIC split: BM.GPU.H100.8 is 8 x H100 80 GB on 2 x Xeon Platinum 8480+, 2 TB DDR5, 16 x 3.5 TB NVMe, one 100 Gb/s host NIC (`ens1200` on mlx5_2) and a RoCE cluster NIC set of 8 x 2 x 200 Gb/s = 3.2 Tb/s on DOCA-OFED 3.2.1 - a per-shape front-end/cluster ratio an operator can gate.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["accelerators", "rdma", "software"],
+      "keywords": ["bm.gpu.h100.8", "roce", "connectx", "doca-ofed", "host nic", "cluster network", "3.2 tb/s", "dcgm"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["node.nic_speed", "gpu.count", "bench.min_busbw", "sw.driver_present"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/collectives.md", "docs/software-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-gpu-quickstart-h200",
+      "title": "OCI GPU Quick Start: NVIDIA H200 (BM.GPU.H200.8)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/gpu-quick-start/nvidia/H200/README-H200.htm",
+      "kind": "manual",
+      "claim": "The same front-end 100 Gb/s host NIC with 8 x 1 x 400 Gb/s = 3.2 Tb/s of RoCE (the H100 shape reaches the same 3.2 Tb/s with 8 x 2 x 200 Gb/s), 8 x H200 141 GB, 3 TB DDR5, and explicit single-subnet NCCL guidance: the same aggregate wire speed reached with half the ports at double the rate.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["accelerators", "rdma"],
+      "keywords": ["bm.gpu.h200.8", "400g roce", "single subnet", "nccl", "rail", "3.2 tb/s"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["node.nic_speed", "bench.min_busbw", "topo.rail_wiring", "net.mtu_jumbo"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-gpu-quickstart-gb200",
+      "title": "OCI GPU Quick Start: NVIDIA GB200 (BM.GPU.GB200.4 family)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/gpu-quick-start/nvidia/GB200/README-GB200.htm",
+      "kind": "manual",
+      "claim": "The rack-scale shape names its fabric per variant: BM.GPU.GB200.4 and -v2.4 are 4 x B200 192 GB on 2 x Arm Neoverse V2 with 2 x 200 Gb/s host NIC and InfiniBand 4 x 400 Gbps RDMA, while -v3.4 is RoCEv2 L3 with 8 x 400 Gbps RDMA - two different fabrics under one product line, with GPU Memory Fabric (GMF), GPU Memory Cluster (GMC), IMEX and a SHARP NCCL plugin (`NCCL_IB_GID_INDEX=3`, `NCCL_IB_TC=41`) in the published run.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["accelerators", "rdma", "software"],
+      "keywords": ["bm.gpu.gb200.4", "gb200-v3", "rocev2 l3", "infiniband", "gmf", "gmc", "imex", "sharp", "grace", "neoverse"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["gpu.nvlink_expected", "bench.min_busbw", "bench.allreduce_busbw", "sw.collective_library"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/collectives.md", "docs/software-matrix.md", "docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-gpu-quickstart-mi300x",
+      "title": "OCI GPU Quick Start: AMD Instinct MI300X (BM.GPU.MI300X.8)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/gpu-quick-start/amd/MI300X/README-MI300X.htm",
+      "kind": "manual",
+      "claim": "OCI's AMD shape is 8 x MI300X 192 GB (1.5 TB of HBM), 100 Gb/s host NIC, 8 x 1 x 400 Gb/s = 3.2 Tb/s RoCE, a full-mesh XGMI topology expected from `amd-smi topology`, ROCm 7.2 / RCCL 2.26.6, and a published 2-node RCCL reference of 200.11 GB/s algorithm / 375.21 GB/s bus bandwidth at 16 GiB - the witness number a multi-vendor fabric has to reproduce.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["accelerators", "rdma", "collectives"],
+      "keywords": ["bm.gpu.mi300x.8", "xgmi", "rccl", "rocm", "bus bandwidth", "400g roce", "rvs"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.gpu_xgmi_full_mesh", "bench.min_busbw", "sw.collective_library"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/collectives.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-gpu-quickstart-overview",
+      "title": "OCI GPU Quick Starts (index)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Compute/gpu-quick-start/overview.htm",
+      "kind": "manual",
+      "claim": "The per-GPU-family quick-start index is the public list of which accelerators Oracle publishes hardware specifications, images and driver baselines for: a shape with no page there is a shape whose NIC split and driver stack an operator has to discover the hard way.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["accelerators", "software"],
+      "keywords": ["gpu shapes", "quick start", "driver baseline", "image", "index"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["gpu.count", "sw.driver_present", "node.nic_speed"],
+        "benches": [],
+        "docs": ["docs/hardware-matrix.md", "docs/software-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-compute-cloud-at-customer-network",
+      "title": "Compute Cloud@Customer Network Infrastructure",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/compute-cloud-at-customer/ccc/network-infrastructure.htm",
+      "kind": "manual",
+      "claim": "An OCI rack that ships to a customer carries its own fabric: two leaf and two spine 100 Gb/s switches in a two-layer leaf-spine, five ports reserved on each spine (four uplinks to the customer network, one for a physically separate administration network reachable only by Oracle operators), on top of a distributed fabric of software-defined switches, routers, gateways and tunnels - the most specific public statement of OCI's physical pod shape.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["switches", "cloud-networking", "multitenant"],
+      "keywords": ["cloud@customer", "two leaf two spine", "100g", "leaf spine", "uplinks", "administration network", "software-defined", "lacp"],
+      "internal": {
+        "probes": ["probes/facts.sh", "probes/overlay.sh"],
+        "gates": ["topo.link_discovery", "topo.uplink_min", "topo.oversubscription", "topo.leaf_uplink_budget"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/fabric-models.md", "docs/overlay.md"],
+        "runbooks": ["docs/runbooks/01-overlay-partition.md"]
+      }
+    },
+    {
+      "id": "oci-pca-network-infrastructure",
+      "title": "Oracle Private Cloud Appliance 3.0: Network Infrastructure",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en/engineered-systems/private-cloud-appliance/3.0-latest/concept/concept-network-infrastructure.html",
+      "kind": "manual",
+      "claim": "The appliance names its own spine hardware - Cisco Nexus 9336C-FX2 - and describes square versus mesh spine-to-data-centre cabling with all four ports of an uplink in one link-aggregation group: an Oracle-engineered two-tier fabric with a named vendor and NOS family, and a documented oversubscription contract.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["switches", "software"],
+      "keywords": ["private cloud appliance", "nexus 9336c-fx2", "nx-os", "square", "mesh", "lacp", "port-channel", "spine"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.link_discovery", "topo.oversubscription", "sw.no_version_skew"],
+        "benches": [],
+        "docs": ["docs/nos-matrix.md", "docs/fabric-models.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-fastconnect-requirements",
+      "title": "FastConnect Requirements (hardware and routing)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnectrequirements.htm",
+      "kind": "manual",
+      "claim": "The FastConnect edge is a published contract: cross-connects at 1/10/100/400 Gb/s (1000Base-LX, 10GBASE-LR, 100GBASE-LR4 QSFP28, 400GBASE-LR4 QSFP-DD, 10 km single-mode duplex LC, per-lane Rx-power windows, maximum 8 ports per speed), LACP with 1 s timers, 802.1q VLANs 100-4094, interface MTU 9196 and IP MTU 9000, eBGP with optional 128-bit MD5, keepalive 10 s / hold 30 s (6-60 / 18-180 negotiable), prefix caps of 200 public and 2000 IPv4 + 500 IPv6 private, and Oracle AS 31898.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["cloud-networking", "switches", "methodology"],
+      "keywords": ["fastconnect", "400gbase-lr4", "qsfp-dd", "lacp short timers", "mtu 9196", "bgp md5", "keepalive 10", "prefix limit", "asn 31898", "rx power"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["topo.uplink_min", "net.mtu_jumbo", "net.rx_counters_clean", "overlay.check_fail_zero"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/sizing-limits.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "oci-fastconnect-security",
+      "title": "FastConnect Security (MACsec)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnectsecurity.htm",
+      "kind": "manual",
+      "claim": "MACsec (IEEE 802.1AE) with a selectable AES cipher suite is configurable on FastConnect Layer-2 connections, so link-layer encryption on a hybrid circuit is a named option of the service and not a tunnel the customer has to build.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["security", "cloud-networking"],
+      "keywords": ["macsec", "802.1ae", "aes", "layer 2", "cross-connect", "link encryption"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["net.rx_counters_clean", "overlay.check_fail_zero"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/multitenant.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "oci-verified-cpe-devices",
+      "title": "OCI Verified CPE Devices (Site-to-Site VPN)",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Reference/CPElist.htm",
+      "kind": "manual",
+      "claim": "Oracle publishes the customer-edge matrix it verifies: Check Point 2200 (R80.20), Cisco ASA 9.7.1 and 2921 (IOS 15.4(3)M3), FortiGate-VM 6.0.4, Furukawa FITELnet F220/F221, Juniper MX240 (JunOS 15.1) and SRX240, NEC IX2106/IX3315, Palo Alto PA-500 (PanOS 8.0), WatchGuard Firebox (Fireware 12), Yamaha RTX1210/RTX830 and the Libreswan/StrongSwan daemons - a list whose minimum versions date from 2018-2019, which is itself the finding.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["cloud-networking", "security"],
+      "keywords": ["cpe", "verified devices", "juniper mx240", "cisco asa", "palo alto pa-500", "fortigate", "yamaha rtx", "libreswan", "minimum version"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["overlay.check_fail_zero", "net.mtu_jumbo"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/multitenant.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "oci-fastconnect-product-faq",
+      "title": "FastConnect product page and FAQ",
+      "publisher": "Oracle",
+      "url": "https://www.oracle.com/cloud/networking/fastconnect/faq",
+      "kind": "manual",
+      "claim": "Colocating customers provision redundant cross-connects straight to an Oracle FastConnect edge device at 1, 10, 100 or 400 Gb/s, while the FastConnect overview lists partner port speeds in 1/10/100 Gb/s increments: the public edge-capacity matrix, and two Oracle pages that disagree about the same service.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["cloud-networking", "methodology"],
+      "keywords": ["fastconnect faq", "400 gb/s", "edge device", "colocation", "partner speeds", "service endpoints over fastconnect"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["topo.uplink_min", "node.nic_speed"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/sizing-limits.md", "docs/overlay.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "oci-acceleron-multiplanar",
+      "title": "First Principles: Oracle Acceleron Multiplanar Network Architecture",
+      "publisher": "Oracle",
+      "url": "https://blogs.oracle.com/cloud-infrastructure/first-principles-oracle-acceleron-multiplanar",
+      "kind": "whitepaper",
+      "claim": "Oracle's front-end network is multiplanar: several completely independent fabrics, each an independent plane, with customer NICs attached to more than one plane and SmartNIC path selection moving traffic when a plane degrades (announced 2025-10-14 as multi-planar networking). Oracle names the architecture (Acceleron) and the properties - plane independence, path diversity, resilience - and not the switch vendor.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "switches", "observability"],
+      "keywords": ["acceleron", "multiplanar", "planes", "path diversity", "smartnic", "resilience", "front-end network"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["topo.oversubscription", "bench.overlay_rtt", "net.rx_counters_clean", "topo.uplink_min"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/fabric-models.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "oci-acceleron-multipath-rc",
+      "title": "First Principles: Multipath Reliable Connection on the Acceleron Fabric",
+      "publisher": "Oracle",
+      "url": "https://blogs.oracle.com/cloud-infrastructure/first-principles-multipath-reliable-connection",
+      "kind": "whitepaper",
+      "claim": "Oracle states that traditional data-center networks top out near 60 % fabric utilization because ECMP pins a flow to one path without knowing its size, and answers with Multipath Reliable Connection (MPRR), which spreads a single RDMA flow across paths - a stated utilization target, and the reason a per-flow measurement and a fabric measurement of the same wire are expected to differ.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["rdma", "methodology", "observability"],
+      "keywords": ["mpr", "multipath reliable connection", "ecmp", "flowlet", "fabric utilization", "60 percent", "congestion"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["bench.allreduce_busbw", "bench.min_busbw", "bench.overlay_rtt"],
+        "benches": ["benches/nccl.sh", "benches/overlay.sh"],
+        "docs": ["docs/collectives.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-zettascale-supercluster",
+      "title": "Announcing the Zettascale OCI Supercluster (H200, Blackwell, Quantum-2)",
+      "publisher": "Oracle",
+      "url": "https://blogs.oracle.com/cloud-infrastructure/worlds-largest-ai-supercomputer-in-the-cloud",
+      "kind": "whitepaper",
+      "claim": "Oracle states the cluster network's equipment and its numbers in one sentence: OCI superclusters are powered by RoCEv2 with NVIDIA ConnectX-7 NICs and, for GB200 NVL72, NVIDIA Quantum-2 InfiniBand-based switches, with a zettascale fabric of 52 Pbps of nonblocking bandwidth at 400 Gbps per port and latencies as low as 2 microseconds, scaling to 131,072 GPUs.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["rdma", "switches", "accelerators"],
+      "keywords": ["connectx-7", "quantum-2", "infiniband", "52 pbps", "400 gbps per port", "2 microseconds", "131072 gpus", "nonblocking"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["bench.min_busbw", "bench.allreduce_busbw", "node.nic_speed", "net.mtu_jumbo"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/collectives.md", "docs/hardware-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "oci-acceleron-ai-scale",
+      "title": "First Principles: Oracle Acceleron Networking for AI at Scale",
+      "publisher": "Oracle",
+      "url": "https://blogs.oracle.com/cloud-infrastructure/first-principles-networking-for-ai-scale",
+      "kind": "whitepaper",
+      "claim": "Oracle frames the network as the cause of stalled, restarted or lengthened GPU jobs, and states the multi-planar fabric as the answer: the claim a frontend-fabric SLO has to be written against, because a job that finishes slowly is attributed to the fabric with no published fabric measurement to argue with.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["observability", "methodology", "cloud-networking"],
+      "keywords": ["job stall", "congestion", "multi-planar", "gpu utilization", "slo", "resilience"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["bench.ops_measured", "burnin.duration", "bench.overlay_rtt"],
+        "benches": ["benches/overlay.sh", "benches/nccl.sh"],
+        "docs": ["docs/fabric-models.md", "docs/sizing-limits.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "arista-7800r3-datasheet",
+      "title": "Arista 7800R3 Series data sheet",
+      "publisher": "Arista",
+      "url": "https://www.arista.com/assets/data/pdf/Datasheets/7800R3-Data-Sheet.pdf",
+      "kind": "spec",
+      "claim": "The 7800R3 is the modular 400G/800G class with Jericho2/2C+ forwarding, deep buffers and 400GbE QSFP-DD line cards offered in wire-speed-MACsec variants (DCS-7800R3-36CM-LC, -48CQM-LC): the platform class a 400 Gb/s hybrid edge with link-layer encryption is built from, and the leaf/spine pair a self-built equivalent of OCI's front-end plane would be priced on.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["switches", "security"],
+      "keywords": ["7800r3", "jericho2", "deep buffer", "macsec line card", "qsfp-dd", "400g", "800g", "modular"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.oversubscription", "topo.uplink_min", "topo.leaf_uplink_budget"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/nos-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "arista-broadcom-ai-networking-guide",
+      "title": "Arista and Broadcom: High-Performance Ethernet Networking for AI Systems",
+      "publisher": "Arista",
+      "url": "https://www.arista.com/assets/data/pdf/Arista-Broadcom-AI-Networking-Deployment-Guide.pdf",
+      "kind": "whitepaper",
+      "claim": "The joint deployment guide names the Ethernet AI fabric menu: 7060X5/7060X6 high-density 800G fixed for leaf, 7280R3/7800R3 400G/800G with dynamic deep buffer for spine, and the 7700R4 distributed chassis for accelerated computing - the vendor-side shape of a RoCEv2 cluster fabric at 51.2 Tbps ASIC scale, which is the alternative to the InfiniBand path.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["switches", "rdma"],
+      "keywords": ["7060x6", "7280r3", "7700r4", "800g", "deep buffer", "ai fabric", "roce", "rail"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.two_tier_capacity", "topo.oversubscription", "bench.min_busbw"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/hardware-matrix.md", "docs/sizing-limits.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "broadcom-tomahawk5",
+      "title": "Broadcom BCM78900: 51.2 Tb/s Tomahawk 5 Ethernet switch",
+      "publisher": "Broadcom",
+      "url": "https://www.broadcom.com/products/ethernet-connectivity/switching/strataxgs/bcm78900-series",
+      "kind": "spec",
+      "claim": "Tomahawk 5 is a 51.2 Tb/s high-radix Ethernet switch class - 64 x 800G, or 128 x 400G with breakouts - and that radix is the number that decides whether a 9,000-GPU fabric is two tiers or three, which is exactly the arithmetic `topo.two_tier_capacity` reports.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["switches"],
+      "keywords": ["tomahawk 5", "bcm78900", "51.2 tb/s", "high radix", "64x800g", "128x400g", "breakout"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["topo.two_tier_capacity", "topo.oversubscription", "topo.leaf_uplink_budget"],
+        "benches": [],
+        "docs": ["docs/sizing-limits.md", "docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-quantum-x800",
+      "title": "NVIDIA Quantum-X800 InfiniBand platform",
+      "publisher": "NVIDIA",
+      "url": "https://www.nvidia.com/en-us/data-center/quantum-x800/",
+      "kind": "spec",
+      "claim": "Quantum-X800 is the 800G InfiniBand platform in the Quantum-2 lineage Oracle names for GB200 NVL72, offered beside Spectrum-X Ethernet: two fabrics with different congestion, telemetry and failure models under one GPU product line, which is why this repo gates a collective (bus bandwidth) and an Ethernet path (RTT, PMTU) separately.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["rdma", "switches"],
+      "keywords": ["quantum-x800", "800g infiniband", "spectrum-x", "ndr", "adaptive routing", "congestion control"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["bench.min_busbw", "bench.allreduce_busbw", "net.mtu_jumbo"],
+        "benches": ["benches/nccl.sh"],
+        "docs": ["docs/collectives.md", "docs/hardware-matrix.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "cisco-sonic-open-nos",
+      "title": "One open NOS, any workload: SONiC on Cisco",
+      "publisher": "Cisco",
+      "url": "https://blogs.cisco.com/datacenter/one-open-nos-any-workload-sonic-on-cisco",
+      "kind": "manual",
+      "claim": "SONiC runs on Cisco silicon today on the Cisco 8000 series and next on the N9000 series, so choosing between a vendor NOS and an open NOS for a spine or border role is a software decision that outlives the box - the choice the version-skew gates and the NOS matrix have to model, because a fleet that can run two NOSes on one platform has two firmware trains.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["switches", "software"],
+      "keywords": ["sonic", "cisco 8000", "n9000", "open nos", "sonic community", "firmware train", "nvue"],
+      "internal": {
+        "probes": ["probes/facts.sh"],
+        "gates": ["sw.no_version_skew", "sw.components_collected", "sw.driver_present"],
+        "benches": [],
+        "docs": ["docs/nos-matrix.md", "docs/software-matrix.md"],
+        "runbooks": ["docs/runbooks/02-dpu-offload-drift.md"]
+      }
+    },
+    {
+      "id": "oci-juniper-mx-cpe-config",
+      "title": "OCI Juniper MX CPE configuration for Site-to-Site VPN",
+      "publisher": "Oracle",
+      "url": "https://docs.oracle.com/en-us/iaas/Content/Network/Reference/junipermxCPE.htm",
+      "kind": "manual",
+      "claim": "Oracle publishes per-vendor CPE recipes (Juniper MX, Cisco IOS and ASA, FortiGate, Palo Alto, NEC, Yamaha, Furukawa, WatchGuard and the strongSwan/Libreswan daemons) - the closest public statement of what Oracle expects a customer-edge box to run, and the reason a CPE inventory is a gateable object rather than a tribal-knowledge list.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["cloud-networking"],
+      "keywords": ["juniper mx", "cpe configuration", "ike", "ipsec tunnel", "bgp over ipsec", "route-based"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["overlay.check_fail_zero", "net.mtu_jumbo"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "rfc-5881-bfd-ebgp",
+      "title": "RFC 5881: BFD for BGP",
+      "publisher": "IETF",
+      "url": "https://www.rfc-editor.org/rfc/rfc5881",
+      "kind": "rfc",
+      "claim": "RFC 5881 puts BFD on eBGP sessions so a forwarding-path failure is detected in sub-second time independently of the BGP keepalive timer - the detection mechanism a 100 Gb/s or 400 Gb/s hybrid circuit needs, and the one FastConnect's published contract leaves to keepalive 10 s / hold 30 s.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["cloud-networking", "methodology"],
+      "keywords": ["bfd", "ebgp", "sub-second detection", "detect multiplier", "min tx interval", "convergence"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["bench.overlay_rtt", "net.rx_counters_clean"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "rfc-5925-tcp-ao",
+      "title": "RFC 5925: TCP Authentication Option (TCP-AO)",
+      "publisher": "IETF",
+      "url": "https://www.rfc-editor.org/rfc/rfc5925",
+      "kind": "rfc",
+      "claim": "RFC 5925 replaces the TCP MD5 signature option with TCP-AO: a keyed connection lifetime, a KMA with negotiated algorithms (AES-128-CMAC, SHA-256-AEAD) and rekeying without tearing the session down - the authentication a public peering session should be moving to, because MD5 keys are manually managed and do not rotate.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["security", "cloud-networking"],
+      "keywords": ["tcp-ao", "md5", "kma", "keyed connection", "rekey", "bgp session security"],
+      "internal": {
+        "probes": ["probes/overlay.sh"],
+        "gates": ["overlay.check_fail_zero"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/multitenant.md", "docs/overlay.md"],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "ieee-802-1ae-macsec",
+      "title": "IEEE 802.1AE MACsec standard",
+      "publisher": "IEEE",
+      "url": "https://standards.ieee.org/ieee/802.1AE/4444/",
+      "kind": "spec",
+      "claim": "802.1AE defines MACsec: hop-by-hop Layer-2 confidentiality and integrity with an 802.1X/MKA key hierarchy - what a cross-connect between a customer edge and a cloud edge can encrypt without a tunnel, the standard OCI's FastConnect MACsec option implements, and the reason a MACsec-capable line card is a purchasing requirement at the border.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": ["security", "switches"],
+      "keywords": ["macsec", "802.1ae", "mka", "802.1x", "hop-by-hop encryption", "cipher suite", "confidentiality offset"],
+      "internal": {
+        "probes": ["probes/facts.sh", "probes/overlay.sh"],
+        "gates": ["net.rx_counters_clean", "overlay.check_fail_zero"],
+        "benches": ["benches/overlay.sh"],
+        "docs": ["docs/overlay.md", "docs/multitenant.md", "docs/nos-matrix.md"],
+        "runbooks": ["docs/runbooks/04-oci-frontend-change.md"]
+      }
+    },
+    {
+      "id": "rackn-digital-rebar",
+      "title": "RackN Digital Rebar Provision (DRP) machine lifecycle and workflows",
+      "publisher": "RackN",
+      "url": "https://docs.rackn.com/",
+      "kind": "manual",
+      "claim": "Digital Rebar provisions bare metal as a machine lifecycle - discovered, preparing, provisioning, provisioned/done, or error - with a bring-up workflow and a template version per machine: a rack converges on one workflow version the way a stack-set converges on one kernel, and a machine that finishes imaging has handed off, not been admitted.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": ["software"],
+      "keywords": ["digital rebar", "rackn", "bare metal", "provisioning", "pxe", "workflow", "machine phase", "helios"],
+      "internal": {
+        "probes": [],
+        "gates": ["rebar.stuck_zero", "rebar.errored_zero", "rebar.no_workflow_skew", "rebar.handoff_closed"],
+        "benches": [],
+        "docs": ["docs/runbooks/06-helios-rack-bringup.md"],
+        "runbooks": ["docs/runbooks/06-helios-rack-bringup.md"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,383 @@
+{
+  "clos": {
+    "assumptions": "same radix per layer, half of leaf ports down, one leaf-to-spine link each, 1:1",
+    "leaf_radix": 64,
+    "leaf_uplink_budget": 32,
+    "leaf_uplinks_fit": true,
+    "leaf_uplinks_needed": 1,
+    "leaves_needed": 8,
+    "measured_radix": null,
+    "nodes_over_tier2": 0,
+    "nodes_over_tier3": 0,
+    "oversubscription": 1.0,
+    "radix_alternatives": [
+      {
+        "fits_at_tier2": true,
+        "name": "radix-32 (25.6T, 32x800G)",
+        "radix": 32,
+        "tier2_capacity": 512,
+        "tier3_capacity": 4096
+      },
+      {
+        "fits_at_tier2": true,
+        "name": "radix-64 (51.2T, 64x800G)",
+        "radix": 64,
+        "tier2_capacity": 2048,
+        "tier3_capacity": 32768
+      },
+      {
+        "fits_at_tier2": true,
+        "name": "radix-128 (102.4T, 128x800G)",
+        "radix": 128,
+        "tier2_capacity": 8192,
+        "tier3_capacity": 262144
+      },
+      {
+        "fits_at_tier2": true,
+        "name": "radix-144 (115.2T, 144x800G)",
+        "radix": 144,
+        "tier2_capacity": 10368,
+        "tier3_capacity": 373248
+      }
+    ],
+    "spine_radix": 64,
+    "spines_needed": 1,
+    "status": "ok",
+    "super_spine_needed": false,
+    "super_spine_radix": 128,
+    "super_spines_needed": 0,
+    "target_nodes": 256,
+    "tier2_capacity": 2048,
+    "tier3_bound_by": "leaf/spine radix",
+    "tier3_capacity": 32768,
+    "tiers_needed": 2
+  },
+  "link_classes": {
+    "gpu-node": {
+      "GPU1-GPU0": "NODE",
+      "GPU1-X": "X"
+    }
+  },
+  "links": [],
+  "nics": {
+    "gpu-node": [
+      {
+        "carrier": "0",
+        "duplex": "unknown",
+        "ifname": "br-3271d2dc7b5f",
+        "master": "",
+        "mtu": "1500",
+        "operstate": "down",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "0",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "-1",
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      },
+      {
+        "carrier": "0",
+        "duplex": "unknown",
+        "ifname": "docker0",
+        "master": "",
+        "mtu": "1500",
+        "operstate": "down",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "0",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "-1",
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      },
+      {
+        "carrier": "1",
+        "duplex": "full",
+        "ifname": "enp172s0",
+        "master": "",
+        "mtu": "1500",
+        "operstate": "up",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "29029",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "2500",
+        "speed_mbps": 2500,
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      },
+      {
+        "carrier": "1",
+        "duplex": "full",
+        "ifname": "enp173s0",
+        "master": "",
+        "mtu": "1500",
+        "operstate": "up",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "0",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "1000",
+        "speed_mbps": 1000,
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      },
+      {
+        "carrier": "0",
+        "duplex": "unknown",
+        "ifname": "lbr0",
+        "master": "",
+        "mtu": "1500",
+        "operstate": "down",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "0",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "-1",
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      },
+      {
+        "carrier": "1",
+        "duplex": "",
+        "ifname": "lo",
+        "master": "",
+        "mtu": "65536",
+        "operstate": "unknown",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "0",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "",
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      },
+      {
+        "carrier": "1",
+        "duplex": "full",
+        "ifname": "tun0",
+        "master": "",
+        "mtu": "1280",
+        "operstate": "unknown",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "0",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "-1",
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      },
+      {
+        "carrier": "0",
+        "duplex": "",
+        "ifname": "wlp174s0",
+        "master": "",
+        "mtu": "1500",
+        "operstate": "down",
+        "rx_crc_errors": "0",
+        "rx_discards_phy": "",
+        "rx_dropped": "0",
+        "rx_errors": "0",
+        "rx_missed": "",
+        "rx_pause": "",
+        "rx_pcs_symbol_err": "",
+        "rx_prio0_bytes": "",
+        "rx_prio3_bytes": "",
+        "speed": "",
+        "tx_errors_phy": "",
+        "tx_pause": ""
+      }
+    ]
+  },
+  "nodes": {
+    "gpu-node": {
+      "aer": "0000:11:00.0 aer_fatal=Undefined 0 DLP 0 SDES 0 TLP 0 FCP 0 CmpltTO 0 CmpltAbrt 0 UnxCmplt 0 RxOF 0 MalfTLP 0 ECRC 0 UnsupReq 0 ACSViol 0 UncorrIntErr 0 BlockedTLP 0 AtomicOpBlocked 0 TLPBlockedErr 0 PoisonTLPBlocked 0 DMWrReqBlocked 0 IDECheck 0 MisIDETLP 0 PCRC_CHECK 0 TLPXlatBlocked 0 TOTAL_ERR_FATAL 0  aer_nonfatal=Undefined 0 DLP 0 SDES 0 TLP 0 FCP 0 CmpltTO 0 CmpltAbrt 0 UnxCmplt 0 RxOF 0 MalfTLP 0 ECRC 0 UnsupReq 0 ACSViol 0 UncorrIntErr 0 BlockedTLP 0 AtomicOpBlocked 0 TLPBlockedErr 0 PoisonTLPBlocked 0 DMWrReqBlocked 0 IDECheck 0 MisIDETLP 0 PCRC_CHECK 0 TLPXlatBlocked 0 TOTAL_ERR_NONFATAL 0  aer_correctable=RxErr 0 BadTLP 0 BadDLLP 0 Rollover 0 Timeout 0 NonFatalErr 0 CorrIntErr 0 HeaderOF 0 TOTAL_ERR_COR 0 \n0000:e1:00.0 aer_fatal=Undefined 0 DLP 0 SDES 0 TLP 0 FCP 0 CmpltTO 0 CmpltAbrt 0 UnxCmplt 0 RxOF 0 MalfTLP 0 ECRC 0 UnsupReq 0 ACSViol 0 UncorrIntErr 0 BlockedTLP 0 AtomicOpBlocked 0 TLPBlockedErr 0 PoisonTLPBlocked 0 DMWrReqBlocked 0 IDECheck 0 MisIDETLP 0 PCRC_CHECK 0 TLPXlatBlocked 0 TOTAL_ERR_FATAL 0  aer_nonfatal=Undefined 0 DLP 0 SDES 0 TLP 0 FCP 0 CmpltTO 0 CmpltAbrt 0 UnxCmplt 0 RxOF 0 MalfTLP 0 ECRC 0 UnsupReq 0 ACSViol 0 UncorrIntErr 0 BlockedTLP 0 AtomicOpBlocked 0 TLPBlockedErr 0 PoisonTLPBlocked 0 DMWrReqBlocked 0 IDECheck 0 MisIDETLP 0 PCRC_CHECK 0 TLPXlatBlocked 0 TOTAL_ERR_NONFATAL 0  aer_correctable=RxErr 0 BadTLP 0 BadDLLP 0 Rollover 0 Timeout 0 NonFatalErr 0 CorrIntErr 0 HeaderOF 0 TOTAL_ERR_COR 0 \n",
+      "gpu_bdfs": [
+        "0000:11:00.0",
+        "0000:e1:00.0"
+      ],
+      "gpu_count": 2,
+      "gpus_per_root_complex": {
+        "0000": 2
+      },
+      "max_gpus_per_root_complex": 2,
+      "max_pcie_width": 16,
+      "min_pcie_gen": 5,
+      "min_pcie_width": 16,
+      "numa_nodes": [],
+      "nvlink": {
+        "full_mesh": false,
+        "gpus": 3,
+        "min_fanout": 0,
+        "per_gpu": {
+          "GPU0": 0,
+          "GPU1": 0,
+          "X": 0
+        }
+      },
+      "rails": {
+        "aggregate_node_gbps": 0.0,
+        "every_gpu_has_local_nic": false,
+        "gpu_to_nic": [],
+        "gpus": 0,
+        "local_nic_per_gpu": {},
+        "rail_names": [],
+        "rail_speed_gbps": 0.0,
+        "rails": 0,
+        "reason": "the vendor link table names no NIC column: the GPU-to-NIC pairing is unknown",
+        "standard_eight_wire": false,
+        "status": "skip"
+      },
+      "vendor": "nvidia",
+      "xgmi": {
+        "full_mesh": false,
+        "gpus": 0,
+        "min_fanout": 0,
+        "per_gpu": {}
+      }
+    }
+  },
+  "radix": {
+    "clos": {
+      "assumptions": "same radix per layer, half of leaf ports down, one leaf-to-spine link each, 1:1",
+      "leaf_radix": 64,
+      "leaf_uplink_budget": 32,
+      "leaf_uplinks_fit": true,
+      "leaf_uplinks_needed": 1,
+      "leaves_needed": 8,
+      "measured_radix": null,
+      "nodes_over_tier2": 0,
+      "nodes_over_tier3": 0,
+      "oversubscription": 1.0,
+      "radix_alternatives": [
+        {
+          "fits_at_tier2": true,
+          "name": "radix-32 (25.6T, 32x800G)",
+          "radix": 32,
+          "tier2_capacity": 512,
+          "tier3_capacity": 4096
+        },
+        {
+          "fits_at_tier2": true,
+          "name": "radix-64 (51.2T, 64x800G)",
+          "radix": 64,
+          "tier2_capacity": 2048,
+          "tier3_capacity": 32768
+        },
+        {
+          "fits_at_tier2": true,
+          "name": "radix-128 (102.4T, 128x800G)",
+          "radix": 128,
+          "tier2_capacity": 8192,
+          "tier3_capacity": 262144
+        },
+        {
+          "fits_at_tier2": true,
+          "name": "radix-144 (115.2T, 144x800G)",
+          "radix": 144,
+          "tier2_capacity": 10368,
+          "tier3_capacity": 373248
+        }
+      ],
+      "spine_radix": 64,
+      "spines_needed": 1,
+      "status": "ok",
+      "super_spine_needed": false,
+      "super_spine_radix": 128,
+      "super_spines_needed": 0,
+      "target_nodes": 256,
+      "tier2_capacity": 2048,
+      "tier3_bound_by": "leaf/spine radix",
+      "tier3_capacity": 32768,
+      "tiers_needed": 2
+    },
+    "gpu_nic_local_affinity": null,
+    "link_count": 0,
+    "node_aggregate_gbps": 0.0,
+    "node_gpu_max_per_root_complex": 2,
+    "node_gpu_min_nvlink_fanout": 0,
+    "node_gpu_min_pcie_gen": 5,
+    "node_gpu_min_pcie_width": 16,
+    "node_gpu_min_xgmi_fanout": null,
+    "node_gpu_nvlink_full_mesh": 0,
+    "node_gpu_vendor": [
+      "nvidia"
+    ],
+    "node_gpu_xgmi_full_mesh": null,
+    "overlay": {
+      "bum_fanout": {},
+      "max_bum_fanout": 0,
+      "max_vni_vtep_radix": 0,
+      "max_vtep_vni_radix": 0,
+      "vni_count": 0,
+      "vni_vtep_radix": {},
+      "vtep_count": 1,
+      "vtep_vni_radix": {
+        "gpu-node": 0
+      }
+    },
+    "rail_min": null,
+    "standard_eight_wire": null,
+    "switch_downlink_max": 0,
+    "switch_oversubscription_max": 0,
+    "switch_uplink_min": 0
+  },
+  "rails": {
+    "gpu-node": {
+      "aggregate_node_gbps": 0.0,
+      "every_gpu_has_local_nic": false,
+      "gpu_to_nic": [],
+      "gpus": 0,
+      "local_nic_per_gpu": {},
+      "rail_names": [],
+      "rail_speed_gbps": 0.0,
+      "rails": 0,
+      "reason": "the vendor link table names no NIC column: the GPU-to-NIC pairing is unknown",
+      "standard_eight_wire": false,
+      "status": "skip"
+    }
+  },
+  "schema": "fade-fabric.topo.v1",
+  "switches": {
+    "gpu-node": {
+      "reason": "no interfaces.status capture",
+      "status": "skip"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "census": {},
+  "checks": [
+    {
+      "detail": "no offload-capable silicon visible in lspci",
+      "id": "dpu.present",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no DPU-class device: eSwitch mode is not a fabric factor here",
+      "id": "dpu.switchdev",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no DPU-class device",
+      "id": "dpu.arm_side_managed",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no peermem: collectives stage through host RAM, so the GPU sits out of the RDMA path",
+      "id": "gdr.peermem",
+      "verdict": "fail"
+    },
+    {
+      "detail": "no OVS on this host: offload accounting happens on the DPU Arm side",
+      "id": "dpu.offload_active",
+      "verdict": "skip"
+    },
+    {
+      "detail": "nvme-fabrics=False gds_tools=False gds=None",
+      "id": "gdr.storage",
+      "verdict": "skip"
+    }
+  ],
+  "devices": [],
+  "gdr": {
+    "gds_tools_present": false,
+    "gds_version": null,
+    "gpu_mig_enabled": false,
+    "gpu_mps_running": false,
+    "gpu_vgpu": false,
+    "imex_active": false,
+    "nvme_fabrics": false,
+    "nvme_hosts_present": false,
+    "peermem_loaded": false,
+    "rdma_links": 0
+  },
+  "host": "gpu-node-01",
+  "mode": {
+    "arm_side_reachable": "",
+    "dpa": "",
+    "eswitch": [],
+    "mlxconfig": {},
+    "representors": [],
+    "roce_traffic_class": "",
+    "rshim": "",
+    "services": {},
+    "switchdev": false
+  },
+  "offload": {
+    "devlink_ports": "",
+    "doca": false,
+    "ipsec_hw": null,
+    "offloaded_flows": null,
+    "ovs_present": false,
+    "sriov": "",
+    "tc_flower": null
+  },
+  "schema": "fade-fabric.dpu.v1",
+  "target": "gpu-node"
+}

@@ -1,0 +1,385 @@
+{
+  "checks": [
+    {
+      "detail": "no target reported nccl: nothing to compare",
+      "id": "sw.collective_library",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no target reported gpu_driver: nothing to compare",
+      "id": "sw.driver_uniform",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no target reported nic_firmware: nothing to compare",
+      "id": "sw.nic_firmware_uniform",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no target reported kernel: nothing to compare",
+      "id": "sw.kernel_uniform",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no switch targets in this run",
+      "id": "sw.nos_uniform",
+      "verdict": "skip"
+    },
+    {
+      "detail": "no target returned an sw census: gpu-node=skip",
+      "id": "sw.capability_coverage",
+      "verdict": "skip"
+    }
+  ],
+  "complete": false,
+  "components": [
+    "kernel",
+    "gpu_driver",
+    "cuda",
+    "rocm",
+    "nccl",
+    "nccl_tests",
+    "mpi",
+    "ofed",
+    "nic_firmware",
+    "peermem",
+    "fabric_manager",
+    "imex",
+    "container_runtime",
+    "gds",
+    "linuxptp",
+    "nos",
+    "bios_ifwi",
+    "gpu_vbios",
+    "penso_nic_fw"
+  ],
+  "generated_at": "2026-12-15T07:51:39Z",
+  "missing": [
+    {
+      "component": "kernel",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "gpu_driver",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "cuda",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "rocm",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "nccl",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "nccl_tests",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "mpi",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "ofed",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "nic_firmware",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "peermem",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "fabric_manager",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "imex",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "container_runtime",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "gds",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "linuxptp",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "nos",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "bios_ifwi",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "gpu_vbios",
+      "targets": [
+        "gpu-node"
+      ]
+    },
+    {
+      "component": "penso_nic_fw",
+      "targets": [
+        "gpu-node"
+      ]
+    }
+  ],
+  "required": [
+    "kernel",
+    "gpu_driver",
+    "nccl",
+    "nccl_tests",
+    "mpi",
+    "ofed",
+    "nic_firmware",
+    "container_runtime"
+  ],
+  "schema": "fade-fabric.sw.v1",
+  "skew": [],
+  "stackset": [
+    {
+      "component": "kernel",
+      "converged": false,
+      "in_window": true,
+      "measured": false,
+      "skew": 0,
+      "target": "",
+      "versions": {
+        "absent": [
+          "gpu-node"
+        ]
+      }
+    },
+    {
+      "component": "bios_ifwi",
+      "converged": false,
+      "in_window": true,
+      "measured": false,
+      "skew": 0,
+      "target": "",
+      "versions": {
+        "absent": [
+          "gpu-node"
+        ]
+      }
+    },
+    {
+      "component": "gpu_vbios",
+      "converged": false,
+      "in_window": true,
+      "measured": false,
+      "skew": 0,
+      "target": "",
+      "versions": {
+        "absent": [
+          "gpu-node"
+        ]
+      }
+    },
+    {
+      "component": "rocm",
+      "converged": false,
+      "in_window": true,
+      "measured": false,
+      "skew": 0,
+      "target": "",
+      "versions": {
+        "absent": [
+          "gpu-node"
+        ]
+      }
+    },
+    {
+      "component": "nccl",
+      "converged": false,
+      "in_window": true,
+      "measured": false,
+      "skew": 0,
+      "target": "",
+      "versions": {
+        "absent": [
+          "gpu-node"
+        ]
+      }
+    },
+    {
+      "component": "penso_nic_fw",
+      "converged": false,
+      "in_window": true,
+      "measured": false,
+      "skew": 0,
+      "target": "",
+      "versions": {
+        "absent": [
+          "gpu-node"
+        ]
+      }
+    },
+    {
+      "component": "nos",
+      "converged": false,
+      "in_window": true,
+      "measured": false,
+      "skew": 0,
+      "target": "",
+      "versions": {
+        "absent": [
+          "gpu-node"
+        ]
+      }
+    }
+  ],
+  "targets": {
+    "gpu-node": {
+      "components": {
+        "bios_ifwi": {
+          "present": false,
+          "source": "dmidecode -s bios-version | /sys/class/dmi/id/bios_version",
+          "version": null
+        },
+        "container_runtime": {
+          "present": false,
+          "source": "docker|podman|containerd --version",
+          "version": null
+        },
+        "cuda": {
+          "present": false,
+          "source": "cuda/version.json | nvcc --version",
+          "version": null
+        },
+        "fabric_manager": {
+          "present": false,
+          "source": "nv-fabricmanager --version + service state",
+          "version": null
+        },
+        "gds": {
+          "present": false,
+          "source": "modinfo nvidia-fs/gds, gdscheck",
+          "version": null
+        },
+        "gpu_driver": {
+          "present": false,
+          "source": "/sys/module + nvidia-smi/amdgpu",
+          "version": null
+        },
+        "gpu_vbios": {
+          "present": false,
+          "source": "nvidia-smi vbios_version | /sys/class/drm vbios_version",
+          "version": null
+        },
+        "imex": {
+          "present": false,
+          "source": "nvidia-imex -v + service state",
+          "version": null
+        },
+        "kernel": {
+          "present": false,
+          "source": "uname -r",
+          "version": null
+        },
+        "linuxptp": {
+          "present": false,
+          "source": "ptp4l --version",
+          "version": null
+        },
+        "mpi": {
+          "present": false,
+          "source": "mpirun --version",
+          "version": null
+        },
+        "nccl": {
+          "present": false,
+          "source": "not read",
+          "version": null
+        },
+        "nccl_tests": {
+          "present": false,
+          "source": "not found",
+          "version": null
+        },
+        "nic_firmware": {
+          "present": false,
+          "source": "ethtool -i + /sys fw_ver",
+          "version": null
+        },
+        "nos": {
+          "present": false,
+          "source": "not a switch",
+          "version": null
+        },
+        "ofed": {
+          "present": false,
+          "source": "ofed_info -s",
+          "version": null
+        },
+        "peermem": {
+          "present": false,
+          "source": "lsmod + modinfo",
+          "version": null
+        },
+        "penso_nic_fw": {
+          "present": false,
+          "source": "ethtool -i (pensando/ionic) firmware-version",
+          "version": null
+        },
+        "rocm": {
+          "present": false,
+          "source": "/opt/rocm/.info/version | rocm-smi",
+          "version": null
+        }
+      },
+      "host": "gpu-node-01",
+      "is_switch": false,
+      "nos_version": null,
+      "sw_reason": null,
+      "sw_status": "skip"
+    }
+  },
+  "uniform": true
+}

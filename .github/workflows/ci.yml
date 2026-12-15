@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # The markdown lint gate runs inside ci/run_local.sh; a box without the tool prints
+      # a named SKIP, never a silent pass. CI installs it so the gate runs here too.
+      - name: Install markdownlint
+        run: npm install -g markdownlint-cli2
+
+      # One script, two places: the dev box and CI run the identical gate. The script
+      # names every check it runs and every check it skipped (a missing shellcheck is a
+      # named skip, never a silent pass), so the log reads like the gate list in the
+      # README. It is the gofmt/vet/build/test gates, shellcheck against the shell each
+      # script names (probes POSIX sh, benches bash), the coverage renders, and a real
+      # lifecycle on this machine: capture, derive, gate, report. The runner has no GPU,
+      # no RDMA and no EVPN, so `verify` exits non-zero on a GPU-node profile by design;
+      # the contract is that the phases run, the artifacts land, and the report renders.
+      - name: Gate
+        run: bash ci/run_local.sh
+
+      - name: Report
+        run: sed -n '1,80p' /tmp/report.md
+
+      - name: Artifacts
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: self-scan
+          path: results
+          if-no-files-found: warn

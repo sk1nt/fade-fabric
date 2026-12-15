@@ -1,0 +1,21 @@
+# Commands for lab9
+
+Claimant side:
+
+```sh
+fab run --targets gpu-01,vtep-01 --to verify       # census, map, gate
+fab bench --targets gpu-01,vtep-01 --collectives allreduce,allgather
+fab burnin --targets gpu-01,vtep-01 --minutes 60
+fab exec checklist --site lab9 --item <id> --done --owner <you> --note "what you saw"
+FABRIC_SIGNING_KEY=... fab exec sign --site lab9 --claimant <you> --note "all items closed"
+```
+
+Verifier side (run it yourself; do not accept a pasted transcript):
+
+```sh
+FABRIC_SIGNING_KEY=... fab exec verify --site lab9
+echo $?   # 0 accepted, 1 incomplete, 2 rejected, 3 verification could not run
+```
+
+The verifier opens a fresh run, re-evaluates gates, runs the benchmark
+2 times, and diffs the metrics against the accepted baseline.

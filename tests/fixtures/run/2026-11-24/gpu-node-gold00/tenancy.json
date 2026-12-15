@@ -1,0 +1,118 @@
+{
+  "census": {},
+  "checks": [
+    {
+      "detail": "2 tenants, 0 VRFs and 0 VXLAN devices on this box",
+      "id": "tenancy.configured",
+      "verdict": "pass"
+    },
+    {
+      "detail": "tenants with no VNI here: ['red', 'blue']",
+      "id": "tenancy.vnis_present",
+      "verdict": "fail"
+    },
+    {
+      "detail": "tenants whose VRF is absent: ['red', 'blue']",
+      "id": "tenancy.vrf_present",
+      "verdict": "fail"
+    },
+    {
+      "detail": "no route target is shared between tenants",
+      "id": "tenancy.rt_isolation",
+      "verdict": "pass"
+    },
+    {
+      "detail": "no bridge mixes tenants",
+      "id": "tenancy.l2_separation",
+      "verdict": "pass"
+    },
+    {
+      "detail": "0 VRFs, distinct tables",
+      "id": "tenancy.vrf_tables_unique",
+      "verdict": "pass"
+    },
+    {
+      "detail": "one default per VRF",
+      "id": "tenancy.egress_shape",
+      "verdict": "pass"
+    },
+    {
+      "detail": "tc classes=0 dscp map=False pfc=False",
+      "id": "tenancy.qos_per_tenant",
+      "verdict": "warn"
+    },
+    {
+      "detail": "loopback pool=10.0.0.0/24 vtep_source=loopback",
+      "id": "tenancy.lost_in_underlay",
+      "verdict": "pass"
+    }
+  ],
+  "host": "gpu-node-01",
+  "isolation": {
+    "rt_overlaps": [],
+    "shared_bridges": [],
+    "shared_egress_vrfs": 0,
+    "vrf_tables": []
+  },
+  "qos": {
+    "dscp_tc_map_present": false,
+    "ecn_present": false,
+    "iptables_rules": 0,
+    "nft_rulesets": 0,
+    "pfc_configured": false,
+    "tc_classes": 0,
+    "tc_qdisc_present": false,
+    "vrf_limited_shared_egress": 0
+  },
+  "schema": "fade-fabric.tenancy.v1",
+  "site": "train-01",
+  "target": "gpu-node",
+  "tenants": [
+    {
+      "anycast": [
+        "10.10.0.1",
+        "10.10.20.1"
+      ],
+      "expected_vteps": 2,
+      "name": "red",
+      "rd": "65000:100",
+      "rd_seen_in_frr": false,
+      "type5": [
+        "10.10.0.0/24",
+        "10.10.20.0/24"
+      ],
+      "vnis": [
+        "1010",
+        "1020"
+      ],
+      "vnis_missing": [
+        "1010",
+        "1020"
+      ],
+      "vnis_present": [],
+      "vrf": "vrf-red",
+      "vrf_present": false
+    },
+    {
+      "anycast": [
+        "10.20.30.1"
+      ],
+      "expected_vteps": 2,
+      "name": "blue",
+      "rd": "65000:200",
+      "rd_seen_in_frr": false,
+      "type5": null,
+      "vnis": [
+        "2030"
+      ],
+      "vnis_missing": [
+        "2030"
+      ],
+      "vnis_present": [],
+      "vrf": "vrf-blue",
+      "vrf_present": false
+    }
+  ],
+  "vnis": [],
+  "vrfs": []
+}

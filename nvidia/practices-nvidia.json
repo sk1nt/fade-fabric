@@ -1,0 +1,715 @@
+{
+  "revision": 4,
+  "count": 24,
+  "entries": [
+    {
+      "id": "intake-cooling-threshold",
+      "area": "power-cooling",
+      "tier": "recommended",
+      "authority": "nvidia-gb200-nvl72",
+      "statement": "Above the air-cooling kW-per-rack ceiling, deploy direct liquid cooling (cold-plate DLC) and busbar feeds; air-cooled racks stay under the stated ceiling.",
+      "lingo": [
+        "kW per rack",
+        "DLC",
+        "cold plate",
+        "busbar",
+        "PUE",
+        "airflow"
+      ],
+      "enforce": {
+        "gates": [
+          "burnin.temp"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "intake-power-headroom",
+      "area": "power-cooling",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Electrical capacity is engineered to sustained all-GPU load (not idle) with documented UPS and generator headroom per pod.",
+      "lingo": [
+        "kW per rack",
+        "UPS",
+        "generator",
+        "N+1",
+        "load bank",
+        "thermal soak"
+      ],
+      "enforce": {
+        "gates": [
+          "burnin.temp",
+          "burnin.duration"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rack-rail-density",
+      "area": "rack",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Rack and row layout keeps every node's NIC trunks inside optics reach to its leaf set, with one node per rail landing on a documented leaf.",
+      "lingo": [
+        "rail-optimised",
+        "leaf set",
+        "trunk",
+        "optics reach",
+        "top-of-rack"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.link_discovery",
+          "node.nic_speed"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-nvlink-domain",
+      "area": "accelerators",
+      "tier": "baseline",
+      "authority": "nvidia-fabric-manager-guide",
+      "statement": "Intra-node GPU traffic runs over the NVSwitch full-mesh domain with fabric-manager active; the Ethernet fabric never carries intra-node collectives.",
+      "lingo": [
+        "NVLink",
+        "NVSwitch",
+        "full mesh",
+        "fabric-manager",
+        "IMEX"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.gpu_nvlink_full_mesh",
+          "gpu.nvlink_expected",
+          "gpu.persistence",
+          "gpu.count"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-imex-multinode-nvlink",
+      "area": "accelerators",
+      "tier": "advanced",
+      "authority": "nvidia-multi-node-nvlink-imex",
+      "statement": "Multi-node NVLink domains (NVL72 class) run IMEX channel management on every tray; the NVLink domain, not Ethernet, bounds the all-to-all group.",
+      "lingo": [
+        "NVL72",
+        "multi-node NVLink",
+        "IMEX",
+        "partition",
+        "domain"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.nvlink_expected",
+          "gpu.persistence"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-gpu-nic-locality",
+      "area": "pcie",
+      "tier": "baseline",
+      "authority": "nvidia-gpudirect-rdma",
+      "statement": "One NIC per GPU behind the same PCIe switch (PIX) so GPUDirect RDMA never crosses a root complex; rail wiring is verifiable per GPU.",
+      "lingo": [
+        "rail-optimised",
+        "PIX",
+        "GPUDirect RDMA",
+        "peer memory",
+        "one NIC per GPU"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.gpu_nic_locality",
+          "topo.rail_wiring",
+          "node.nic_speed"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-iommu-acs-peermem",
+      "area": "pcie",
+      "tier": "recommended",
+      "authority": "nvidia-gpudirect-rdma",
+      "statement": "IOMMU passthrough, ACS and memlock tuned so nvidia-peermem registers GPU memory with the NIC; PCIe AER stays clean under load.",
+      "lingo": [
+        "iommu=pt",
+        "ACS",
+        "nvidia-peermem",
+        "AER",
+        "memlock",
+        "ulimit -l"
+      ],
+      "enforce": {
+        "gates": [
+          "pci.aer_clean",
+          "net.memlock_raised"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md",
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-gds-checkpoints",
+      "area": "pcie",
+      "tier": "advanced",
+      "authority": "nvidia-gpudirect-storage",
+      "statement": "Checkpoint and restore traffic uses GPUDirect Storage so NVMe reads land in GPU memory without a host bounce buffer.",
+      "lingo": [
+        "GDS",
+        "cuFile",
+        "bounce buffer",
+        "NVMe-oF",
+        "checkpoint"
+      ],
+      "enforce": {
+        "gates": [],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rail-optimised-wiring",
+      "area": "switches",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Rail-optimised leaf/spine: NIC k of every node lands on leaf set k, one GPU per NIC per rail, so ECMP paths spread per rail.",
+      "lingo": [
+        "rail-optimised",
+        "leaf",
+        "spine",
+        "ECMP",
+        "per-rail"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.rail_wiring",
+          "node.nic_speed"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "clos-nonblocking",
+      "area": "switches",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Clos underlay at 1:1 (non-blocking) oversubscription inside the training domain, sized from measured switch radix, not from the datasheet.",
+      "lingo": [
+        "Clos",
+        "2-tier",
+        "1:1 bisection",
+        "oversubscription",
+        "radix"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.oversubscription",
+          "topo.two_tier_capacity",
+          "topo.leaf_uplink_budget"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "underlay-bgp-evpn",
+      "area": "switches",
+      "tier": "recommended",
+      "authority": "nvidia-cumulus-networking-docs",
+      "statement": "The underlay runs FRR/BGP with the EVPN address family on leaf and spine, and the running-config of every switch is captured per run.",
+      "lingo": [
+        "FRR",
+        "BGP",
+        "EVPN AF",
+        "unnumbered BGP",
+        "running-config"
+      ],
+      "enforce": {
+        "gates": [
+          "evpn.peers_established",
+          "sw.components_collected"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/nos-matrix.md",
+          "docs/overlay.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "gpudirect-peermem-live",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "nvidia-gpudirect-rdma",
+      "statement": "GPUDirect RDMA is verified live (peermem loaded, representors and switchdev present) before any GPU-to-NIC claim is accepted.",
+      "lingo": [
+        "GPUDirect RDMA",
+        "peermem",
+        "switchdev",
+        "representor",
+        "DMA-BUF"
+      ],
+      "enforce": {
+        "gates": [
+          "dpu.peermem",
+          "dpu.switchdev",
+          "dpu.representors"
+        ],
+        "benches": [
+          "benches/dpu.sh"
+        ],
+        "probes": [
+          "probes/dpu.sh"
+        ],
+        "docs": [
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-collective-sweep",
+      "area": "collectives",
+      "tier": "baseline",
+      "authority": "nccl-tests-performance",
+      "statement": "Every collective nccl-tests ships is measured over a size sweep with bus bandwidth reported, stamped with the versions that produced it.",
+      "lingo": [
+        "allreduce",
+        "alltoall",
+        "allgather",
+        "reduce-scatter",
+        "busbw",
+        "size sweep"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.allreduce_busbw",
+          "bench.min_busbw",
+          "bench.ops_measured"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-algo-proto-matrix",
+      "area": "collectives",
+      "tier": "recommended",
+      "authority": "nvidia-nccl-user-guide",
+      "statement": "The NCCL algo x proto matrix (ring/tree, LL/Simple) is swept and the winning configuration recorded, not assumed from defaults.",
+      "lingo": [
+        "NCCL_ALGO",
+        "NCCL_PROTO",
+        "ring",
+        "tree",
+        "LL",
+        "Simple",
+        "tuning"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.allreduce_busbw",
+          "bench.min_busbw"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-env-tuned",
+      "area": "collectives",
+      "tier": "recommended",
+      "authority": "nvidia-nccl-env",
+      "statement": "NCCL environment is explicit per fabric (interface, GID index, traffic class, IB/SHM settings) and recorded in the run, not inherited from a shell.",
+      "lingo": [
+        "NCCL_SOCKET_IFNAME",
+        "NCCL_IB_GID_INDEX",
+        "NCCL_IB_TC",
+        "IB_HCA",
+        "environment"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.nccl_present",
+          "node.nic_speed"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md",
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "capacity-from-radix",
+      "area": "capacity",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Fabric capacity (nodes per leaf set, tier count, headroom) is computed from measured radix and uplink budget, and the claim is re-gated from artifacts.",
+      "lingo": [
+        "tier-2 capacity",
+        "radix",
+        "leaf set",
+        "headroom",
+        "oversubscription"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.two_tier_capacity",
+          "topo.leaf_uplink_budget",
+          "topo.oversubscription"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "occupant-zero-bench",
+      "area": "operations",
+      "tier": "baseline",
+      "authority": "nvidia-dcgm",
+      "statement": "No benchmark runs on silicon that is serving a tenant: occupancy is checked and the run is refused until the operator accepts a shared measurement.",
+      "lingo": [
+        "occupancy",
+        "shared silicon",
+        "refusal",
+        "DCGM",
+        "contention"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.occupant_zero"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md",
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "soak-burnin",
+      "area": "operations",
+      "tier": "baseline",
+      "authority": "nvidia-gpu-debug-guidelines",
+      "statement": "A sustained soak per pod with Xid, throttle-state and temperature accounting closes commissioning; thermal events are evidence, not noise.",
+      "lingo": [
+        "soak",
+        "burn-in",
+        "Xid",
+        "throttling",
+        "ECC",
+        "MTTR"
+      ],
+      "enforce": {
+        "gates": [
+          "burnin.duration",
+          "burnin.xid",
+          "burnin.throttle",
+          "burnin.temp",
+          "kernel.xid_clean"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/runbooks/03-tenant-noisy-neighbour.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "telemetry-gpu",
+      "area": "observability",
+      "tier": "baseline",
+      "authority": "nvidia-dcgm",
+      "statement": "DCGM-class telemetry (utilization, power, Xid, ECC, PCIe replay counters) is collected on every GPU in production and gates the acceptance run.",
+      "lingo": [
+        "DCGM",
+        "telemetry",
+        "Xid",
+        "ECC",
+        "PCIe replay",
+        "alerting"
+      ],
+      "enforce": {
+        "gates": [
+          "kernel.xid_clean",
+          "pci.aer_clean",
+          "gpu.persistence"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md",
+          "docs/runbooks/03-tenant-noisy-neighbour.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "gpu-identity-uuid",
+      "area": "observability",
+      "tier": "baseline",
+      "authority": "nvidia-dcgm",
+      "statement": "GPU identity is the UUID, never the index, and the inventory refuses duplicates; serial numbers on consumer cards read zero.",
+      "lingo": [
+        "UUID",
+        "bus id",
+        "enumeration",
+        "inventory"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.uuids_unique",
+          "gpu.count"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "paas-rdma-device-plugin",
+      "area": "multitenant",
+      "tier": "advanced",
+      "authority": "k8s-rdma-shared-device-plugin",
+      "statement": "GPU and RDMA resources are exposed through vendor device plugins with SR-IOV VF per tenant, so workloads get pinned NICs inside a VRF, not a shared PF.",
+      "lingo": [
+        "device plugin",
+        "RDMA shared device plugin",
+        "SR-IOV",
+        "VF",
+        "GPU operator",
+        "scheduling"
+      ],
+      "enforce": {
+        "gates": [],
+        "benches": [],
+        "probes": [
+          "probes/tenancy.sh",
+          "probes/dpu.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md",
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "dpu-offload-datapath",
+      "area": "dpu",
+      "tier": "advanced",
+      "authority": "nvidia-doca",
+      "statement": "Tenant datapath offload runs on the DPU (OVS/OVS-DPDK on switchdev) with representors and offloaded flows counted, so the x86 is not the datapath.",
+      "lingo": [
+        "DPU",
+        "BlueField",
+        "DOCA",
+        "OVS-DPDK",
+        "switchdev",
+        "offloaded flows",
+        "representor"
+      ],
+      "enforce": {
+        "gates": [
+          "dpu.offload_flows",
+          "dpu.switchdev",
+          "dpu.representors"
+        ],
+        "benches": [
+          "benches/dpu.sh"
+        ],
+        "probes": [
+          "probes/dpu.sh"
+        ],
+        "docs": [
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/02-dpu-offload-drift.md"
+        ]
+      }
+    },
+    {
+      "id": "software-skew-zero",
+      "area": "software",
+      "tier": "baseline",
+      "authority": "nvidia-nccl-user-guide",
+      "statement": "No version skew across ranks: driver, CUDA/ROCm, NCCL/RCCL and nccl-tests are pinned and collected; mixed ranks fail the gate, not the run.",
+      "lingo": [
+        "version skew",
+        "driver uniformity",
+        "CUDA",
+        "NCCL",
+        "provenance"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.no_version_skew",
+          "gpu.driver_uniform",
+          "sw.driver_present",
+          "sw.components_collected",
+          "sw.skew_measurable"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "two-fabrics-gated-separately",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "nvidia-quantum-x800",
+      "statement": "The same GPU generation is sold on two fabrics (InfiniBand and Ethernet) with different congestion, telemetry and failure models, so each fabric gets its own gates: a collective number for the RDMA plane, a path RTT and PMTU for the Ethernet plane, and a design that quotes one number for both is not verifiable.",
+      "lingo": [
+        "adaptive routing",
+        "congestion control",
+        "PMTU",
+        "path RTT",
+        "two fabrics",
+        "acceptance"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.min_busbw",
+          "net.mtu_jumbo"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md",
+          "docs/hardware-matrix.md"
+        ]
+      }
+    }
+  ]
+}

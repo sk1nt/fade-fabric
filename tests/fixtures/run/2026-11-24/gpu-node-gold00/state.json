@@ -1,0 +1,29 @@
+{
+  "day": "2026-11-24",
+  "phases": {
+    "verify": {
+      "artifacts": [
+        "metrics.json",
+        "gates.json"
+      ],
+      "detail": {
+        "fail": 5,
+        "pass": 9,
+        "profile": "gpu-node",
+        "skip": 14,
+        "skip_no_substrate": 5,
+        "skip_not_collected": 9,
+        "total": 30,
+        "warn": 2
+      },
+      "finished_at": "2026-12-15T07:51:39Z",
+      "reason": "blocking fails: gpu.occupant_zero",
+      "status": "done",
+      "verdict": "fail"
+    }
+  },
+  "runid": "gold00",
+  "schema": "fade-fabric.state.v1",
+  "target": "gpu-node",
+  "updated_at": "2026-12-15T07:51:39Z"
+}

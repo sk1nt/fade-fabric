@@ -1,0 +1,307 @@
+{
+  "schema": "fade-fabric.design.v1",
+  "id": "dc9k-9000",
+  "title": "9,000-GPU GPUaaS/PaaS fabric, top to bottom",
+  "target_gpus": 9000,
+  "node": {
+    "name": "HGX 8-GPU baseboard node (Blackwell class)",
+    "gpus": 8,
+    "nics": 8,
+    "nic_gbps": 400,
+    "rails": 8,
+    "pcie": "Gen5 x16, one GPU per root complex",
+    "nvlink": "NVSwitch full-mesh domain (8 GPUs)",
+    "mtu": 9216,
+    "pmtu": 9000,
+    "gpu_nic": "one NIC per GPU behind the same PCIe switch (PIX)"
+  },
+  "underlay": {
+    "platform": "51.2 Tbps leaf/spine, 64 x 800G",
+    "leaf_radix": 64,
+    "spine_radix": 64,
+    "uplink_gbps": 800,
+    "downlink_gbps": 400,
+    "oversubscription": 1,
+    "uplink_min": 2,
+    "routing": "unnumbered BGP, ECMP, BGP EVPN address family",
+    "alternatives": [
+      {
+        "radix": 32,
+        "platform": "25.6 Tbps, 32 x 800G",
+        "note": "cheaper gear; 16 nodes per leaf set"
+      },
+      {
+        "radix": 128,
+        "platform": "102.4 Tbps, 128 x 800G",
+        "note": "64 nodes per leaf set, fewer switches"
+      },
+      {
+        "radix": 144,
+        "platform": "115.2 Tbps, 144 x 800G",
+        "note": "72 nodes per leaf set; chassis class, so one failure domain per rack"
+      }
+    ]
+  },
+  "rack": {
+    "nodes_per_rack": 4,
+    "power_feed": "A/B busbar, 415 V three-phase",
+    "cooling_note": "cold-plate DLC with rear-door heat exchanger fallback"
+  },
+  "assumptions": {
+    "per_node_kw": 12.0,
+    "air_ceiling_kw_per_rack": 15.0,
+    "dlc_threshold_kw_per_rack": 20.0,
+    "pue": 1.35,
+    "verify_with": "gpu.power_limit_w",
+    "note": "Watts and PUE are planning assumptions, not measurements: they are replaced by the census value named in verify_with on the first node built."
+  },
+  "tenants": {
+    "count": 24,
+    "vnis_per_tenant": 2,
+    "vni_base": 1010,
+    "vni_step": 100,
+    "rt_base": 65000,
+    "vrf_pattern": "vrf-{tenant}",
+    "quota_classes": [
+      "bare-metal",
+      "partition",
+      "platform"
+    ],
+    "qos_classes": [
+      "gold-training",
+      "silver-storage",
+      "best-effort"
+    ],
+    "isolation": "VRF per tenant, VNI per L2 segment, RT import/export pair per tenant"
+  },
+  "services": [
+    {
+      "id": "gaas",
+      "title": "GPUaaS (GPU-as-a-Service)",
+      "offers": [
+        "bare-metal 8-GPU node",
+        "MIG/sliced partition",
+        "time-boxed pod reservation"
+      ],
+      "promise": "measured collective bus bandwidth and PMTU per unit sold, occupant-zero verified before the number is quoted",
+      "gates": [
+        "gpu.occupant_zero",
+        "bench.allreduce_busbw",
+        "bench.overlay_pmtu",
+        "tenancy.egress_shape"
+      ]
+    },
+    {
+      "id": "paas",
+      "title": "PaaS (platform on Kubernetes)",
+      "offers": [
+        "namespace-per-tenant with NetworkPolicy",
+        "GPU device plugin + RDMA shared device plugin",
+        "ResourceQuota/LimitRange per namespace",
+        "job scheduler with topology affinity"
+      ],
+      "promise": "a tenant cannot exceed the GPUs, memory and egress it bought, and cannot see another tenant's L2",
+      "gates": [
+        "tenancy.l2_separation",
+        "tenancy.qos",
+        "overlay.tenant_membership",
+        "tenancy.rt_isolation"
+      ]
+    },
+    {
+      "id": "iaas",
+      "title": "IaaS (virtualised compute and storage)",
+      "offers": [
+        "SR-IOV VF per instance",
+        "OVS-OVS-DPDK on DPU datapath",
+        "GPUDirect Storage checkpoint path"
+      ],
+      "promise": "offloaded tenant datapath with counted flows, no x86 datapath in the hot path",
+      "gates": [
+        "dpu.offload_flows",
+        "dpu.switchdev",
+        "dpu.representors",
+        "bench.pcie_h2d"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "wave": 1,
+      "nodes": 128,
+      "goal": "one pod, one tenant: prove rail wiring, PMTU, collective busbw, soak"
+    },
+    {
+      "wave": 2,
+      "nodes": 256,
+      "goal": "two tenants on the fabric: L2/L3 separation, QoS, noisy-neighbour runbook"
+    },
+    {
+      "wave": 3,
+      "nodes": 512,
+      "goal": "DPU offload and PaaS device plugins at scale; baseline promoted"
+    },
+    {
+      "wave": 4,
+      "nodes": 229,
+      "goal": "fill the pod: full-pod collective sweep, 60-min soak, drift report"
+    }
+  ],
+  "layers": [
+    {
+      "id": "utility",
+      "title": "Utility, power and cooling",
+      "practices": [
+        "intake-power-headroom",
+        "intake-cooling-threshold"
+      ],
+      "notes": [
+        "Sustained all-GPU load, not idle, sizes the feeds; N+1 UPS and generator per pod.",
+        "Above the air ceiling the rack is cold-plate DLC; the ceiling is an assumption until the census reads the power limit."
+      ]
+    },
+    {
+      "id": "rack",
+      "title": "Rack and row",
+      "practices": [
+        "rack-rail-density"
+      ],
+      "notes": [
+        "Nodes per rack follows kW per rack, not U height; optics trunks stay inside reach of the leaf set.",
+        "Power feeds are A/B busbar at 415 V three-phase; the rack's electrical budget is set by the cooling method, not by the enclosure."
+      ]
+    },
+    {
+      "id": "node",
+      "title": "Node: PCIe and NVLink domain",
+      "practices": [
+        "node-nvlink-domain",
+        "node-imex-multinode-nvlink",
+        "node-gpu-per-root",
+        "node-gpu-nic-locality",
+        "node-iommu-acs-peermem",
+        "node-pcie-h2d-floor",
+        "node-gds-checkpoints"
+      ],
+      "notes": [
+        "Intra-node traffic never touches Ethernet.",
+        "One GPU per root complex, one NIC per GPU on the same switch."
+      ]
+    },
+    {
+      "id": "rail",
+      "title": "Rail: 8 NICs, one per GPU",
+      "practices": [
+        "rail-optimised-wiring",
+        "rocev2-lossless",
+        "rdma-stack-pinned",
+        "gpudirect-peermem-live"
+      ],
+      "notes": [
+        "NIC k of every node lands on leaf set k; RoCEv2 with PFC/ECN, MTU 9216, PMTU 9000."
+      ]
+    },
+    {
+      "id": "leaf",
+      "title": "Leaf tier",
+      "practices": [
+        "clos-nonblocking",
+        "ecmp-uplink-min",
+        "underlay-bgp-evpn"
+      ],
+      "notes": [
+        "Half the radix down, half up: 32 nodes per leaf set, 32 uplinks per leaf."
+      ]
+    },
+    {
+      "id": "spine",
+      "title": "Spine tier",
+      "practices": [
+        "clos-nonblocking",
+        "capacity-from-radix",
+        "nos-capture-snapshot"
+      ],
+      "notes": [
+        "Non-blocking 1:1 inside the training domain; capacity computed from measured radix, re-gated from artifacts."
+      ]
+    },
+    {
+      "id": "overlay",
+      "title": "Overlay: VXLAN/EVPN",
+      "practices": [
+        "evpn-anycast-gateway",
+        "evpn-rd-rt-plan",
+        "vni-vtep-bum-scale",
+        "overlay-pmtu-endtoend"
+      ],
+      "notes": [
+        "Type-2/3 EVPN, anycast gateway per VNI, ingress replication bounded and measured."
+      ]
+    },
+    {
+      "id": "tenant",
+      "title": "Tenant isolation and QoS",
+      "practices": [
+        "tenant-l2-l3-separation",
+        "tenant-qos-shaping",
+        "gaas-quota-visibility",
+        "evpn-rd-rt-plan"
+      ],
+      "notes": [
+        "VRF per tenant, VNI per segment, RT pair per tenant, DSCP-marked HTB shaping per class."
+      ]
+    },
+    {
+      "id": "platform",
+      "title": "Service layers: GPUaaS, PaaS, IaaS",
+      "practices": [
+        "paas-k8s-isolation",
+        "paas-rdma-device-plugin",
+        "gaas-quota-visibility",
+        "dpu-offload-datapath"
+      ],
+      "notes": [
+        "Device plugins and NetworkPolicy at the platform, offloaded datapath and quota metering at the fabric."
+      ]
+    },
+    {
+      "id": "ops",
+      "title": "Operations: baseline, soak, MTTR",
+      "practices": [
+        "baseline-promote-diff",
+        "soak-burnin",
+        "telemetry-gpu",
+        "gpu-identity-uuid",
+        "timing-ptp",
+        "timing-realtime",
+        "software-skew-zero",
+        "occupant-zero-bench",
+        "witness-runs",
+        "benchmark-hygiene",
+        "preflight-reachability",
+        "read-only-by-default",
+        "nccl-collective-sweep",
+        "nccl-algo-proto-matrix",
+        "rccl-parity",
+        "nccl-env-tuned",
+        "dpu-switchdev-drift"
+      ],
+      "notes": [
+        "Two witness runs within 15%, a 60-minute soak with Xid/throttle accounting, then a promoted baseline."
+      ]
+    }
+  ],
+  "operations": {
+    "burnin_minutes": 60,
+    "witness_runs": 2,
+    "soak_window": "scheduled: the host is PREEMPT_RT and runs the PTP grandmaster",
+    "commands": [
+      "fab --hosts config/hosts.json probe --no-vendors",
+      "fab --hosts config/hosts.json map && fab verify --explain-skips",
+      "fab bench --bench nccl --collectives allreduce,alltoall --sizes 8M,2G",
+      "fab burnin --minutes 60",
+      "fab baseline && fab diff --baseline baselines/metrics.json",
+      "fab exec init --site dc9k --targets '*' --profile fabric --burnin-minutes 60 --witness-runs 2"
+    ]
+  }
+}

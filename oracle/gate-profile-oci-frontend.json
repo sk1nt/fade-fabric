@@ -1,0 +1,467 @@
+{
+  "profile": [
+    "topo.oversubscription",
+    "topo.uplink_min",
+    "topo.link_discovery",
+    "topo.two_tier_capacity",
+    "topo.leaf_uplink_budget",
+    "net.mtu_jumbo",
+    "net.rx_counters_clean",
+    "node.nic_speed",
+    "overlay.vni_count",
+    "overlay.vtep_count",
+    "overlay.min_vni_vtep_radix",
+    "overlay.max_bum_fanout",
+    "overlay.anycast_mac_uniform",
+    "overlay.tenant_membership",
+    "overlay.reserved_vni",
+    "overlay.rt_advertised",
+    "overlay.check_fail_zero",
+    "overlay.pmtu",
+    "overlay.rtt",
+    "evpn.peers_established",
+    "evpn.mac_routes_present",
+    "tenancy.rt_isolation",
+    "tenancy.vrf_present",
+    "tenancy.vnis_present",
+    "tenancy.l2_separation",
+    "tenancy.qos",
+    "tenancy.egress_shape",
+    "bench.overlay_pmtu",
+    "bench.overlay_rtt",
+    "bench.ops_measured",
+    "bench.allreduce_busbw",
+    "gpu.occupant_zero",
+    "sw.no_version_skew",
+    "sw.skew_measurable",
+    "sw.components_collected",
+    "ptp.clock_source"
+  ],
+  "gates": [
+    {
+      "id": "topo.oversubscription",
+      "metric": "topo.switch_oversubscription_max",
+      "op": "max",
+      "value": 3.0,
+      "requires": [
+        "nos"
+      ],
+      "severity": "degrade",
+      "why": "server-facing bandwidth over uplink bandwidth; a training fabric wants 1:1 to 3:1"
+    },
+    {
+      "id": "topo.uplink_min",
+      "metric": "topo.switch_uplink_min",
+      "op": "min",
+      "value": 2,
+      "requires": [
+        "nos"
+      ],
+      "severity": "block",
+      "why": "one uplink is not a spine, and ECMP hashing cannot exist"
+    },
+    {
+      "id": "topo.link_discovery",
+      "metric": "topo.link_count",
+      "op": "min",
+      "value": 1,
+      "requires": [
+        "nos"
+      ],
+      "severity": "degrade",
+      "why": "no LLDP adjacency means the physical map is unverified; cabling claims stay claims"
+    },
+    {
+      "id": "topo.two_tier_capacity",
+      "metric": "topo.clos_nodes_over_tier2",
+      "op": "max",
+      "value": 0,
+      "severity": "warn",
+      "why": "the target node count is past what two tiers of this radix hold at 1:1 (radix^2/2): the choice is a super-spine layer, which adds a hop and a failure domain, or radix-128 at tier 2, which costs ports, not layers",
+      "context": [
+        "topo.clos_tier2_capacity",
+        "topo.clos_super_spine_needed"
+      ]
+    },
+    {
+      "id": "topo.leaf_uplink_budget",
+      "metric": "topo.clos_leaf_uplinks_fit",
+      "op": "min",
+      "value": 1,
+      "severity": "block",
+      "why": "the plan asks a leaf for more uplinks than half its ports: at that point the fabric is not 1:1 any more, and the capacity number in the plan is a claim about oversubscription",
+      "context": [
+        "topo.clos_tiers_needed"
+      ]
+    },
+    {
+      "id": "net.mtu_jumbo",
+      "metric": "net.mtu_min",
+      "op": "min",
+      "value": 9000,
+      "severity": "degrade",
+      "why": "VXLAN adds 50 B; an underlay at 1500 leaves no headroom and creates a PMTU black hole"
+    },
+    {
+      "id": "net.rx_counters_clean",
+      "metric": "net.rx_dropped_max",
+      "op": "max",
+      "value": 0,
+      "severity": "degrade",
+      "why": "rx_dropped on a fabric NIC is ring/PCIe/pause pressure, and it looks like a slow collective"
+    },
+    {
+      "id": "node.nic_speed",
+      "metric": "node.nic_min_speed_mbps",
+      "op": "min",
+      "value": 25000,
+      "severity": "degrade",
+      "why": "a fabric NIC that negotiated below 25G is a cable/optic/negotiation fault"
+    },
+    {
+      "id": "overlay.vni_count",
+      "metric": "overlay.vni_count",
+      "op": "min",
+      "value": 1,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "the overlay is in scope, and no VNI was found on any target"
+    },
+    {
+      "id": "overlay.vtep_count",
+      "metric": "overlay.vtep_count",
+      "op": "min",
+      "value": 2,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "one VTEP is a host with a tunnel, not a fabric"
+    },
+    {
+      "id": "overlay.min_vni_vtep_radix",
+      "metric": "overlay.min_vni_vtep_radix",
+      "op": "min",
+      "value": 2,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "a VNI on a single VTEP cannot carry multi-site workload; it is a provisioning gap"
+    },
+    {
+      "id": "overlay.max_bum_fanout",
+      "metric": "overlay.max_bum_fanout",
+      "op": "max",
+      "value": 64,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "warn",
+      "why": "BUM replication is VTEPs-1 per VNI; above ~64 a broadcast event becomes a fabric event"
+    },
+    {
+      "id": "overlay.anycast_mac_uniform",
+      "metric": "overlay.anycast_mac_conflicts",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "block",
+      "why": "an IRB/anycast gateway MAC that differs across VTEP makes a roaming host black-hole"
+    },
+    {
+      "id": "overlay.tenant_membership",
+      "metric": "overlay.tenant_membership_fails",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "block",
+      "why": "an expected VTEP that is not advertising the tenant's VNIs is a silent black hole"
+    },
+    {
+      "id": "overlay.reserved_vni",
+      "metric": "overlay.vni_reserved_hits",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "block",
+      "why": "RFC 7348 reserves VNI 0-15 and the GPE range; hardware drops them"
+    },
+    {
+      "id": "overlay.rt_advertised",
+      "metric": "overlay.check_fail_count",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "block",
+      "why": "no EVPN route carries the tenant RTs: the tenant is configured and unreachable"
+    },
+    {
+      "id": "overlay.check_fail_zero",
+      "metric": "overlay.check_fail_count",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "any failed cross-view check is a disagreement between intent and the running control plane"
+    },
+    {
+      "id": "overlay.pmtu",
+      "metric": "bench.overlay_pmtu_bytes",
+      "op": "min",
+      "value": 9000,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "a 9216 underlay carrying VXLAN must still pass 9000 inside the tenant: less means the 50-byte encap is clipping jumbo frames somewhere on the path",
+      "context": [
+        "bench.overlay_stream_gbps"
+      ]
+    },
+    {
+      "id": "overlay.rtt",
+      "metric": "bench.overlay_rtt_us",
+      "op": "max",
+      "value": 200,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "warn",
+      "why": "VTEP-to-VTEP RTT inside the fabric; well above the underlay's own RTT means hashing, a long path, or a tunnel endpoint that is not where the map says it is",
+      "context": [
+        "bench.overlay_pmtu_bytes"
+      ]
+    },
+    {
+      "id": "evpn.peers_established",
+      "metric": "evpn.peers_established_min",
+      "op": "min",
+      "value": 1,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "block",
+      "why": "a VTEP with zero established EVPN peers has an AF-negotiation, password, or loopback-reachability fault"
+    },
+    {
+      "id": "evpn.mac_routes_present",
+      "metric": "evpn.mac_routes_min",
+      "op": "min",
+      "value": 1,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "no type-2 routes means no host reachability information is being exchanged"
+    },
+    {
+      "id": "tenancy.rt_isolation",
+      "metric": "tenancy.rt_overlaps",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "tenancy"
+      ],
+      "severity": "block",
+      "why": "two tenants sharing a route target import each other's routes: that is a tenant leak, not a tuning problem",
+      "context": [
+        "tenancy.tenant_count"
+      ]
+    },
+    {
+      "id": "tenancy.vrf_present",
+      "metric": "tenancy.vrf_missing",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "tenancy"
+      ],
+      "severity": "block",
+      "why": "an expected tenant VRF is absent from this box: its prefixes, IRB and anycast gateway cannot exist here",
+      "context": [
+        "tenancy.vrf_count"
+      ]
+    },
+    {
+      "id": "tenancy.vnis_present",
+      "metric": "tenancy.vnis_missing",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "tenancy"
+      ],
+      "severity": "degrade",
+      "why": "a tenant whose VNI is not mapped here is not served by this VTEP: its BUM and IRB traffic land somewhere else",
+      "context": [
+        "tenancy.vni_count"
+      ]
+    },
+    {
+      "id": "tenancy.l2_separation",
+      "metric": "tenancy.shared_bridges",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "tenancy"
+      ],
+      "severity": "block",
+      "why": "one bridge carrying two tenants' VNIs is one broadcast domain: BUM floods, ARP/ND and MAC learning cross the tenant boundary",
+      "context": [
+        "tenancy.vni_count"
+      ]
+    },
+    {
+      "id": "tenancy.qos",
+      "metric": "tenancy.tc_classes",
+      "op": "min",
+      "value": 1,
+      "requires": [
+        "tenancy"
+      ],
+      "severity": "warn",
+      "why": "with no per-tenant queue on the VTEP, the noisiest tenant owns the fabric; a noisy neighbour is a capacity event, not a bug",
+      "context": [
+        "tenancy.dscp_map_present",
+        "tenancy.pfc_configured"
+      ]
+    },
+    {
+      "id": "tenancy.egress_shape",
+      "metric": "tenancy.shared_egress_vrfs",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "tenancy"
+      ],
+      "severity": "warn",
+      "why": "a VRF with more than one default route is a shared-egress design: the return path is then asymmetric with the tenant's own IRB"
+    },
+    {
+      "id": "bench.overlay_pmtu",
+      "metric": "bench.overlay_pmtu_bytes",
+      "op": "min",
+      "value": 8950,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "the largest non-fragmented payload across the VNI; below the MTU minus encapsulation is a black hole for DF traffic"
+    },
+    {
+      "id": "bench.overlay_rtt",
+      "metric": "bench.overlay_rtt_us",
+      "op": "max",
+      "value": 2000,
+      "requires": [
+        "overlay"
+      ],
+      "severity": "degrade",
+      "why": "cross-VNI RTT above 2 ms says the underlay is congested, ECMP-hashed onto one link, or policing"
+    },
+    {
+      "id": "bench.ops_measured",
+      "metric": "bench.ops_measured",
+      "op": "min",
+      "value": 4,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "an allreduce-only run says nothing about alltoall, which is what data and tensor parallelism actually send, and hides a ring/tree crossover sitting at the wrong size",
+      "context": [
+        "bench.rows_measured",
+        "bench.ops_skipped"
+      ]
+    },
+    {
+      "id": "bench.allreduce_busbw",
+      "metric": "bench.allreduce_busbw_gbps",
+      "op": "min",
+      "value": 100,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "100 GB/s is what an NVLink or NVSwitch node clears at large messages; a PCIe-only node above it is measured wrong, and a real fabric below it has a transport to find",
+      "context": [
+        "gpu.nvlink_expected",
+        "gpu.min_pcie_width",
+        "gpu.topo_has_sys"
+      ]
+    },
+    {
+      "id": "gpu.occupant_zero",
+      "metric": "gpu.occupant_count",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "bench numbers collected under someone else's load measure that load, not the fabric",
+      "context": [
+        "gpu.occupant_count"
+      ]
+    },
+    {
+      "id": "sw.no_version_skew",
+      "metric": "sw.skew_count",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "sw"
+      ],
+      "severity": "block",
+      "context": [
+        "sw.targets_reporting",
+        "sw.target_count"
+      ],
+      "why": "the classic multi-node collective failure is not the fabric: it is ranks at two versions of NCCL, a driver older than the container's CUDA, or an OFED/peermem pair that drops GPUDirect into a host-memory copy"
+    },
+    {
+      "id": "sw.skew_measurable",
+      "metric": "sw.targets_reporting",
+      "op": "min",
+      "value": 2,
+      "requires": [
+        "sw"
+      ],
+      "severity": "warn",
+      "why": "a skew count across one reporting target is definitionally zero: a single-node fabric must not read as no version skew across the fabric, so the pass must name how many targets the number spans"
+    },
+    {
+      "id": "sw.components_collected",
+      "metric": "sw.component_count",
+      "op": "min",
+      "value": 6,
+      "requires": [
+        "sw"
+      ],
+      "severity": "degrade",
+      "why": "a census that reads fewer than six components is missing tooling on the target, not showing a thin fabric; the gates downstream of it are judging an empty box"
+    },
+    {
+      "id": "ptp.clock_source",
+      "metric": "ptp.clock_source_present",
+      "op": "truthy",
+      "requires": [
+        "ptp"
+      ],
+      "severity": "warn",
+      "why": "no clock source named in the capture: chrony/ntpq selected no peer, no ptp4l and no phc2sys steering the system clock, so fabric timestamps are not comparable across nodes"
+    }
+  ]
+}

@@ -1,0 +1,369 @@
+{
+  "profile": [
+    "gpu.count",
+    "gpu.pcie_width",
+    "gpu.pcie_gen",
+    "gpu.nccl_present",
+    "gpu.uuids_unique",
+    "gpu.driver_uniform",
+    "gpu.persistence",
+    "gpu.occupant_zero",
+    "gpu.topology_no_numa_hop",
+    "gpu.nvlink_expected",
+    "pci.aer_clean",
+    "kernel.xid_clean",
+    "net.memlock_raised",
+    "net.mtu_jumbo",
+    "net.rx_counters_clean",
+    "node.nic_speed",
+    "bench.min_busbw",
+    "bench.pcie_h2d",
+    "burnin.temp",
+    "burnin.throttle",
+    "burnin.xid",
+    "burnin.duration",
+    "ptp.clock_source",
+    "sw.collective_library",
+    "sw.driver_present",
+    "sw.no_version_skew",
+    "sw.skew_measurable",
+    "sw.components_collected",
+    "bench.ops_measured",
+    "bench.allreduce_busbw"
+  ],
+  "gates": [
+    {
+      "id": "gpu.count",
+      "metric": "gpu.count",
+      "op": "min",
+      "value": 1,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "a GPU node with no GPU visible to nvidia-smi is not a GPU node"
+    },
+    {
+      "id": "gpu.pcie_width",
+      "metric": "gpu.min_pcie_width",
+      "op": "min",
+      "value": 16,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "x8 (or a bifurcation card mis-seat) halves HBM-to-host bandwidth and shows up as a slow collective",
+      "context": [
+        "gpu.min_pcie_width",
+        "topo.node_gpu_max_per_root_complex"
+      ]
+    },
+    {
+      "id": "gpu.pcie_gen",
+      "metric": "gpu.min_pcie_gen",
+      "op": "min",
+      "value": 4,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "Gen3 on a Gen5 card means a slot, riser or BIOS width negotiation problem"
+    },
+    {
+      "id": "gpu.nccl_present",
+      "metric": "gpu.nccl_present",
+      "op": "truthy",
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "no libnccl means the collective bench can only report skip"
+    },
+    {
+      "id": "gpu.uuids_unique",
+      "metric": "gpu.uuids_unique",
+      "op": "truthy",
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "inventory is keyed by UUID; duplicates mean a capture is being reused",
+      "context": [
+        "gpu.serials_meaningful"
+      ]
+    },
+    {
+      "id": "gpu.driver_uniform",
+      "metric": "gpu.driver_uniform",
+      "op": "truthy",
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "mixed driver versions across GPUs on one node break P2P and NCCL init"
+    },
+    {
+      "id": "gpu.persistence",
+      "metric": "gpu.persistence_mode",
+      "op": "truthy",
+      "requires": [
+        "gpu"
+      ],
+      "severity": "warn",
+      "why": "without persistence mode the first process pays the init cost and burn-in timings drift"
+    },
+    {
+      "id": "gpu.occupant_zero",
+      "metric": "gpu.occupant_count",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "bench numbers collected under someone else's load measure that load, not the fabric",
+      "context": [
+        "gpu.occupant_count"
+      ]
+    },
+    {
+      "id": "gpu.topology_no_numa_hop",
+      "metric": "gpu.topo_has_sys",
+      "op": "falsy",
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "SYS in nvidia-smi topo -m means GPU-GPU traffic crosses the SMP interconnect between NUMA nodes"
+    },
+    {
+      "id": "gpu.nvlink_expected",
+      "metric": "gpu.nvlink_present",
+      "op": "truthy",
+      "requires": [
+        "gpu"
+      ],
+      "severity": "warn",
+      "why": "consumer GeForce parts have no NVLink: expect SHM/PCIe transport and price the benchmark accordingly"
+    },
+    {
+      "id": "pci.aer_clean",
+      "metric": "pci.aer_errors",
+      "op": "max",
+      "value": 0,
+      "severity": "degrade",
+      "why": "AER fatal counters on a GPU link are a riser/slot/signalling fault, not a software problem"
+    },
+    {
+      "id": "kernel.xid_clean",
+      "metric": "kernel.xid_errors",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "Xid is the GPU's own fault report; any non-zero count invalidates a burn-in pass"
+    },
+    {
+      "id": "net.memlock_raised",
+      "metric": "node.memlock_kb",
+      "op": "min",
+      "value": 65536,
+      "severity": "degrade",
+      "why": "8 MB memlock blocks verbs/registered memory; RDMA paths cannot be verified below this"
+    },
+    {
+      "id": "net.mtu_jumbo",
+      "metric": "net.mtu_min",
+      "op": "min",
+      "value": 9000,
+      "severity": "degrade",
+      "why": "VXLAN adds 50 B; an underlay at 1500 leaves no headroom and creates a PMTU black hole"
+    },
+    {
+      "id": "net.rx_counters_clean",
+      "metric": "net.rx_dropped_max",
+      "op": "max",
+      "value": 0,
+      "severity": "degrade",
+      "why": "rx_dropped on a fabric NIC is ring/PCIe/pause pressure, and it looks like a slow collective"
+    },
+    {
+      "id": "node.nic_speed",
+      "metric": "node.nic_min_speed_mbps",
+      "op": "min",
+      "value": 25000,
+      "severity": "degrade",
+      "why": "a fabric NIC that negotiated below 25G is a cable/optic/negotiation fault"
+    },
+    {
+      "id": "bench.min_busbw",
+      "metric": "bench.min_busbw_gbps",
+      "op": "min",
+      "value": 5.0,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "floor for a 2-GPU PCIe/SHM allreduce at 256 MB; raise it per interconnect class after the first accepted baseline",
+      "context": [
+        "gpu.topo_has_sys",
+        "gpu.min_pcie_width"
+      ]
+    },
+    {
+      "id": "bench.pcie_h2d",
+      "metric": "bench.pcie_d2h_gbps",
+      "op": "min",
+      "value": 20.0,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "PCIe Gen5 x16 D2H should clear ~20 GB/s after overhead; a large shortfall is a width/power/clock issue"
+    },
+    {
+      "id": "burnin.temp",
+      "metric": "burnin.max_gpu_temp_c",
+      "op": "max",
+      "value": 90,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "at/above 90 C sustained the card clocks down and the soak result is thermal, not fabric"
+    },
+    {
+      "id": "burnin.throttle",
+      "metric": "burnin.throttle_events",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "any clocks-event reason active during the soak (power, thermal, SW/QMM) invalidates a clean-burn-in claim"
+    },
+    {
+      "id": "burnin.xid",
+      "metric": "burnin.xid_count",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "block",
+      "why": "Xid during the soak window is the fabric telling you it is not fit"
+    },
+    {
+      "id": "burnin.duration",
+      "metric": "burnin.duration_s",
+      "op": "min",
+      "value": 1800,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "a soak shorter than the acceptance window is a smoke test"
+    },
+    {
+      "id": "ptp.clock_source",
+      "metric": "ptp.clock_source_present",
+      "op": "truthy",
+      "requires": [
+        "ptp"
+      ],
+      "severity": "warn",
+      "why": "no clock source named in the capture: chrony/ntpq selected no peer, no ptp4l and no phc2sys steering the system clock, so fabric timestamps are not comparable across nodes"
+    },
+    {
+      "id": "sw.collective_library",
+      "metric": "sw.nccl_present",
+      "op": "truthy",
+      "requires": [
+        "sw"
+      ],
+      "severity": "block",
+      "why": "a GPU node with no NCCL/RCCL on it cannot run a collective: every bandwidth number in the run came from something other than this fabric"
+    },
+    {
+      "id": "sw.driver_present",
+      "metric": "sw.driver_present",
+      "op": "truthy",
+      "requires": [
+        "sw"
+      ],
+      "severity": "warn",
+      "why": "with no GPU driver version recorded, the census is not reading this box, and every GPU measurement in the run is unattributed"
+    },
+    {
+      "id": "sw.no_version_skew",
+      "metric": "sw.skew_count",
+      "op": "max",
+      "value": 0,
+      "requires": [
+        "sw"
+      ],
+      "severity": "block",
+      "context": [
+        "sw.targets_reporting",
+        "sw.target_count"
+      ],
+      "why": "the classic multi-node collective failure is not the fabric: it is ranks at two versions of NCCL, a driver older than the container's CUDA, or an OFED/peermem pair that drops GPUDirect into a host-memory copy"
+    },
+    {
+      "id": "sw.skew_measurable",
+      "metric": "sw.targets_reporting",
+      "op": "min",
+      "value": 2,
+      "requires": [
+        "sw"
+      ],
+      "severity": "warn",
+      "why": "a skew count across one reporting target is definitionally zero: a single-node fabric must not read as no version skew across the fabric, so the pass must name how many targets the number spans"
+    },
+    {
+      "id": "sw.components_collected",
+      "metric": "sw.component_count",
+      "op": "min",
+      "value": 6,
+      "requires": [
+        "sw"
+      ],
+      "severity": "degrade",
+      "why": "a census that reads fewer than six components is missing tooling on the target, not showing a thin fabric; the gates downstream of it are judging an empty box"
+    },
+    {
+      "id": "bench.ops_measured",
+      "metric": "bench.ops_measured",
+      "op": "min",
+      "value": 4,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "an allreduce-only run says nothing about alltoall, which is what data and tensor parallelism actually send, and hides a ring/tree crossover sitting at the wrong size",
+      "context": [
+        "bench.rows_measured",
+        "bench.ops_skipped"
+      ]
+    },
+    {
+      "id": "bench.allreduce_busbw",
+      "metric": "bench.allreduce_busbw_gbps",
+      "op": "min",
+      "value": 100,
+      "requires": [
+        "gpu"
+      ],
+      "severity": "degrade",
+      "why": "100 GB/s is what an NVLink or NVSwitch node clears at large messages; a PCIe-only node above it is measured wrong, and a real fabric below it has a transport to find",
+      "context": [
+        "gpu.nvlink_expected",
+        "gpu.min_pcie_width",
+        "gpu.topo_has_sys"
+      ]
+    }
+  ]
+}

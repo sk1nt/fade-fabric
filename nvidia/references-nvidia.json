@@ -1,0 +1,629 @@
+{
+  "revision": 5,
+  "count": 15,
+  "entries": [
+    {
+      "id": "nvidia-dgx-superpod-h100",
+      "title": "NVIDIA DGX SuperPOD Scalable System Architecture (H100)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-h100/latest/index.html",
+      "kind": "whitepaper",
+      "claim": "A rack-scale AI system is a defined set of fabric choices: rail-optimised leaf/spine, one GPU per NIC rail, NVLink domain inside the node, and a stated software stack per tier.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "accelerators",
+        "pcie",
+        "switches",
+        "software"
+      ],
+      "keywords": [
+        "reference architecture",
+        "rail optimised",
+        "rail-optimised",
+        "spine",
+        "leaf",
+        "DGX",
+        "SuperPOD",
+        "rack scale",
+        "hgx",
+        "8-gpu node"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "topo.rail_wiring",
+          "topo.gpu_per_root",
+          "gpu.count",
+          "gpu.nvlink_expected"
+        ],
+        "benches": [],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gb200-nvl72",
+      "title": "NVIDIA GB200 NVL72 multi-node NVLink rack architecture",
+      "publisher": "NVIDIA",
+      "url": "https://www.nvidia.com/en-us/data-center/gb200-nvl72/",
+      "kind": "whitepaper",
+      "claim": "The NVLink domain can span trays in a rack, so the accelerator link fabric, not the Ethernet fabric, bounds the all-to-all group.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "accelerators"
+      ],
+      "keywords": [
+        "nvlink",
+        "nvl72",
+        "gb200",
+        "b200",
+        "blackwell",
+        "multi-node nvlink",
+        "rack",
+        "nvswitch"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "topo.gpu_nvlink_full_mesh",
+          "gpu.nvlink_expected"
+        ],
+        "benches": [],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-fabric-manager-guide",
+      "title": "NVIDIA Fabric Manager User Guide",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/datacenter/tesla/fabric-manager-user-guide/index.html",
+      "kind": "manual",
+      "claim": "NVSwitch-partitioned systems need fabric-manager running and version-matched to the driver before P2P across GPUs works.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "accelerators",
+        "software"
+      ],
+      "keywords": [
+        "fabric manager",
+        "nvswitch",
+        "partition",
+        "p2p",
+        "nvlink"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "sw.driver_present",
+          "gpu.driver_uniform",
+          "topo.gpu_nvlink_full_mesh"
+        ],
+        "benches": [],
+        "docs": [
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-multi-node-nvlink-imex",
+      "title": "NVIDIA IMEX guide (multi-node NVLink systems)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/multi-node-nvlink-systems/imex-guide/index.html",
+      "kind": "manual",
+      "claim": "Cross-node NVLink memory export requires the IMEX channel service to be deployed and configured per partition.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "accelerators",
+        "software"
+      ],
+      "keywords": [
+        "imex",
+        "internode memory exchange",
+        "multi-node nvlink",
+        "export",
+        "channel"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "sw.components_collected",
+          "sw.no_version_skew"
+        ],
+        "benches": [],
+        "docs": [
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gpu-debug-guidelines",
+      "title": "NVIDIA GPU Debug Guidelines (Xid reference)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/deploy/gpu-debug-guidelines/index.html",
+      "kind": "manual",
+      "claim": "A sustained GPU load test is the way to surface Xid errors, throttling and thermal events; each Xid names a subsystem that failed.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "accelerators",
+        "methodology"
+      ],
+      "keywords": [
+        "xid",
+        "throttle",
+        "ecc",
+        "thermal",
+        "soak",
+        "debug",
+        "burn-in",
+        "burnin"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "burnin.xid",
+          "burnin.temp",
+          "burnin.throttle",
+          "burnin.duration",
+          "kernel.xid_clean"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-nccl-user-guide",
+      "title": "NVIDIA NCCL User Guide",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html",
+      "kind": "manual",
+      "claim": "Collective performance depends on the transport NCCL selects (P2P, SHM, net) and on topology detection; a busbw number is only comparable with the same selection.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "collectives",
+        "accelerators"
+      ],
+      "keywords": [
+        "nccl",
+        "collective",
+        "busbw",
+        "topology detection",
+        "p2p",
+        "shm",
+        "algorithm",
+        "protocol"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "bench.allreduce_busbw",
+          "bench.min_busbw",
+          "gpu.nccl_present",
+          "topo.gpu_nic_locality"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-nccl-env",
+      "title": "NCCL environment variables (NCCL_ALGO, NCCL_PROTO, NCCL_NET_GDR_LEVEL, NCCL_SOCKET_IFNAME)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html",
+      "kind": "manual",
+      "claim": "Algo, protocol, GDR level and interface selection are the knobs that change a measured collective, so a number without them is not reproducible.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "collectives",
+        "rdma"
+      ],
+      "keywords": [
+        "nccl_algo",
+        "nccl_proto",
+        "nccl_net_gdr_level",
+        "nccl_socket_ifname",
+        "gdr",
+        "tuning",
+        "environment"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "bench.ops_measured",
+          "bench.min_busbw",
+          "dpu.peermem"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-tests-performance",
+      "title": "nccl-tests: how busbw is computed",
+      "publisher": "NVIDIA",
+      "url": "https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md",
+      "kind": "manual",
+      "claim": "busbw is derived from the algorithm's data movement per rank; comparing it across sizes, ranks, algos and protos requires every collective the tool claims to cover to be run.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "collectives",
+        "methodology"
+      ],
+      "keywords": [
+        "nccl-tests",
+        "rccl-tests",
+        "busbw",
+        "per rank",
+        "allreduce",
+        "alltoall",
+        "sweep",
+        "formula"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "bench.ops_measured",
+          "bench.allreduce_busbw",
+          "bench.min_busbw"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gpudirect-rdma",
+      "title": "NVIDIA GPUDirect RDMA",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/cuda/gpudirect-rdma/index.html",
+      "kind": "manual",
+      "claim": "NIC-to-GPU zero copy needs a peermem module, a BAR/ACS-usable PCIe path, and pinned-memory limits raised; otherwise the transport silently falls back through host memory.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "rdma",
+        "pcie"
+      ],
+      "keywords": [
+        "gpudirect",
+        "peermem",
+        "bar",
+        "acs",
+        "memlock",
+        "pinned memory",
+        "zero copy",
+        "fallback"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "dpu.peermem",
+          "net.memlock_raised",
+          "gpu.pcie_gen",
+          "topo.gpu_nic_locality"
+        ],
+        "benches": [],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-gpudirect-storage",
+      "title": "NVIDIA GPUDirect Storage",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/gpudirect-storage/index.html",
+      "kind": "manual",
+      "claim": "Storage-to-GPU direct copies require the GDS toolkit, a supported filesystem and a local NVMe on the GPU's PCIe subtree; the fall back is a bounce buffer through the CPU.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "pcie",
+        "software"
+      ],
+      "keywords": [
+        "gds",
+        "gdsctrl",
+        "cufile",
+        "nvme",
+        "storage",
+        "bounce buffer",
+        "locality"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "topo.gpu_nic_locality",
+          "gpu.pcie_width",
+          "sw.components_collected"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nvidia-cumulus-networking-docs",
+      "title": "NVIDIA Cumulus Linux / NVUE networking documentation (EVPN, VXLAN, MLAG, QoS)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/networking-ethernet-software/",
+      "kind": "manual",
+      "claim": "A leaf/spine EVPN fabric prescribes underlay addressing, per-tenant VRFs, MTU on every hop, PFC/DSCP maps for lossless classes, and a single NOS version per role.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "switches",
+        "evpn",
+        "overlay"
+      ],
+      "keywords": [
+        "cumulus",
+        "nvue",
+        "leaf",
+        "spine",
+        "underlay",
+        "mlag",
+        "qos",
+        "dscp",
+        "pfc",
+        "nos"
+      ],
+      "internal": {
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "gates": [
+          "topo.link_discovery",
+          "topo.uplink_min",
+          "topo.oversubscription",
+          "sw.no_version_skew",
+          "tenancy.qos"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "docs": [
+          "docs/nos-matrix.md",
+          "docs/overlay.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/01-overlay-partition.md"
+        ]
+      }
+    },
+    {
+      "id": "nvidia-doca",
+      "title": "NVIDIA DOCA (BlueField DPU SDK and documentation)",
+      "publisher": "NVIDIA",
+      "url": "https://docs.nvidia.com/doca/index.html",
+      "kind": "manual",
+      "claim": "DPU offload means the packet path runs on the Arm side: OVS flows are hardware-resident, the host sees representors, and offload is verifiable per flow rather than assumed.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "dpu",
+        "software"
+      ],
+      "keywords": [
+        "doca",
+        "bluefield",
+        "dpu",
+        "ovs",
+        "offload",
+        "arm",
+        "dpu offload",
+        "hardware",
+        "flows"
+      ],
+      "internal": {
+        "probes": [
+          "probes/dpu.sh"
+        ],
+        "gates": [
+          "dpu.offload_flows",
+          "dpu.switchdev",
+          "dpu.representors",
+          "sw.components_collected"
+        ],
+        "benches": [
+          "benches/dpu.sh"
+        ],
+        "docs": [
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/02-dpu-offload-drift.md"
+        ]
+      }
+    },
+    {
+      "id": "nvidia-dcgm",
+      "title": "NVIDIA DCGM (Data Center GPU Manager)",
+      "publisher": "NVIDIA",
+      "url": "https://developer.nvidia.com/dcgm",
+      "kind": "manual",
+      "claim": "GPU health under load is a field-level diagnostic (Xid, throttle reasons, ECC counters), and its daemon is socket-activated, so a missing process is not a missing capability.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "accelerators",
+        "methodology"
+      ],
+      "keywords": [
+        "dcgm",
+        "dcgmi",
+        "health",
+        "diagnostics",
+        "xid",
+        "throttle reason",
+        "field",
+        "nvhostengine",
+        "profiling"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "burnin.throttle",
+          "burnin.xid",
+          "gpu.persistence",
+          "sw.components_collected"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "k8s-rdma-shared-device-plugin",
+      "title": "k8s-rdma-shared-dev-plugin (RDMA device sharing for pods)",
+      "publisher": "NVIDIA/Mellanox",
+      "url": "https://github.com/Mellanox/k8s-rdma-shared-dev-plugin",
+      "kind": "manual",
+      "claim": "Tenants reach an RDMA device through a device plugin that advertises a count of shared devices; the advertised set, not the node label, decides who can use the fabric.",
+      "version_seen": null,
+      "checked_on": null,
+      "subsystems": [
+        "multitenant",
+        "rdma"
+      ],
+      "keywords": [
+        "device plugin",
+        "rdma shared device",
+        "kubernetes",
+        "tenant",
+        "gpu sharing",
+        "advertise",
+        "pod"
+      ],
+      "internal": {
+        "probes": [
+          "probes/tenancy.sh",
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "tenancy.vnis_present",
+          "tenancy.l2_separation",
+          "gpu.occupant_zero"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/03-tenant-noisy-neighbour.md"
+        ]
+      }
+    },
+    {
+      "id": "nvidia-quantum-x800",
+      "title": "NVIDIA Quantum-X800 InfiniBand platform",
+      "publisher": "NVIDIA",
+      "url": "https://www.nvidia.com/en-us/data-center/quantum-x800/",
+      "kind": "spec",
+      "claim": "Quantum-X800 is the 800G InfiniBand platform in the Quantum-2 lineage Oracle names for GB200 NVL72, offered beside Spectrum-X Ethernet: two fabrics with different congestion, telemetry and failure models under one GPU product line, which is why this repo gates a collective (bus bandwidth) and an Ethernet path (RTT, PMTU) separately.",
+      "version_seen": null,
+      "checked_on": "2026-11-17",
+      "subsystems": [
+        "rdma",
+        "switches"
+      ],
+      "keywords": [
+        "quantum-x800",
+        "800g infiniband",
+        "spectrum-x",
+        "ndr",
+        "adaptive routing",
+        "congestion control"
+      ],
+      "internal": {
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "gates": [
+          "bench.min_busbw",
+          "bench.allreduce_busbw",
+          "net.mtu_jumbo"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    }
+  ]
+}

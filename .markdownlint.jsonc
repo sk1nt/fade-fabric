@@ -1,0 +1,9 @@
+{
+  // The docs are prose-dense: long lines are the layout, tables are written for
+  // human diffs, and the markup uses <details> blocks by design. Those three
+  // rules fight the house style and are off; everything else (headings/lists/
+  // fences/blanks, single title, trailing spaces) is kept on.
+  "MD013": false,
+  "MD060": false,
+  "MD033": false
+}

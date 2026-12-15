@@ -1,0 +1,17 @@
+{
+  "schema": "fade-fabric.hosts.v1",
+  "targets": [
+    {
+      "fabric": "golden",
+      "groups": [
+        "golden"
+      ],
+      "host": "localhost",
+      "name": "gpu-node",
+      "roles": [
+        "gpu-node"
+      ],
+      "transport": "local"
+    }
+  ]
+}

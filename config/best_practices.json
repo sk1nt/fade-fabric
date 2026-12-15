@@ -1,0 +1,2912 @@
+{
+  "schema": "fade-fabric.practices.v1",
+  "revision": 4,
+  "areas": [
+    "power-cooling",
+    "rack",
+    "accelerators",
+    "pcie",
+    "collectives",
+    "rdma",
+    "switches",
+    "overlay",
+    "evpn",
+    "multitenant",
+    "dpu",
+    "timing",
+    "software",
+    "methodology",
+    "capacity",
+    "observability",
+    "operations",
+    "frontend",
+    "cloud-connectivity",
+    "security",
+    "automation"
+  ],
+  "entries": [
+    {
+      "id": "intake-cooling-threshold",
+      "area": "power-cooling",
+      "tier": "recommended",
+      "authority": "nvidia-gb200-nvl72",
+      "statement": "Above the air-cooling kW-per-rack ceiling, deploy direct liquid cooling (cold-plate DLC) and busbar feeds; air-cooled racks stay under the stated ceiling.",
+      "lingo": [
+        "kW per rack",
+        "DLC",
+        "cold plate",
+        "busbar",
+        "PUE",
+        "airflow"
+      ],
+      "enforce": {
+        "gates": [
+          "burnin.temp"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "intake-power-headroom",
+      "area": "power-cooling",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Electrical capacity is engineered to sustained all-GPU load (not idle) with documented UPS and generator headroom per pod.",
+      "lingo": [
+        "kW per rack",
+        "UPS",
+        "generator",
+        "N+1",
+        "load bank",
+        "thermal soak"
+      ],
+      "enforce": {
+        "gates": [
+          "burnin.temp",
+          "burnin.duration"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rack-rail-density",
+      "area": "rack",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Rack and row layout keeps every node's NIC trunks inside optics reach to its leaf set, with one node per rail landing on a documented leaf.",
+      "lingo": [
+        "rail-optimised",
+        "leaf set",
+        "trunk",
+        "optics reach",
+        "top-of-rack"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.link_discovery",
+          "node.nic_speed"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-nvlink-domain",
+      "area": "accelerators",
+      "tier": "baseline",
+      "authority": "nvidia-fabric-manager-guide",
+      "statement": "Intra-node GPU traffic runs over the NVSwitch full-mesh domain with fabric-manager active; the Ethernet fabric never carries intra-node collectives.",
+      "lingo": [
+        "NVLink",
+        "NVSwitch",
+        "full mesh",
+        "fabric-manager",
+        "IMEX"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.gpu_nvlink_full_mesh",
+          "gpu.nvlink_expected",
+          "gpu.persistence",
+          "gpu.count"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-imex-multinode-nvlink",
+      "area": "accelerators",
+      "tier": "advanced",
+      "authority": "nvidia-multi-node-nvlink-imex",
+      "statement": "Multi-node NVLink domains (NVL72 class) run IMEX channel management on every tray; the NVLink domain, not Ethernet, bounds the all-to-all group.",
+      "lingo": [
+        "NVL72",
+        "multi-node NVLink",
+        "IMEX",
+        "partition",
+        "domain"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.nvlink_expected",
+          "gpu.persistence"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-gpu-per-root",
+      "area": "pcie",
+      "tier": "baseline",
+      "authority": "amd-infinity-fabric",
+      "statement": "One accelerator per PCIe root complex on the dual-socket target: eight GPUs across the CPU pair with balanced NUMA and no cross-socket hop.",
+      "lingo": [
+        "PCIe root complex",
+        "NUMA",
+        "x16",
+        "PIX/PXB/PHB/SYS",
+        "CPU affinity"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.gpu_per_root",
+          "gpu.topology_no_numa_hop",
+          "gpu.pcie_width",
+          "gpu.pcie_gen"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-gpu-nic-locality",
+      "area": "pcie",
+      "tier": "baseline",
+      "authority": "nvidia-gpudirect-rdma",
+      "statement": "One NIC per GPU behind the same PCIe switch (PIX) so GPUDirect RDMA never crosses a root complex; rail wiring is verifiable per GPU.",
+      "lingo": [
+        "rail-optimised",
+        "PIX",
+        "GPUDirect RDMA",
+        "peer memory",
+        "one NIC per GPU"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.gpu_nic_locality",
+          "topo.rail_wiring",
+          "node.nic_speed"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-iommu-acs-peermem",
+      "area": "pcie",
+      "tier": "recommended",
+      "authority": "nvidia-gpudirect-rdma",
+      "statement": "IOMMU passthrough, ACS and memlock tuned so nvidia-peermem registers GPU memory with the NIC; PCIe AER stays clean under load.",
+      "lingo": [
+        "iommu=pt",
+        "ACS",
+        "nvidia-peermem",
+        "AER",
+        "memlock",
+        "ulimit -l"
+      ],
+      "enforce": {
+        "gates": [
+          "pci.aer_clean",
+          "net.memlock_raised"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md",
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-pcie-h2d-floor",
+      "area": "pcie",
+      "tier": "baseline",
+      "authority": "pcisig-pcie-base-spec",
+      "statement": "Host-to-device bandwidth is measured and gated before any collective number is trusted, so a PCIe regression cannot masquerade as a network result.",
+      "lingo": [
+        "H2D",
+        "PCIe Gen5 x16",
+        "busbw",
+        "pinned memory"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.pcie_h2d",
+          "gpu.pcie_gen",
+          "gpu.pcie_width"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "node-gds-checkpoints",
+      "area": "pcie",
+      "tier": "advanced",
+      "authority": "nvidia-gpudirect-storage",
+      "statement": "Checkpoint and restore traffic uses GPUDirect Storage so NVMe reads land in GPU memory without a host bounce buffer.",
+      "lingo": [
+        "GDS",
+        "cuFile",
+        "bounce buffer",
+        "NVMe-oF",
+        "checkpoint"
+      ],
+      "enforce": {
+        "gates": [],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rail-optimised-wiring",
+      "area": "switches",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Rail-optimised leaf/spine: NIC k of every node lands on leaf set k, one GPU per NIC per rail, so ECMP paths spread per rail.",
+      "lingo": [
+        "rail-optimised",
+        "leaf",
+        "spine",
+        "ECMP",
+        "per-rail"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.rail_wiring",
+          "node.nic_speed"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "clos-nonblocking",
+      "area": "switches",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Clos underlay at 1:1 (non-blocking) oversubscription inside the training domain, sized from measured switch radix, not from the datasheet.",
+      "lingo": [
+        "Clos",
+        "2-tier",
+        "1:1 bisection",
+        "oversubscription",
+        "radix"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.oversubscription",
+          "topo.two_tier_capacity",
+          "topo.leaf_uplink_budget"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "ecmp-uplink-min",
+      "area": "switches",
+      "tier": "baseline",
+      "authority": "frr-bgp",
+      "statement": "Every leaf carries at least the minimum uplinks into the spine plane, discovered by LLDP, so a single uplink failure cannot halve a pod.",
+      "lingo": [
+        "ECMP",
+        "uplink budget",
+        "LLDP",
+        "failure domain",
+        "blast radius"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.uplink_min",
+          "topo.link_discovery"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "underlay-bgp-evpn",
+      "area": "switches",
+      "tier": "recommended",
+      "authority": "nvidia-cumulus-networking-docs",
+      "statement": "The underlay runs FRR/BGP with the EVPN address family on leaf and spine, and the running-config of every switch is captured per run.",
+      "lingo": [
+        "FRR",
+        "BGP",
+        "EVPN AF",
+        "unnumbered BGP",
+        "running-config"
+      ],
+      "enforce": {
+        "gates": [
+          "evpn.peers_established",
+          "sw.components_collected"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/nos-matrix.md",
+          "docs/overlay.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nos-capture-snapshot",
+      "area": "operations",
+      "tier": "recommended",
+      "authority": "sonic-net",
+      "statement": "NOS running-config and state are captured through the vendor CLI per run and diffed; a placeholder capture command is a fail, not a skip.",
+      "lingo": [
+        "NOS",
+        "running-config",
+        "vendor CLI",
+        "snapshot",
+        "diff"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.components_collected"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/nos-matrix.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/02-dpu-offload-drift.md"
+        ]
+      }
+    },
+    {
+      "id": "rocev2-lossless",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "infinibandta-rocev2",
+      "statement": "RoCEv2 with PFC and ECN (DCQCN) for a lossless L2/L3 underlay, jumbo MTU 9216 with underlay PMTU 9000 verified end to end.",
+      "lingo": [
+        "RoCEv2",
+        "PFC",
+        "ECN",
+        "DCQCN",
+        "lossless",
+        "MTU 9216",
+        "PMTU"
+      ],
+      "enforce": {
+        "gates": [
+          "net.mtu_jumbo",
+          "bench.overlay_pmtu",
+          "bench.overlay_rtt"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rdma-stack-pinned",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "rdma-core",
+      "statement": "The verbs stack (rdma-core, driver, NIC firmware) is version-pinned fabric-wide and collected in the software matrix.",
+      "lingo": [
+        "rdma-core",
+        "verbs",
+        "firmware",
+        "OFED",
+        "version matrix"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.components_collected",
+          "sw.no_version_skew",
+          "net.memlock_raised"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "gpudirect-peermem-live",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "nvidia-gpudirect-rdma",
+      "statement": "GPUDirect RDMA is verified live (peermem loaded, representors and switchdev present) before any GPU-to-NIC claim is accepted.",
+      "lingo": [
+        "GPUDirect RDMA",
+        "peermem",
+        "switchdev",
+        "representor",
+        "DMA-BUF"
+      ],
+      "enforce": {
+        "gates": [
+          "dpu.peermem",
+          "dpu.switchdev",
+          "dpu.representors"
+        ],
+        "benches": [
+          "benches/dpu.sh"
+        ],
+        "probes": [
+          "probes/dpu.sh"
+        ],
+        "docs": [
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-collective-sweep",
+      "area": "collectives",
+      "tier": "baseline",
+      "authority": "nccl-tests-performance",
+      "statement": "Every collective nccl-tests ships is measured over a size sweep with bus bandwidth reported, stamped with the versions that produced it.",
+      "lingo": [
+        "allreduce",
+        "alltoall",
+        "allgather",
+        "reduce-scatter",
+        "busbw",
+        "size sweep"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.allreduce_busbw",
+          "bench.min_busbw",
+          "bench.ops_measured"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-algo-proto-matrix",
+      "area": "collectives",
+      "tier": "recommended",
+      "authority": "nvidia-nccl-user-guide",
+      "statement": "The NCCL algo x proto matrix (ring/tree, LL/Simple) is swept and the winning configuration recorded, not assumed from defaults.",
+      "lingo": [
+        "NCCL_ALGO",
+        "NCCL_PROTO",
+        "ring",
+        "tree",
+        "LL",
+        "Simple",
+        "tuning"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.allreduce_busbw",
+          "bench.min_busbw"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rccl-parity",
+      "area": "collectives",
+      "tier": "recommended",
+      "authority": "amd-rccl",
+      "statement": "AMD platforms run the same sweep through rccl-tests with the same gates, so a vendor switch cannot silently redefine the acceptance bar.",
+      "lingo": [
+        "RCCL",
+        "rccl-tests",
+        "parity",
+        "GDR"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.min_busbw",
+          "sw.collective_library"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md",
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nccl-env-tuned",
+      "area": "collectives",
+      "tier": "recommended",
+      "authority": "nvidia-nccl-env",
+      "statement": "NCCL environment is explicit per fabric (interface, GID index, traffic class, IB/SHM settings) and recorded in the run, not inherited from a shell.",
+      "lingo": [
+        "NCCL_SOCKET_IFNAME",
+        "NCCL_IB_GID_INDEX",
+        "NCCL_IB_TC",
+        "IB_HCA",
+        "environment"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.nccl_present",
+          "node.nic_speed"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md",
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "witness-runs",
+      "area": "methodology",
+      "tier": "baseline",
+      "authority": "rfc-2544-benchmarking",
+      "statement": "Every acceptance number is reproduced by two witness runs within 15%, per RFC 2544 discipline; a single run is an observation, not a result.",
+      "lingo": [
+        "witness runs",
+        "repeatability",
+        "RFC 2544",
+        "throughput",
+        "latency"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.min_busbw",
+          "bench.ops_measured"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "benchmark-hygiene",
+      "area": "methodology",
+      "tier": "baseline",
+      "authority": "rfc-3393-pdm",
+      "statement": "Benchmark methodology is fixed and versioned (PDM-style packet loss/latency framing): same binary, same sizes, same topology, same window, recorded with the number.",
+      "lingo": [
+        "RFC 3393",
+        "PDM",
+        "methodology",
+        "baseline",
+        "provenance"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.ops_measured",
+          "sw.no_version_skew"
+        ],
+        "benches": [
+          "benches/nccl.sh",
+          "benches/overlay.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "capacity-from-radix",
+      "area": "capacity",
+      "tier": "baseline",
+      "authority": "nvidia-dgx-superpod-h100",
+      "statement": "Fabric capacity (nodes per leaf set, tier count, headroom) is computed from measured radix and uplink budget, and the claim is re-gated from artifacts.",
+      "lingo": [
+        "tier-2 capacity",
+        "radix",
+        "leaf set",
+        "headroom",
+        "oversubscription"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.two_tier_capacity",
+          "topo.leaf_uplink_budget",
+          "topo.oversubscription"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "occupant-zero-bench",
+      "area": "operations",
+      "tier": "baseline",
+      "authority": "nvidia-dcgm",
+      "statement": "No benchmark runs on silicon that is serving a tenant: occupancy is checked and the run is refused until the operator accepts a shared measurement.",
+      "lingo": [
+        "occupancy",
+        "shared silicon",
+        "refusal",
+        "DCGM",
+        "contention"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.occupant_zero"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/collectives.md",
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "soak-burnin",
+      "area": "operations",
+      "tier": "baseline",
+      "authority": "nvidia-gpu-debug-guidelines",
+      "statement": "A sustained soak per pod with Xid, throttle-state and temperature accounting closes commissioning; thermal events are evidence, not noise.",
+      "lingo": [
+        "soak",
+        "burn-in",
+        "Xid",
+        "throttling",
+        "ECC",
+        "MTTR"
+      ],
+      "enforce": {
+        "gates": [
+          "burnin.duration",
+          "burnin.xid",
+          "burnin.throttle",
+          "burnin.temp",
+          "kernel.xid_clean"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/runbooks/03-tenant-noisy-neighbour.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "telemetry-gpu",
+      "area": "observability",
+      "tier": "baseline",
+      "authority": "nvidia-dcgm",
+      "statement": "DCGM-class telemetry (utilization, power, Xid, ECC, PCIe replay counters) is collected on every GPU in production and gates the acceptance run.",
+      "lingo": [
+        "DCGM",
+        "telemetry",
+        "Xid",
+        "ECC",
+        "PCIe replay",
+        "alerting"
+      ],
+      "enforce": {
+        "gates": [
+          "kernel.xid_clean",
+          "pci.aer_clean",
+          "gpu.persistence"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md",
+          "docs/runbooks/03-tenant-noisy-neighbour.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "gpu-identity-uuid",
+      "area": "observability",
+      "tier": "baseline",
+      "authority": "nvidia-dcgm",
+      "statement": "GPU identity is the UUID, never the index, and the inventory refuses duplicates; serial numbers on consumer cards read zero.",
+      "lingo": [
+        "UUID",
+        "bus id",
+        "enumeration",
+        "inventory"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.uuids_unique",
+          "gpu.count"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "timing-ptp",
+      "area": "timing",
+      "tier": "baseline",
+      "authority": "linuxptp-ptp4l",
+      "statement": "Time is a fabric service: PTP grandmaster plus phc2sys on the nodes that need it, with the clock source proven, so cross-node latency claims are trustworthy.",
+      "lingo": [
+        "PTP",
+        "IEEE 1588",
+        "phc2sys",
+        "grandmaster",
+        "clock source",
+        "time skew"
+      ],
+      "enforce": {
+        "gates": [
+          "ptp.clock_source"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "timing-realtime",
+      "area": "timing",
+      "tier": "advanced",
+      "authority": "linux-preempt-rt",
+      "statement": "Latency-critical lanes run a PREEMPT_RT kernel with isolated cores; long soaks are scheduled so they cannot perturb the timing plane.",
+      "lingo": [
+        "PREEMPT_RT",
+        "rcu_nocbs",
+        "core isolation",
+        "latency",
+        "jitter"
+      ],
+      "enforce": {
+        "gates": [
+          "ptp.clock_source"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "evpn-anycast-gateway",
+      "area": "evpn",
+      "tier": "baseline",
+      "authority": "rfc-8365-evpn-vxlan",
+      "statement": "Tenant gateways are anycast (same VNI, same anycast MAC across VTEPs) with EVPN type-2 routes advertised, so host migration is a route update.",
+      "lingo": [
+        "EVPN",
+        "type-2",
+        "type-3",
+        "anycast gateway",
+        "anycast MAC",
+        "VTEP"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.anycast_mac_uniform",
+          "evpn.mac_routes_present",
+          "evpn.peers_established",
+          "overlay.rt_advertised"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "evpn-rd-rt-plan",
+      "area": "evpn",
+      "tier": "baseline",
+      "authority": "rfc-7432-bgp-evpn",
+      "statement": "Route distinguishers and route targets are allocated per tenant with a published plan; cross-tenant import/export requires an explicit RT pair.",
+      "lingo": [
+        "RD",
+        "RT",
+        "import/export",
+        "tenant map",
+        "VRF"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.rt_advertised",
+          "overlay.reserved_vni",
+          "tenancy.rt_isolation"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "vni-vtep-bum-scale",
+      "area": "overlay",
+      "tier": "recommended",
+      "authority": "rfc-7348-vxlan",
+      "statement": "VTEP radix on shared VNIs is sized against BUM fanout, with ingress replication bounded and measured, so broadcast storms cannot eat the fabric.",
+      "lingo": [
+        "VXLAN",
+        "VTEP",
+        "BUM",
+        "ingress replication",
+        "head-end replication",
+        "fanout"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.max_bum_fanout",
+          "overlay.min_vni_vtep_radix",
+          "overlay.vni_count",
+          "overlay.vtep_count"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "overlay-pmtu-endtoend",
+      "area": "overlay",
+      "tier": "baseline",
+      "authority": "rfc-7348-vxlan",
+      "statement": "Overlay PMTU is proven end to end (underlay MTU minus VXLAN encapsulation) before throughput gates are read; a fragmented path is a fail, not a slow result.",
+      "lingo": [
+        "PMTU",
+        "encapsulation overhead",
+        "jumbo",
+        "fragmentation",
+        "DF"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.overlay_pmtu",
+          "net.mtu_jumbo",
+          "bench.overlay_rtt"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/overlay.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "tenant-l2-l3-separation",
+      "area": "multitenant",
+      "tier": "baseline",
+      "authority": "rfc-7432-bgp-evpn",
+      "statement": "Tenants are separated at L2 and L3 by VRF plus VNI with no shared bridge domain; membership is verified on every VTEP in scope.",
+      "lingo": [
+        "VRF",
+        "VNI",
+        "L2 separation",
+        "L3 separation",
+        "tenant membership",
+        "blast radius"
+      ],
+      "enforce": {
+        "gates": [
+          "tenancy.l2_separation",
+          "tenancy.vrf_present",
+          "tenancy.vnis_present",
+          "overlay.tenant_membership"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "tenant-qos-shaping",
+      "area": "multitenant",
+      "tier": "baseline",
+      "authority": "linux-htb-shaping",
+      "statement": "Per-tenant egress shaping and QoS classes (DSCP marked, queue-mapped) cap the noisy neighbour; storage and inter-node egress are rate-limited per tenant.",
+      "lingo": [
+        "QoS",
+        "DSCP",
+        "HTB",
+        "shaping",
+        "rate limit",
+        "noisy neighbour"
+      ],
+      "enforce": {
+        "gates": [
+          "tenancy.qos",
+          "tenancy.egress_shape"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/03-tenant-noisy-neighbour.md"
+        ]
+      }
+    },
+    {
+      "id": "paas-k8s-isolation",
+      "area": "multitenant",
+      "tier": "advanced",
+      "authority": "k8s-network-policies",
+      "statement": "The PaaS layer enforces NetworkPolicy isolation per namespace and per-tenant ResourceQuota/LimitRange, so a platform tenant cannot exceed the capacity it bought.",
+      "lingo": [
+        "NetworkPolicy",
+        "Namespace",
+        "ResourceQuota",
+        "LimitRange",
+        "labels",
+        "taints"
+      ],
+      "enforce": {
+        "gates": [],
+        "benches": [],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "paas-rdma-device-plugin",
+      "area": "multitenant",
+      "tier": "advanced",
+      "authority": "k8s-rdma-shared-device-plugin",
+      "statement": "GPU and RDMA resources are exposed through vendor device plugins with SR-IOV VF per tenant, so workloads get pinned NICs inside a VRF, not a shared PF.",
+      "lingo": [
+        "device plugin",
+        "RDMA shared device plugin",
+        "SR-IOV",
+        "VF",
+        "GPU operator",
+        "scheduling"
+      ],
+      "enforce": {
+        "gates": [],
+        "benches": [],
+        "probes": [
+          "probes/tenancy.sh",
+          "probes/dpu.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md",
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "gaas-quota-visibility",
+      "area": "multitenant",
+      "tier": "recommended",
+      "authority": "k8s-resource-quotas",
+      "statement": "GPUaaS quotas (GPU count, GB, power, egress Mbps) are declared per tenant and measured against the fabric, so an SLA is a number an operator can fail.",
+      "lingo": [
+        "quota",
+        "SLA",
+        "SLO",
+        "metering",
+        "capacity reservation"
+      ],
+      "enforce": {
+        "gates": [
+          "tenancy.egress_shape",
+          "tenancy.qos"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "dpu-offload-datapath",
+      "area": "dpu",
+      "tier": "advanced",
+      "authority": "nvidia-doca",
+      "statement": "Tenant datapath offload runs on the DPU (OVS/OVS-DPDK on switchdev) with representors and offloaded flows counted, so the x86 is not the datapath.",
+      "lingo": [
+        "DPU",
+        "BlueField",
+        "DOCA",
+        "OVS-DPDK",
+        "switchdev",
+        "offloaded flows",
+        "representor"
+      ],
+      "enforce": {
+        "gates": [
+          "dpu.offload_flows",
+          "dpu.switchdev",
+          "dpu.representors"
+        ],
+        "benches": [
+          "benches/dpu.sh"
+        ],
+        "probes": [
+          "probes/dpu.sh"
+        ],
+        "docs": [
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/02-dpu-offload-drift.md"
+        ]
+      }
+    },
+    {
+      "id": "dpu-switchdev-drift",
+      "area": "dpu",
+      "tier": "recommended",
+      "authority": "linux-devlink-switchdev",
+      "statement": "switchdev mode and representor state are re-collected every run and diffed against the promoted baseline; a silently reverted uplink is a drift event.",
+      "lingo": [
+        "devlink",
+        "switchdev",
+        "representor",
+        "drift",
+        "baseline diff"
+      ],
+      "enforce": {
+        "gates": [
+          "dpu.switchdev",
+          "sw.no_version_skew"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/dpu.sh"
+        ],
+        "docs": [
+          "docs/dpu-matrix.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/02-dpu-offload-drift.md"
+        ]
+      }
+    },
+    {
+      "id": "software-skew-zero",
+      "area": "software",
+      "tier": "baseline",
+      "authority": "nvidia-nccl-user-guide",
+      "statement": "No version skew across ranks: driver, CUDA/ROCm, NCCL/RCCL and nccl-tests are pinned and collected; mixed ranks fail the gate, not the run.",
+      "lingo": [
+        "version skew",
+        "driver uniformity",
+        "CUDA",
+        "NCCL",
+        "provenance"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.no_version_skew",
+          "gpu.driver_uniform",
+          "sw.driver_present",
+          "sw.components_collected",
+          "sw.skew_measurable"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "baseline-promote-diff",
+      "area": "operations",
+      "tier": "baseline",
+      "authority": "rfc-3393-pdm",
+      "statement": "An accepted run is promoted to a baseline; operations answer drift as a diff of metrics against that baseline, never from memory.",
+      "lingo": [
+        "baseline",
+        "promotion",
+        "drift",
+        "diff",
+        "audit trail"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.no_version_skew",
+          "bench.min_busbw"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [],
+        "docs": [
+          "docs/fabric-models.md",
+          "docs/collectives.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/02-dpu-offload-drift.md"
+        ]
+      }
+    },
+    {
+      "id": "preflight-reachability",
+      "area": "operations",
+      "tier": "baseline",
+      "authority": "rfc-2544-benchmarking",
+      "statement": "Transport reachability is proven before any measurement is attempted, and a target that cannot answer is named, not silently skipped.",
+      "lingo": [
+        "preflight",
+        "reachability",
+        "transport",
+        "ssh",
+        "named failure"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.components_collected"
+        ],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/fabric-models.md",
+          "docs/nos-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "read-only-by-default",
+      "area": "operations",
+      "tier": "baseline",
+      "authority": "rfc-2544-benchmarking",
+      "statement": "Day-to-day operation is read-only: probes collect, gates report, and change is an explicit operator action, so the tool cannot be the outage.",
+      "lingo": [
+        "read-only",
+        "no mutation",
+        "audit",
+        "operator control"
+      ],
+      "enforce": {
+        "gates": [],
+        "benches": [],
+        "probes": [
+          "probes/facts.sh",
+          "probes/overlay.sh",
+          "probes/dpu.sh",
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/fabric-models.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "fabric-ad-failure-domain",
+      "area": "frontend",
+      "tier": "baseline",
+      "authority": "oci-regions-availability-domains",
+      "statement": "The frontend fabric is designed per availability domain and per fault domain: a leaf set, a border pair, a VTEP set and a DRG attachment never straddle an AD boundary, because ADs share no power, cooling or internal network, and every HA claim is proved against a named failure domain in a failure model.",
+      "lingo": [
+        "availability domain",
+        "fault domain",
+        "blast radius",
+        "failure model",
+        "regional backbone",
+        "anti-affinity"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.link_discovery",
+          "topo.uplink_min",
+          "evpn.peers_established"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/facts.sh",
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/nos-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "cloud-constructs-are-api-readable",
+      "area": "cloud-connectivity",
+      "tier": "baseline",
+      "authority": "oci-networking-overview",
+      "statement": "Every cloud-side network construct (VCN, subnet, route table, security list, NSG, gateway, load balancer, private endpoint) is an API object, so inventory and drift detection read the tenant's shape from the API and diff it against the blueprint, never from a diagram.",
+      "lingo": [
+        "API inventory",
+        "drift detection",
+        "source of truth",
+        "route table",
+        "software-defined"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.link_discovery",
+          "overlay.check_fail_zero"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh",
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "vcn-blueprint-per-service",
+      "area": "cloud-connectivity",
+      "tier": "baseline",
+      "authority": "oci-vcn-subnets",
+      "statement": "A service lands on a named VCN blueprint: regional subnets, one route table per tier, security lists per subnet, and public/private decided by the route table that reaches an internet gateway, so onboarding a tenant is a parameter set to a reviewed module, not a new diagram.",
+      "lingo": [
+        "VCN",
+        "regional subnet",
+        "route table",
+        "public subnet",
+        "blueprint",
+        "golden config"
+      ],
+      "enforce": {
+        "gates": [
+          "tenancy.vrf_present",
+          "overlay.tenant_membership"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md",
+          "docs/overlay.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "drg-hub-and-spoke",
+      "area": "cloud-connectivity",
+      "tier": "baseline",
+      "authority": "oci-drg-managing",
+      "statement": "Connectivity is hub-and-spoke on a DRG: one attachment per VCN, a route table per attachment, and route distribution as the policy object between them, so spoke-to-spoke and spoke-to-on-prem are routes that can be reviewed, and remote peering is an exception with an owner.",
+      "lingo": [
+        "DRG",
+        "hub and spoke",
+        "attachment",
+        "route distribution",
+        "remote peering",
+        "transit"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.rt_advertised",
+          "evpn.peers_established"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/nos-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "fastconnect-redundant-circuits",
+      "area": "cloud-connectivity",
+      "tier": "baseline",
+      "authority": "oci-fastconnect-resiliency",
+      "statement": "Hybrid connectivity is at least two cross-connects, spread over providers and FastConnect locations in the metro, with equal BGP attributes so the CPE load-shares across circuits; a single circuit, or a standby that never carries traffic, is a planned outage with a date.",
+      "lingo": [
+        "cross-connect",
+        "cross-connect group",
+        "LAG",
+        "minimum links",
+        "virtual circuit",
+        "equal as path"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.uplink_min",
+          "topo.oversubscription"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "fastconnect-drain-before-change",
+      "area": "operations",
+      "tier": "recommended",
+      "authority": "oci-fastconnect-overview",
+      "statement": "A circuit is taken out of service by draining it first - BGP graceful-shutdown community 65535:0 plus AS-path prepending - and watching the counters fall to zero before anything is touched; the MOP starts with a drain, not with an outage.",
+      "lingo": [
+        "graceful shutdown",
+        "RFC 8326",
+        "traffic drain",
+        "AS path prepend",
+        "MOP",
+        "BFD"
+      ],
+      "enforce": {
+        "gates": [
+          "net.rx_counters_clean",
+          "evpn.peers_established"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "ipsec-active-active-egress",
+      "area": "security",
+      "tier": "recommended",
+      "authority": "oci-ipsec-vpn",
+      "statement": "Encrypted remote connectivity runs as an active/active IPsec tunnel pair per customer gateway with BGP and BFD inside the tunnels, so the crypto is the transport, failover is sub-second, and a single tunnel is never the whole path.",
+      "lingo": [
+        "IPsec",
+        "tunnel pair",
+        "customer gateway",
+        "active/active",
+        "BFD",
+        "zero trust"
+      ],
+      "enforce": {
+        "gates": [
+          "evpn.peers_established"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "dual-stack-by-default",
+      "area": "frontend",
+      "tier": "recommended",
+      "authority": "oci-ipv6-dual-stack",
+      "statement": "The frontend fabric is addressed and routed dual-stack, with egress-only IPv6 where inbound is not required; IPv4-only is the reviewed exception, and a v6-only path is proven in the sandbox before it is sold.",
+      "lingo": [
+        "dual-stack",
+        "IPv6",
+        "egress-only",
+        "SLAAC",
+        "PMTU",
+        "addressing plan"
+      ],
+      "enforce": {
+        "gates": [
+          "net.mtu_jumbo",
+          "overlay.pmtu"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "flow-logs-on-every-subnet",
+      "area": "observability",
+      "tier": "baseline",
+      "authority": "oci-flow-logs",
+      "statement": "Flow logs are enabled on every frontend subnet, load balancer and network load balancer and shipped to the log platform, because the rulebase review, the anomaly hunt, the capacity review and the incident timeline all read the same recorded evidence.",
+      "lingo": [
+        "flow log",
+        "IPFIX",
+        "ACCEPT/REJECT",
+        "retention",
+        "anomaly detection",
+        "forensics"
+      ],
+      "enforce": {
+        "gates": [
+          "net.rx_counters_clean",
+          "bench.overlay_rtt"
+        ],
+        "benches": [
+          "benches/overlay.sh",
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh",
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "rulebase-cycle-review",
+      "area": "security",
+      "tier": "baseline",
+      "authority": "oci-security-lists",
+      "statement": "Security lists, NSGs and route tables are reviewed on a fixed cycle: shadowed, duplicated and any-to-any rules removed, the result diffed and reviewed like a config change, with the attack-surface delta recorded as the outcome.",
+      "lingo": [
+        "security list",
+        "shadow rule",
+        "duplicate rule",
+        "any-to-any",
+        "least privilege",
+        "attack surface"
+      ],
+      "enforce": {
+        "gates": [
+          "tenancy.l2_separation",
+          "overlay.reserved_vni"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nsg-per-tier",
+      "area": "security",
+      "tier": "baseline",
+      "authority": "oci-network-security-groups",
+      "statement": "Segments are expressed as network security groups referenced by other rules, so a tier is a security zone whose membership is the policy; CIDR lists are the escape hatch, and every one of them is justified in review.",
+      "lingo": [
+        "NSG",
+        "security zone",
+        "segmentation",
+        "reference rule",
+        "VNIC",
+        "zero trust"
+      ],
+      "enforce": {
+        "gates": [
+          "tenancy.rt_isolation",
+          "tenancy.l2_separation"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "frontend-plane-separate-from-rdma",
+      "area": "frontend",
+      "tier": "baseline",
+      "authority": "oci-cluster-networks",
+      "statement": "The frontend fabric and the RDMA cluster network are separate planes with separate addressing, separate MTU stories and separate failure models: the cluster plane carries collectives at single-digit-microsecond latency, and nothing a tenant logs into shares its bridge domain.",
+      "lingo": [
+        "cluster network",
+        "RoCEv2",
+        "RDMA",
+        "frontend plane",
+        "out-of-band",
+        "bridge domain"
+      ],
+      "enforce": {
+        "gates": [
+          "node.nic_speed",
+          "net.mtu_jumbo",
+          "bench.min_busbw"
+        ],
+        "benches": [
+          "benches/nccl.sh",
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/collectives.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "placement-is-an-object",
+      "area": "frontend",
+      "tier": "advanced",
+      "authority": "oci-compute-clusters",
+      "statement": "Groups that must live and fail together are declared as compute clusters so placement is close physical proximity, and everything else is spread across fault domains: locality is a named, taggable object the fabric can be planned around, not a scheduler side effect.",
+      "lingo": [
+        "compute cluster",
+        "placement group",
+        "proximity",
+        "fault domain",
+        "anti-affinity"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.gpu_per_root",
+          "node.nic_speed"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "nic-count-from-the-shape",
+      "area": "capacity",
+      "tier": "baseline",
+      "authority": "oci-compute-shapes",
+      "statement": "Frontend NIC count and speed per node come from the published shape, and the census proves the machine matches it; a capacity plan built from datasheet memory orders the wrong optics, and the BOM is derived from the shape the tenancy can actually launch.",
+      "lingo": [
+        "shape",
+        "network bandwidth",
+        "bill of materials",
+        "transceiver",
+        "census",
+        "service limit"
+      ],
+      "enforce": {
+        "gates": [
+          "node.nic_speed",
+          "gpu.count",
+          "gpu.pcie_width"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "capacity-is-per-ad-per-shape",
+      "area": "capacity",
+      "tier": "baseline",
+      "authority": "oci-hpc-guide",
+      "statement": "Capacity is counted per availability domain and per shape, because RDMA-capable hardware exists only where it is installed and cluster workflows only run there: a region-level number is not a reservable number, and the capacity review says which AD it is talking about.",
+      "lingo": [
+        "service limit",
+        "AD capacity",
+        "shape",
+        "reservation",
+        "quota",
+        "capacity review"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.two_tier_capacity",
+          "gpu.count"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "gpu-cluster-two-plane-reference",
+      "area": "frontend",
+      "tier": "baseline",
+      "authority": "oci-gpu-hpc-cluster-solution",
+      "statement": "The GPU cluster is the published reference shape: a public subnet for the login tier, private subnets for the GPU tier, and a NIC for the cluster plane that is not the VCN NIC - a design that deviates from the two-plane reference is a design review item.",
+      "lingo": [
+        "login tier",
+        "private subnet",
+        "public subnet",
+        "two planes",
+        "security list",
+        "reference architecture"
+      ],
+      "enforce": {
+        "gates": [
+          "net.mtu_jumbo",
+          "overlay.vni_count"
+        ],
+        "benches": [
+          "benches/overlay.sh",
+          "benches/nccl.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh",
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "object-traffic-off-the-cluster-plane",
+      "area": "frontend",
+      "tier": "recommended",
+      "authority": "oci-bm-gpu-cluster-dedicated",
+      "statement": "Storage, management and API traffic ride the frontend plane through service gateways and private endpoints; a collective that lands on the frontend plane, or an object-storage flow that lands on the cluster plane, is a measured defect, and the bench that shows it is part of acceptance.",
+      "lingo": [
+        "service gateway",
+        "private endpoint",
+        "object storage",
+        "RoCEv2",
+        "frontend plane",
+        "noisy neighbour"
+      ],
+      "enforce": {
+        "gates": [
+          "net.mtu_jumbo",
+          "bench.min_busbw",
+          "tenancy.egress_shape"
+        ],
+        "benches": [
+          "benches/nccl.sh",
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/collectives.md",
+          "docs/hardware-matrix.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "topology-before-telemetry",
+      "area": "observability",
+      "tier": "recommended",
+      "authority": "oci-network-deployment-guide",
+      "statement": "Design in the published order - architecture, then hub-and-spoke connectivity, then visibility: topology, flow logs, monitoring. A fabric nobody can draw is a fabric nobody can debug, so the inventory is generated from the API before the first alert is written.",
+      "lingo": [
+        "topology",
+        "network visualizer",
+        "inventory",
+        "monitoring",
+        "deployment order",
+        "runbook"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.link_discovery",
+          "overlay.check_fail_zero"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "iac-single-module",
+      "area": "automation",
+      "tier": "baseline",
+      "authority": "oci-resource-manager",
+      "statement": "Network change ships as Terraform through a pipeline - plan, review, apply - one module per blueprint, no console edit and no hand-edit, with drift read against the state file, so the environment in production is the module that was reviewed.",
+      "lingo": [
+        "Terraform",
+        "stack",
+        "plan before apply",
+        "drift detection",
+        "GitOps",
+        "policy-as-code"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.components_collected",
+          "sw.no_version_skew"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/software-matrix.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "canary-leaf-change",
+      "area": "automation",
+      "tier": "baseline",
+      "authority": "oci-resource-manager",
+      "statement": "A fabric change is applied to one canary leaf set first, held, verified against the same gates the acceptance run uses, and only then staged; rollback is written before the change, rehearsed, and automated where the API allows it.",
+      "lingo": [
+        "canary",
+        "staged rollout",
+        "MOP",
+        "rollback",
+        "verification plan",
+        "automated rollback"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.check_fail_zero",
+          "sw.no_version_skew"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/fabric-models.md",
+          "docs/overlay.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "change-authority-in-policy",
+      "area": "security",
+      "tier": "baseline",
+      "authority": "oci-identity-policies",
+      "statement": "Network write access is an IAM policy on a compartment with least privilege, reviewed in code, with a break-glass path that is logged; the on-call escalation path is a policy and a named human, never a shared login.",
+      "lingo": [
+        "IAM policy",
+        "compartment",
+        "least privilege",
+        "break-glass",
+        "change control",
+        "on-call"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.reserved_vni",
+          "tenancy.rt_isolation"
+        ],
+        "benches": [
+          "benches/multitenant.sh"
+        ],
+        "probes": [
+          "probes/tenancy.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "api-evidence-for-audits",
+      "area": "observability",
+      "tier": "baseline",
+      "authority": "oci-audit",
+      "statement": "Every network change is an API call, so the audit trail is the platform's: who, what resource, when, from where, exported to immutable storage. The compliance evidence is collected by the system, not assembled the week before the audit.",
+      "lingo": [
+        "audit events",
+        "evidence collection",
+        "GRC",
+        "immutable",
+        "change control",
+        "traceability"
+      ],
+      "enforce": {
+        "gates": [
+          "net.rx_counters_clean"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/fabric-models.md",
+          "docs/software-matrix.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "spread-across-fault-domains",
+      "area": "frontend",
+      "tier": "baseline",
+      "authority": "oci-compute-best-practices",
+      "statement": "The tiers in front of the fabric - bastion, login, load balancer, storage proxy - are spread across fault domains and availability domains with the fault domain chosen explicitly, and the HA claim is exercised in a failure model and a staged rollout, not asserted in a slide.",
+      "lingo": [
+        "fault domain",
+        "spread",
+        "load balancer",
+        "failover",
+        "failure model",
+        "spare capacity"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.uplink_min",
+          "topo.two_tier_capacity"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "slo-driven-reliability-review",
+      "area": "observability",
+      "tier": "baseline",
+      "authority": "oci-extreme-reliability",
+      "statement": "Availability, latency, loss and jitter have SLIs with an error budget; health checks drive failover, and the disaster-recovery plan across ADs and regions is executed on a schedule. The review reads the numbers, and repeat incidents are driven down by design change, not by a louder alert.",
+      "lingo": [
+        "SLI",
+        "SLO",
+        "error budget",
+        "health check",
+        "disaster recovery",
+        "RTO/RPO"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.overlay_rtt",
+          "overlay.check_fail_zero",
+          "bench.overlay_pmtu"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": []
+      }
+    },
+    {
+      "id": "multiplanar-planes-are-independent",
+      "area": "frontend",
+      "tier": "recommended",
+      "authority": "oci-acceleron-multiplanar",
+      "statement": "The frontend fabric is multiplanar: the plane count is a design input, a node's NICs are spread across planes, and one whole plane is drainable for a change. A leaf change that touches every plane a node uses at once is not a canary, and a plane whose capacity is not recorded cannot be drained.",
+      "lingo": [
+        "multi-planar",
+        "plane",
+        "path diversity",
+        "SmartNIC path selection",
+        "drain",
+        "canary"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.oversubscription",
+          "bench.overlay_rtt",
+          "topo.uplink_min"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/fabric-models.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "plane-degradation-has-a-job-sli",
+      "area": "frontend",
+      "tier": "advanced",
+      "authority": "oci-acceleron-ai-scale",
+      "statement": "The vendor attributes stalled, restarted and lengthened GPU jobs to the network, so the frontend plane carries an SLI a plane degradation can breach - job-visible, not port-visible - and the soak has to run long enough to be the window in which that number is read.",
+      "lingo": [
+        "SLI",
+        "job stall",
+        "goodput",
+        "error budget",
+        "soak",
+        "problem management"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.ops_measured",
+          "burnin.duration",
+          "bench.overlay_rtt"
+        ],
+        "benches": [
+          "benches/overlay.sh",
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/fabric-models.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "report-flow-and-fabric-utilization",
+      "area": "methodology",
+      "tier": "advanced",
+      "authority": "oci-acceleron-multipath-rc",
+      "statement": "ECMP pins a flow to one path without knowing its size, so a single-flow number and a fabric number on the same wire are expected to differ (the vendor's own figure for a traditional fabric is ~60 %). Record both, name the multipath mechanism if one is enabled, and never gate a fabric's capacity on a per-flow test.",
+      "lingo": [
+        "ECMP",
+        "flowlet",
+        "multipath",
+        "fabric utilization",
+        "per-flow",
+        "incast"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.allreduce_busbw",
+          "bench.min_busbw",
+          "bench.overlay_rtt"
+        ],
+        "benches": [
+          "benches/nccl.sh",
+          "benches/overlay.sh"
+        ],
+        "docs": [
+          "docs/collectives.md",
+          "docs/sizing-limits.md"
+        ]
+      }
+    },
+    {
+      "id": "cluster-fabric-named-per-generation",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "oci-zettascale-supercluster",
+      "statement": "The cluster fabric is named per GPU generation - RoCEv2 with ConnectX-7, Quantum-2 InfiniBand for GB200 NVL72 - so a design records fabric type, NIC model and switch model together, and a mixed generation is a skew event on the RDMA plane, not only a software-plane one.",
+      "lingo": [
+        "RoCEv2",
+        "InfiniBand",
+        "ConnectX-7",
+        "quantum-2",
+        "supercluster",
+        "nonblocking"
+      ],
+      "enforce": {
+        "gates": [
+          "node.nic_speed",
+          "bench.min_busbw"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md",
+          "docs/hardware-matrix.md"
+        ]
+      }
+    },
+    {
+      "id": "radix-decides-the-tier-count",
+      "area": "capacity",
+      "tier": "baseline",
+      "authority": "broadcom-tomahawk5",
+      "statement": "Switch radix is the input that decides whether a fabric is two tiers or three: a 51.2 Tbps class device is 64 x 800G, or 128 x 400G with breakouts, and the leaf-set size, the spine count and the optic bill all follow from that one number.",
+      "lingo": [
+        "radix",
+        "51.2 Tbps",
+        "breakout",
+        "leaf set",
+        "two-tier",
+        "super-spine"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.two_tier_capacity",
+          "topo.oversubscription",
+          "topo.leaf_uplink_budget"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/hardware-matrix.md"
+        ]
+      }
+    },
+    {
+      "id": "vendor-menu-before-purchase",
+      "area": "switches",
+      "tier": "recommended",
+      "authority": "arista-broadcom-ai-networking-guide",
+      "statement": "A design names the platform class per role from a published vendor menu (fixed 800G for leaf, deep-buffer modular 400G/800G for spine, distributed chassis for the largest cores) before a quote exists, so the radix math, the buffer class and the optic reach are all checkable against a data sheet.",
+      "lingo": [
+        "deep buffer",
+        "fixed leaf",
+        "modular spine",
+        "800G",
+        "QSFP-DD",
+        "optics reach"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.two_tier_capacity",
+          "topo.oversubscription"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/nos-matrix.md"
+        ]
+      }
+    },
+    {
+      "id": "open-nos-is-a-second-firmware-train",
+      "area": "switches",
+      "tier": "baseline",
+      "authority": "cisco-sonic-open-nos",
+      "statement": "The same platform can run the vendor NOS or an open NOS, so an open-NOS decision is a second firmware train to validate: the version matrix must carry the NOS family per role, and a mixed fleet of two NOSes on one hardware class is a skew event a gate can see.",
+      "lingo": [
+        "SONiC",
+        "open NOS",
+        "firmware train",
+        "image",
+        "NOS family",
+        "skew"
+      ],
+      "enforce": {
+        "gates": [
+          "sw.no_version_skew",
+          "sw.components_collected"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/nos-matrix.md",
+          "docs/software-matrix.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/02-dpu-offload-drift.md"
+        ]
+      }
+    },
+    {
+      "id": "macsec-on-the-hybrid-circuit",
+      "area": "security",
+      "tier": "recommended",
+      "authority": "ieee-802-1ae-macsec",
+      "statement": "A hybrid circuit's link layer is encryptable in the standard (802.1AE with an MKA/802.1X key hierarchy) and the cloud provider offers it on Layer-2 cross-connects, so the border line card is specified MACsec-capable and the cipher suite is a named object in the design, not a tunnel bolted on later.",
+      "lingo": [
+        "MACsec",
+        "802.1AE",
+        "MKA",
+        "cipher suite",
+        "link-layer encryption",
+        "zero trust"
+      ],
+      "enforce": {
+        "gates": [
+          "net.rx_counters_clean",
+          "overlay.check_fail_zero"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/multitenant.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "tcp-ao-replaces-md5",
+      "area": "security",
+      "tier": "advanced",
+      "authority": "rfc-5925-tcp-ao",
+      "statement": "TCP-AO exists because MD5 keys are manually managed, do not rekey and are a known attack surface: a new peering session is built with a keyed connection lifetime and a rekey plan, and the migration from MD5 is a scheduled change with a rollback, not an open gap.",
+      "lingo": [
+        "TCP-AO",
+        "KMA",
+        "keyed connection",
+        "MD5",
+        "rekey",
+        "attack surface"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.check_fail_zero"
+        ],
+        "docs": [
+          "docs/multitenant.md",
+          "docs/overlay.md"
+        ]
+      }
+    },
+    {
+      "id": "bfd-on-every-bgp-session",
+      "area": "cloud-connectivity",
+      "tier": "recommended",
+      "authority": "rfc-5881-bfd-ebgp",
+      "statement": "A published edge contract sets BGP keepalive 10 s / hold 30 s, which is 30 s of blackhole on a 400 Gb/s circuit; BFD for eBGP (RFC 5881) detects the forwarding path in sub-second and is enabled on every peering, with the detect multiplier and minimum intervals written into the design.",
+      "lingo": [
+        "BFD",
+        "detect multiplier",
+        "keepalive",
+        "hold timer",
+        "sub-second detection",
+        "convergence"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.overlay_rtt",
+          "net.rx_counters_clean"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "edge-contract-restated-in-the-mop",
+      "area": "cloud-connectivity",
+      "tier": "baseline",
+      "authority": "oci-fastconnect-requirements",
+      "statement": "The provider publishes the edge as numbers - port speeds and optics, LACP with 1 s timers, VLAN range, interface MTU 9196 and IP MTU 9000, eBGP with optional MD5, prefix caps, its own AS - and the design and MOP restate them verbatim, because the PMTU and the prefix limit are proved by measurement and not by a paragraph.",
+      "lingo": [
+        "cross-connect",
+        "LACP short timers",
+        "802.1Q",
+        "MTU 9196",
+        "prefix limit",
+        "eBGP MD5"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.uplink_min",
+          "net.mtu_jumbo",
+          "overlay.check_fail_zero"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md",
+          "docs/sizing-limits.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "cpe-matrix-is-a-risk-register",
+      "area": "cloud-connectivity",
+      "tier": "recommended",
+      "authority": "oci-verified-cpe-devices",
+      "statement": "The provider's verified customer-edge list carries minimum firmware versions years old, so the CPE inventory is a risk register: every box is recorded with its model, version and the vendor's supported floor, and an out-of-support edge is a finding with a date, not a fact about the past.",
+      "lingo": [
+        "CPE",
+        "verified devices",
+        "firmware floor",
+        "out of support",
+        "IKE",
+        "inventory"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.check_fail_zero",
+          "net.mtu_jumbo"
+        ],
+        "docs": [
+          "docs/overlay.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "contradicting-pages-are-recorded",
+      "area": "methodology",
+      "tier": "advanced",
+      "authority": "oci-fastconnect-product-faq",
+      "statement": "Two pages of one vendor state different maxima for the same service, so a design that depends on a published limit records both pages with their URLs and orders against the lower one; a limit read from one page is a claim, and a limit that survives both pages is a fact.",
+      "lingo": [
+        "source of truth",
+        "published limit",
+        "citation",
+        "conservative order",
+        "evidence",
+        "drift"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.uplink_min",
+          "node.nic_speed"
+        ],
+        "docs": [
+          "docs/sizing-limits.md",
+          "docs/overlay.md"
+        ]
+      }
+    },
+    {
+      "id": "cpe-recipe-is-the-contract",
+      "area": "cloud-connectivity",
+      "tier": "recommended",
+      "authority": "oci-juniper-mx-cpe-config",
+      "statement": "The provider publishes per-vendor CPE recipes, so the customer-edge configuration is a reviewed artifact with a vendor and version named in it, kept in git next to the cloud module, and a tunnel that works from a pasted CLI is an inventory gap the audit will find.",
+      "lingo": [
+        "route-based VPN",
+        "IKEv2",
+        "CPE recipe",
+        "golden config",
+        "config drift",
+        "review"
+      ],
+      "enforce": {
+        "gates": [
+          "overlay.check_fail_zero"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "docs": [
+          "docs/overlay.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "pod-shape-is-two-leaf-two-spine",
+      "area": "capacity",
+      "tier": "baseline",
+      "authority": "oci-compute-cloud-at-customer-network",
+      "statement": "The provider's most specific published pod is a rack with its own leaf pair and a spine pair, five spine ports reserved (four uplinks to the customer network, one on a physically separate provider-only administration network): the design records the pod's switch count, its reserved ports and the administration plane as a separate VRF, and proves the separation rather than assuming it.",
+      "lingo": [
+        "pod",
+        "top-of-rack leaf",
+        "reserved uplink",
+        "administration network",
+        "out-of-band",
+        "VRF"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.link_discovery",
+          "topo.uplink_min",
+          "topo.leaf_uplink_budget"
+        ],
+        "probes": [
+          "probes/facts.sh",
+          "probes/overlay.sh"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "docs": [
+          "docs/fabric-models.md",
+          "docs/overlay.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/01-overlay-partition.md"
+        ]
+      }
+    },
+    {
+      "id": "nos-family-named-per-role",
+      "area": "switches",
+      "tier": "baseline",
+      "authority": "oci-pca-network-infrastructure",
+      "statement": "An engineered appliance names its spine hardware and its cabling pattern (square versus mesh, all four ports of an uplink in one link aggregation), so a design names the NOS family per role with the source, and where a public operator does not publish its vendor, the design says so and gates the version matrix it can read.",
+      "lingo": [
+        "NOS family",
+        "cabling pattern",
+        "port channel",
+        "square and mesh",
+        "named vendor",
+        "version matrix"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.link_discovery",
+          "sw.no_version_skew"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/nos-matrix.md",
+          "docs/fabric-models.md"
+        ]
+      }
+    },
+    {
+      "id": "nic-split-read-from-the-shape",
+      "area": "capacity",
+      "tier": "baseline",
+      "authority": "oci-gpu-quickstart-h100",
+      "statement": "A shape's own page states the split between the front-end NIC and the cluster NIC set, so the frontend sheet is sized from that ratio (one 100 Gb/s host NIC against 3.2 Tb/s of cluster wire) and a shape whose page does not state it is treated as undocumented, not as a guess.",
+      "lingo": [
+        "shape",
+        "host NIC",
+        "cluster NIC",
+        "front-end to cluster ratio",
+        "bare metal",
+        "undocumented"
+      ],
+      "enforce": {
+        "gates": [
+          "node.nic_speed",
+          "gpu.count"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md"
+        ]
+      }
+    },
+    {
+      "id": "same-aggregate-two-wirings",
+      "area": "rdma",
+      "tier": "recommended",
+      "authority": "oci-gpu-quickstart-h200",
+      "statement": "Two shapes reach the same aggregate cluster bandwidth with different wiring (8 x 2 x 200 Gb/s against 8 x 1 x 400 Gb/s), so the sheet records the wiring and not only the number: rail mapping, per-flow width and the PMTU follow the wiring, and a single-subnet instruction is a fabric property, not a hint.",
+      "lingo": [
+        "rail",
+        "bisection",
+        "400G",
+        "200G",
+        "single subnet",
+        "wiring"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.rail_wiring",
+          "node.nic_speed",
+          "net.mtu_jumbo"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/collectives.md"
+        ]
+      }
+    },
+    {
+      "id": "fabric-type-is-a-shape-variant",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "oci-gpu-quickstart-gb200",
+      "statement": "One GPU product line ships with two cluster fabrics across its variants (InfiniBand on one, RoCEv2 at layer 3 on the next), so the design keys the fabric on the variant string, and a rack bought as the Ethernet variant is commissioned with Ethernet gates and collectives, not with the InfiniBand runbook.",
+      "lingo": [
+        "variant",
+        "InfiniBand",
+        "RoCEv2 L3",
+        "SHARP",
+        "GDR",
+        "rack-scale"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.nvlink_expected",
+          "bench.min_busbw",
+          "sw.collective_library"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md",
+          "docs/software-matrix.md"
+        ]
+      }
+    },
+    {
+      "id": "vendor-reference-number-becomes-a-gate",
+      "area": "collectives",
+      "tier": "recommended",
+      "authority": "oci-gpu-quickstart-mi300x",
+      "statement": "A shape page publishes a two-node collective reference (a bus-bandwidth figure at a stated size, with the driver stack named), so a vendor number becomes an acceptance threshold with the shape, driver and collective recorded beside it - the number a commissioning run has to reproduce before the fleet is sold.",
+      "lingo": [
+        "bus bandwidth",
+        "reference number",
+        "acceptance threshold",
+        "RCCL",
+        "XGMI",
+        "two-node"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.gpu_xgmi_full_mesh",
+          "bench.min_busbw",
+          "bench.allreduce_busbw"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md"
+        ]
+      }
+    },
+    {
+      "id": "two-fabrics-gated-separately",
+      "area": "rdma",
+      "tier": "baseline",
+      "authority": "nvidia-quantum-x800",
+      "statement": "The same GPU generation is sold on two fabrics (InfiniBand and Ethernet) with different congestion, telemetry and failure models, so each fabric gets its own gates: a collective number for the RDMA plane, a path RTT and PMTU for the Ethernet plane, and a design that quotes one number for both is not verifiable.",
+      "lingo": [
+        "adaptive routing",
+        "congestion control",
+        "PMTU",
+        "path RTT",
+        "two fabrics",
+        "acceptance"
+      ],
+      "enforce": {
+        "gates": [
+          "bench.min_busbw",
+          "net.mtu_jumbo"
+        ],
+        "benches": [
+          "benches/nccl.sh"
+        ],
+        "docs": [
+          "docs/collectives.md",
+          "docs/hardware-matrix.md"
+        ]
+      }
+    },
+    {
+      "id": "macsec-capable-line-card-at-the-border",
+      "area": "switches",
+      "tier": "recommended",
+      "authority": "arista-7800r3-datasheet",
+      "statement": "Link-layer encryption is a line-card property, not a software feature - MACsec-capable variants are ordered by part number - so the border and spine bill of materials names the part numbers that can carry the cipher suite, and a design that specifies MACsec on a card that cannot do it is caught at the quote, not at the change.",
+      "lingo": [
+        "line card",
+        "part number",
+        "wire-speed MACsec",
+        "BOM",
+        "QSFP-DD",
+        "lead time"
+      ],
+      "enforce": {
+        "gates": [
+          "topo.leaf_uplink_budget",
+          "topo.uplink_min"
+        ],
+        "docs": [
+          "docs/nos-matrix.md",
+          "docs/sizing-limits.md"
+        ]
+      }
+    },
+    {
+      "id": "undocumented-shape-is-a-risk",
+      "area": "methodology",
+      "tier": "recommended",
+      "authority": "oci-gpu-quickstart-overview",
+      "statement": "The published index of accelerator quick starts is the boundary of what a provider documents (shape, image, driver baseline): a shape outside it is purchased with an explicit risk entry - NIC split, driver stack and collective behaviour discovered on the box - and the census that discovers them is scheduled, not improvised.",
+      "lingo": [
+        "documentation coverage",
+        "driver baseline",
+        "image",
+        "risk register",
+        "discovery run",
+        "census"
+      ],
+      "enforce": {
+        "gates": [
+          "gpu.count",
+          "sw.driver_present"
+        ],
+        "probes": [
+          "probes/facts.sh"
+        ],
+        "docs": [
+          "docs/hardware-matrix.md",
+          "docs/software-matrix.md"
+        ]
+      }
+    },
+    {
+      "id": "macsec-negotiated-at-the-edge",
+      "area": "security",
+      "tier": "baseline",
+      "authority": "oci-fastconnect-security",
+      "statement": "The provider offers MACsec with a selectable AES cipher suite on Layer-2 connections, so a circuit's encryption state is a design object: connection type, cipher suite and far-end capability are recorded, and a circuit carrying regulated traffic ordered without MACsec is a written decision with an owner, not a silence.",
+      "lingo": [
+        "Layer-2 connection",
+        "cipher suite",
+        "MACsec",
+        "encryption state",
+        "decision record",
+        "least exposure"
+      ],
+      "enforce": {
+        "gates": [
+          "net.rx_counters_clean",
+          "overlay.check_fail_zero"
+        ],
+        "probes": [
+          "probes/overlay.sh"
+        ],
+        "benches": [
+          "benches/overlay.sh"
+        ],
+        "docs": [
+          "docs/multitenant.md",
+          "docs/overlay.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/04-oci-frontend-change.md"
+        ]
+      }
+    },
+    {
+      "id": "rebar-handoff-ledger",
+      "area": "automation",
+      "tier": "baseline",
+      "authority": "rackn-digital-rebar",
+      "statement": "A bare-metal bring-up hands off to the stack-set ledger: a machine Digital Rebar has imaged is not in lockstep until the ledger has seen it, a machine whose phase has stopped advancing is stalled rather than failed, and a rack runs one bring-up workflow version.",
+      "lingo": [
+        "digital rebar",
+        "machine phase",
+        "handoff",
+        "workflow version",
+        "provisioning"
+      ],
+      "enforce": {
+        "gates": [
+          "rebar.stuck_zero",
+          "rebar.errored_zero",
+          "rebar.no_workflow_skew",
+          "rebar.handoff_closed"
+        ],
+        "probes": [],
+        "benches": [],
+        "docs": [
+          "docs/runbooks/06-helios-rack-bringup.md"
+        ],
+        "runbooks": [
+          "docs/runbooks/06-helios-rack-bringup.md"
+        ]
+      }
+    }
+  ]
+}

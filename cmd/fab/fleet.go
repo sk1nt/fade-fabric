@@ -1,0 +1,46 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/sk1nt/fade-fabric/internal/fleet"
+)
+
+// runFleet is `fab fleet`: the fleet-telemetry answer, from the signal
+// contract and the pod request. Nothing is measured and nothing is installed:
+// the estate, the volume, the GPU count, the depot plan and the contract
+// cohort verdicts are arithmetic over --telemetry and --request. A check that
+// fails exits non-zero, because a sheet whose arithmetic broke is not a plan.
+func runFleet(opts *options) int {
+	model, err := fleet.Build(opts.telemetry, opts.request, opts.practices, opts.gates, ".")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fab: inventory: %v\n", err)
+		return exitError
+	}
+	switch {
+	case opts.json:
+		printJSON(model)
+	case opts.out != "":
+		if err := os.WriteFile(opts.out, []byte(fleet.RenderMarkdown(model)), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
+			return exitError
+		}
+		fmt.Printf("wrote %s\n", opts.out)
+	default:
+		fmt.Println(fleet.Describe(model))
+	}
+	var fails []string
+	for _, check := range anyList(model["checks"]) {
+		row := anyMap(check)
+		if ok, _ := row["ok"].(bool); !ok {
+			fails = append(fails, anyText(row["id"]))
+		}
+	}
+	if len(fails) > 0 {
+		fmt.Fprintf(os.Stderr, "check failed: %s\n", strings.Join(fails, ", "))
+		return exitIncomplete
+	}
+	return exitOK
+}

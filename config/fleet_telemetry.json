@@ -1,0 +1,1065 @@
+{
+  "schema": "fade-fabric.telemetry.v1",
+  "revision": 1,
+  "comment": [
+    "The signal contract for an installed base of 300,000 machines in 26 countries: the",
+    "telemetry and the back-office rows a part-replacement, service-contract and depot-stocking",
+    "answer is built from. It is a contract, not a wish list: every signal names the model that",
+    "consumes it, the decision it makes possible, and the completeness rule that makes a row",
+    "usable. A signal with no consumer is not collected; a model with no signal is not promised.",
+    "Absence is never zero: a signal whose source does not exist is cadence 'ondemand' with",
+    "source 'absent' and quality 'absent_skip', and the matching model input is None, not 0.",
+    "Retention follows one rule, stated here so the arithmetic in internal/fleet/fleet.go can fail",
+    "it: a signal sampled at 144 samples/day or faster is hot (90 days), 1 to 143 samples/day is",
+    "warm (730 days), under 1 sample/day is cold (2,555 days). High-rate waveforms are the cheap",
+    "things to throw away; a work order and a claim are the expensive things to keep forever.",
+    "The cadence-to-samples/day mapping is fixed: 1min 1440, 10min 144, hourly 24, daily 1.",
+    "Event, work-order and on-demand rates are stated per unit per day, as measured on the",
+    "fleet, because a 'rate' you cannot audit is a volume forecast you cannot defend."
+  ],
+  "domains": [
+    "asset",
+    "condition",
+    "operation",
+    "maintenance",
+    "inventory",
+    "commercial"
+  ],
+  "cadences": [
+    "event",
+    "1min",
+    "10min",
+    "hourly",
+    "daily",
+    "ondemand",
+    "per_work_order"
+  ],
+  "cadence_samples_per_day": {
+    "1min": 1440,
+    "10min": 144,
+    "hourly": 24,
+    "daily": 1
+  },
+  "retention_tiers": {
+    "hot": 90,
+    "warm": 730,
+    "cold": 2555
+  },
+  "retention_bands": [
+    {
+      "min_samples_per_day": 144,
+      "tier": "hot"
+    },
+    {
+      "min_samples_per_day": 1,
+      "tier": "warm"
+    },
+    {
+      "min_samples_per_day": 0,
+      "tier": "cold"
+    }
+  ],
+  "sources": [
+    "J1939 CAN/ECM",
+    "telematics gateway",
+    "dealer DMS",
+    "ERP/EAM",
+    "warranty system",
+    "parts depot WMS",
+    "contract administration",
+    "absent"
+  ],
+  "models": [
+    "failure_survival",
+    "part_demand",
+    "depot_stock",
+    "contract_price",
+    "residual_value",
+    "early_warning",
+    "duty_cycle"
+  ],
+  "model_specs": [
+    {
+      "id": "failure_survival",
+      "consumer": "Reliability engineering (PHM), on the model factory cluster",
+      "decision": "Expected failures per unit-year by model line, age band and duty class",
+      "output": "hazard curve and cohort failure rate, published as a rate table",
+      "gpu": true,
+      "run_cadence": "monthly retrain, quarterly full backtest"
+    },
+    {
+      "id": "part_demand",
+      "consumer": "Aftermarket planning, CPU feature/forecast tier",
+      "decision": "Demand per part family per region per month, with variance",
+      "output": "forecast and forecast error per part family",
+      "gpu": false,
+      "run_cadence": "monthly, with weekly refresh on the fast movers"
+    },
+    {
+      "id": "depot_stock",
+      "consumer": "Parts logistics, CPU tier",
+      "decision": "Reorder point, safety stock and order quantity per depot per part family",
+      "output": "stocking plan with the fill rate it buys",
+      "gpu": false,
+      "run_cadence": "monthly recompute, weekly expedite review"
+    },
+    {
+      "id": "contract_price",
+      "consumer": "Actuarial / service-contract pricing, CPU with GPU survival model as input",
+      "decision": "Sell, decline or monitor a cohort, and the premium per unit-year",
+      "output": "cohort premium, expected claim cost, loss ratio",
+      "gpu": true,
+      "run_cadence": "quarterly, before the quote desk quotes"
+    },
+    {
+      "id": "residual_value",
+      "consumer": "Fleet management / remarketing, CPU tier",
+      "decision": "Expected resale value at contract end by cohort",
+      "output": "residual curve per model line and hours band",
+      "gpu": false,
+      "run_cadence": "quarterly, against the auction results"
+    },
+    {
+      "id": "early_warning",
+      "consumer": "Condition monitoring service, GPU inference tier",
+      "decision": "Which machines to call in, and which part to bring",
+      "output": "scored machine list with the leading indicator that fired",
+      "gpu": true,
+      "run_cadence": "daily scoring, model embeddings refreshed weekly"
+    },
+    {
+      "id": "duty_cycle",
+      "consumer": "Product planning and warranty, CPU tier",
+      "decision": "How hard the fleet actually works, by region and site class",
+      "output": "duty-class profile per model line; the exposure term in every rate",
+      "gpu": false,
+      "run_cadence": "monthly"
+    }
+  ],
+  "estate": {
+    "installed_base": 300000,
+    "countries": 26,
+    "countries_excluded": [
+      "australia"
+    ],
+    "country_list": [
+      "united-states",
+      "canada",
+      "mexico",
+      "germany",
+      "france",
+      "united-kingdom",
+      "italy",
+      "spain",
+      "netherlands",
+      "sweden",
+      "poland",
+      "czechia",
+      "finland",
+      "ireland",
+      "portugal",
+      "china",
+      "india",
+      "japan",
+      "south-korea",
+      "indonesia",
+      "thailand",
+      "vietnam",
+      "malaysia",
+      "philippines",
+      "turkiye",
+      "saudi-arabia"
+    ],
+    "connected_share": 0.82,
+    "part_families": 42,
+    "contract_cohorts": 36,
+    "regions": [
+      {
+        "name": "north-america",
+        "countries": 3,
+        "units": 118000,
+        "depots": [
+          "columbus-us",
+          "denver-us"
+        ]
+      },
+      {
+        "name": "europe",
+        "countries": 12,
+        "units": 96000,
+        "depots": [
+          "dortmund-de",
+          "poitiers-fr"
+        ]
+      },
+      {
+        "name": "asia-pacific",
+        "countries": 11,
+        "units": 86000,
+        "depots": [
+          "singapore-sg",
+          "shanghai-cn",
+          "pune-in"
+        ]
+      }
+    ]
+  },
+  "signals": [
+    {
+      "id": "asset.serial",
+      "domain": "asset",
+      "name": "Machine serial / VIN, the join key",
+      "unit": "id",
+      "cadence": "ondemand",
+      "samples_per_unit_per_day": 0,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "failure_survival",
+        "part_demand",
+        "contract_price",
+        "residual_value"
+      ],
+      "why": "Every fleet row joins on the serial: without it a failure history cannot be attributed to a machine, a contract or a depot.",
+      "quality": "present for 100% of the installed base; a row without a serial is rejected, never keyed by list index"
+    },
+    {
+      "id": "asset.model_line",
+      "domain": "asset",
+      "name": "Product line, model and series",
+      "unit": "id",
+      "cadence": "ondemand",
+      "samples_per_unit_per_day": 0,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "failure_survival",
+        "part_demand",
+        "contract_price",
+        "residual_value"
+      ],
+      "why": "Failure rates, part affinity and premium are per model line; pooled across lines they average away the fleet you should not sell.",
+      "quality": "present for 100%; an unmapped model line blocks the cohort instead of joining the average"
+    },
+    {
+      "id": "asset.in_service_date",
+      "domain": "asset",
+      "name": "In-service / warranty start date",
+      "unit": "date",
+      "cadence": "ondemand",
+      "samples_per_unit_per_day": 0,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "failure_survival",
+        "contract_price",
+        "residual_value"
+      ],
+      "why": "Weibull age is measured from in-service date: without it burn-in cannot be separated from wear-out, and premium becomes a flat average.",
+      "quality": "present for >=99% of the base; a missing date excludes the unit from survival cohorts, never imputed as age zero"
+    },
+    {
+      "id": "asset.ecu_calibration",
+      "domain": "asset",
+      "name": "ECM software / calibration version",
+      "unit": "id",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival"
+      ],
+      "why": "A calibration rewrite changes derate and aftertreatment behaviour: a pattern break must be attributed to the version, not to the part.",
+      "quality": "one version per unit-day; a blank read is void, not 'version 0'"
+    },
+    {
+      "id": "asset.attachment_config",
+      "domain": "asset",
+      "name": "Fitted attachment and option package",
+      "unit": "id",
+      "cadence": "ondemand",
+      "samples_per_unit_per_day": 0,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "failure_survival",
+        "part_demand"
+      ],
+      "why": "The same base machine with a rock bucket and with a cleanup bucket wears different parts: part-family affinity is per configuration.",
+      "quality": "present for >=95%; a configuration read as 'unknown' is reported as a coverage gap on that part family"
+    },
+    {
+      "id": "asset.operating_region",
+      "domain": "asset",
+      "name": "Primary operating country and region",
+      "unit": "id",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "telematics gateway",
+      "feeds": [
+        "part_demand",
+        "depot_stock",
+        "contract_price"
+      ],
+      "why": "Depot demand, freight lead time and labour rate are regional: the stocking plan follows where the unit works, not where it shipped.",
+      "quality": "country from >=21 days of position in the trailing quarter; a unit that moves region is re-pointed, not averaged"
+    },
+    {
+      "id": "asset.lifetime_hours",
+      "domain": "asset",
+      "name": "Cumulative ECM hour-meter",
+      "unit": "h",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "failure_survival",
+        "contract_price",
+        "residual_value",
+        "duty_cycle"
+      ],
+      "why": "Hour-meter age is the exposure denominator of every failure rate and the largest single driver of resale value.",
+      "quality": "monotonic non-decreasing; a counter that goes backwards voids the unit-day and raises a gateway fault"
+    },
+    {
+      "id": "cond.dtc_active",
+      "domain": "condition",
+      "name": "Active J1939 SPN-FMI diagnostic trouble codes",
+      "unit": "count",
+      "cadence": "event",
+      "samples_per_unit_per_day": 0.6,
+      "retention_days": 2555,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival",
+        "contract_price"
+      ],
+      "why": "A logged SPN-FMI is the labelled failure event: it is the target variable for part-replacement prediction and the trigger of a claim.",
+      "quality": "code, occurrence count and first-seen timestamp present; a code with no timestamp cannot be a label"
+    },
+    {
+      "id": "cond.dtc_pending",
+      "domain": "condition",
+      "name": "Pending SPN-FMI codes",
+      "unit": "count",
+      "cadence": "event",
+      "samples_per_unit_per_day": 0.6,
+      "retention_days": 2555,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning"
+      ],
+      "why": "A pending code precedes an active one by hours to weeks: it is the earliest usable warning and the cheapest lead time to sell a part.",
+      "quality": "same as the active set; a pending code that never resolves to active is kept as a censored observation"
+    },
+    {
+      "id": "cond.aftertreatment_regens",
+      "domain": "condition",
+      "name": "Regeneration count and differential pressure",
+      "unit": "count;kPa",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival",
+        "duty_cycle"
+      ],
+      "why": "Rising regeneration frequency is the leading indicator of aftertreatment replacement, the most expensive consumable system on a modern diesel.",
+      "quality": "regen count and soot load present together; a regen counted without a soot reading is not a feature"
+    },
+    {
+      "id": "cond.engine_coolant_temp",
+      "domain": "condition",
+      "name": "Engine coolant temperature",
+      "unit": "degC",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival"
+      ],
+      "why": "Sustained temperature above the cooling band precedes water-pump, thermostat and head-gasket replacement.",
+      "quality": "only while the engine is running (torque speed > idle); a cold parked reading is not a thermal excursion"
+    },
+    {
+      "id": "cond.hydraulic_pressure",
+      "domain": "condition",
+      "name": "Main hydraulic circuit pressure",
+      "unit": "bar",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival"
+      ],
+      "why": "Pressure sag under a known load is pump and relief-valve wear: it predicts the replacement before the breakdown call.",
+      "quality": "pressure paired with load factor; a sag at idle is not wear, so the pair is required"
+    },
+    {
+      "id": "cond.hydraulic_temp",
+      "domain": "condition",
+      "name": "Hydraulic oil temperature",
+      "unit": "degC",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival",
+        "duty_cycle"
+      ],
+      "why": "Oil above 90 degC destroys seals and accelerates wear: it turns an operating pattern into a seal-kit forecast.",
+      "quality": "sensor in range (not the 140 degC rail value a broken sender reports); rail values void the sample"
+    },
+    {
+      "id": "cond.transmission_temp",
+      "domain": "condition",
+      "name": "Transmission / torque-converter temperature",
+      "unit": "degC",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival"
+      ],
+      "why": "Converter and clutch-pack temperature drives transmission failure, the highest-cost single claim on a service contract.",
+      "quality": "recorded with gear and torque converter state; a park-state reading is excluded from the thermal features"
+    },
+    {
+      "id": "cond.vibration_rms",
+      "domain": "condition",
+      "name": "Vibration RMS per axis and spectral peak",
+      "unit": "mm/s",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "telematics gateway",
+      "feeds": [
+        "early_warning",
+        "failure_survival"
+      ],
+      "why": "RMS per axis separates a structural or roller-bearing fault from normal ground texture: the only condition signal that needs no ECM code.",
+      "quality": "gateway-mounted on the primary mass, not the cab; a machine with no IMU carries this signal as absent, and the model input is None"
+    },
+    {
+      "id": "cond.oil_fe_ppm",
+      "domain": "condition",
+      "name": "Oil spectrometric iron",
+      "unit": "ppm",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "dealer DMS",
+      "feeds": [
+        "failure_survival",
+        "part_demand"
+      ],
+      "why": "Iron ppm is the wear-metal reading for engine and gear sets: the ground truth a telematics prediction is validated against.",
+      "quality": "sampled at a scheduled interval with the oil age at sampling; an undated sample is not a label"
+    },
+    {
+      "id": "cond.oil_cu_ppm",
+      "domain": "condition",
+      "name": "Oil spectrometric copper / bearing metals",
+      "unit": "ppm",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "dealer DMS",
+      "feeds": [
+        "failure_survival",
+        "part_demand"
+      ],
+      "why": "Copper and lead rise with bearing and pump wear, the failures that arrive with no warning code at all.",
+      "quality": "same sample discipline as iron; a reading after a top-up is flagged, because dilution changes the units"
+    },
+    {
+      "id": "cond.oil_pq_index",
+      "domain": "condition",
+      "name": "Ferrous particle index (PQ)",
+      "unit": "10^-5 g",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "dealer DMS",
+      "feeds": [
+        "early_warning",
+        "part_demand"
+      ],
+      "why": "PQ measures large ferrous particles that spectrometry misses: its spikes precede the catastrophic gear and bearing failures.",
+      "quality": "reported with the spectrometric pair; PQ alone is a screening result, not a replacement decision"
+    },
+    {
+      "id": "cond.oil_water_pct",
+      "domain": "condition",
+      "name": "Oil water content",
+      "unit": "%",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "dealer DMS",
+      "feeds": [
+        "failure_survival"
+      ],
+      "why": "Water in oil means coolant ingress: it is the signature of a cooler or head failure, and it voids the wear readings.",
+      "quality": "any reading above 0.2% raises a case; the same sample's wear metals are marked unreliable"
+    },
+    {
+      "id": "cond.brake_wear_pct",
+      "domain": "condition",
+      "name": "Brake pad and disc wear",
+      "unit": "%",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "telematics gateway",
+      "feeds": [
+        "part_demand",
+        "contract_price"
+      ],
+      "why": "Friction parts are the highest-frequency wear items on the fleet: they set the consumable cost sitting inside every premium.",
+      "quality": "wear sensor or thickness-derived; a machine with no wear sensing carries None and its consumable cost is a range, not a point"
+    },
+    {
+      "id": "cond.battery_voltage",
+      "domain": "condition",
+      "name": "Battery / charging voltage and cranking drop",
+      "unit": "V",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning"
+      ],
+      "why": "Cranking-voltage collapse predicts alternator, starter and battery replacement: cheap parts that cause the most expensive call-outs.",
+      "quality": "key-off rest voltage plus cranking sample; voltage only at rest is not a cranking reading"
+    },
+    {
+      "id": "op.duty_hours",
+      "domain": "operation",
+      "name": "Duty hours (engine running under load)",
+      "unit": "h/day",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "failure_survival",
+        "contract_price",
+        "duty_cycle",
+        "residual_value"
+      ],
+      "why": "Hours at load is the exposure every failure rate is divided by: a contract priced on calendar time prices the wrong risk.",
+      "quality": "derived from torque speed and load, not from the parking brake; a machine parked with key-on adds no duty hours"
+    },
+    {
+      "id": "op.idle_hours",
+      "domain": "operation",
+      "name": "Idle hours",
+      "unit": "h/day",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "duty_cycle",
+        "failure_survival",
+        "part_demand"
+      ],
+      "why": "Idle burns engine hours and loads the aftertreatment without doing work: it is the wear a customer never expected to pay for.",
+      "quality": "idle defined by speed and zero torque; a warm-up block under 5 minutes is not idle"
+    },
+    {
+      "id": "op.derate_events",
+      "domain": "operation",
+      "name": "ECM derate / protect events",
+      "unit": "count",
+      "cadence": "event",
+      "samples_per_unit_per_day": 0.15,
+      "retention_days": 2555,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "failure_survival"
+      ],
+      "why": "A derate is the ECM protecting a degrading subsystem: a hard, dated marker that a failure is coming and which subsystem it is.",
+      "quality": "SPN-logged with severity; a derate without the triggering SPN is a count, not a diagnosis"
+    },
+    {
+      "id": "op.load_factor",
+      "domain": "operation",
+      "name": "Load factor (average per cent of rated torque)",
+      "unit": "%",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "duty_cycle",
+        "failure_survival",
+        "contract_price"
+      ],
+      "why": "The same hours at 80% and at 20% load do not wear alike: load factor is what makes a premium per duty class defensible.",
+      "quality": "percent of rated torque integrated over the interval; a zero-load interval is idle, not 0% duty"
+    },
+    {
+      "id": "op.cycle_count",
+      "domain": "operation",
+      "name": "Work cycle count (dig-dump-travel)",
+      "unit": "count/day",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "part_demand",
+        "duty_cycle"
+      ],
+      "why": "Cycles, not hours, size the wear parts: cylinders, pins, bushings, brakes and hinges are specified in cycles.",
+      "quality": "cycle boundaries from boom/attachment sensing; a machine without attachment sensing reports cycles as None"
+    },
+    {
+      "id": "op.fuel_per_duty_hour",
+      "domain": "operation",
+      "name": "Fuel (or energy) per duty hour",
+      "unit": "L/h",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "early_warning",
+        "duty_cycle",
+        "residual_value"
+      ],
+      "why": "A rising L per duty hour is the earliest efficiency signature of injector, turbo and aftertreatment wear, weeks before a code.",
+      "quality": "totalled fuel flow divided by duty hours only; a fleet-average per calendar day is not a machine's fuel burn"
+    },
+    {
+      "id": "op.ambient_temp",
+      "domain": "operation",
+      "name": "Ambient temperature",
+      "unit": "degC",
+      "cadence": "hourly",
+      "samples_per_unit_per_day": 24,
+      "retention_days": 730,
+      "source": "telematics gateway",
+      "feeds": [
+        "failure_survival",
+        "part_demand"
+      ],
+      "why": "Cold starts and cold-soak wear are regional: ambient drives cold-start wear and the regional demand for cooling and heating kits.",
+      "quality": "intake or shaded ambient sensor, not the weather station of the nearest city; sensor health reported"
+    },
+    {
+      "id": "op.tractive_effort",
+      "domain": "operation",
+      "name": "Rimpull / tractive effort applied",
+      "unit": "kN",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "J1939 CAN/ECM",
+      "feeds": [
+        "duty_cycle",
+        "failure_survival"
+      ],
+      "why": "Haul profile is severity: sustained rimpull is what separates a powertrain that makes its life from one that does not.",
+      "quality": "paired with ground speed and gear; a stationary pull (stuck machine) is tagged as an event, not a duty profile"
+    },
+    {
+      "id": "op.geofence_site_class",
+      "domain": "operation",
+      "name": "Site class from geofence (quarry, topsoil, road, port)",
+      "unit": "class",
+      "cadence": "10min",
+      "samples_per_unit_per_day": 144,
+      "retention_days": 90,
+      "source": "telematics gateway",
+      "feeds": [
+        "part_demand",
+        "duty_cycle"
+      ],
+      "why": "Quarry duty and topsoil duty wear undercarriages at a 5x ratio: site class is the biggest single driver of undercarriage replacement.",
+      "quality": "site class assigned from a maintained geofence register; an unnamed site is 'unclassified' and excluded from rates"
+    },
+    {
+      "id": "maint.work_order_open",
+      "domain": "maintenance",
+      "name": "Work order opened / closed",
+      "unit": "event",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "failure_survival",
+        "part_demand",
+        "contract_price"
+      ],
+      "why": "The work order is the event: when a part was fitted, by whom, and for which symptom. Everything downstream is keyed to it.",
+      "quality": "open and close timestamps present with the machine serial; an order with no close date is a backlog item, not a label"
+    },
+    {
+      "id": "maint.part_number_fitted",
+      "domain": "maintenance",
+      "name": "Part number fitted",
+      "unit": "id",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "part_demand",
+        "depot_stock",
+        "contract_price",
+        "failure_survival"
+      ],
+      "why": "Part number fitted is the label of part-replacement prediction and the demand line of a depot: without it you can forecast failures, not stock.",
+      "quality": "resolved to the current service part number through the supersession chain; a superseded number is mapped, never counted twice"
+    },
+    {
+      "id": "maint.part_quantity",
+      "domain": "maintenance",
+      "name": "Quantity fitted per line",
+      "unit": "ea",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "part_demand",
+        "depot_stock"
+      ],
+      "why": "Quantity turns an event into units of demand: a cylinder-head job is one head and eight seals, and a depot stocks both.",
+      "quality": "quantity on the issued line, not the quoted line; a kit is exploded to its members before it is summed"
+    },
+    {
+      "id": "maint.labour_hours",
+      "domain": "maintenance",
+      "name": "Labour hours per work order",
+      "unit": "h",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "contract_price"
+      ],
+      "why": "Labour hours per failure is half the cost of a claim: the part is cheap, the visit is not, and the premium is priced on the visit.",
+      "quality": "clocked hours at the booked rate; a flat-rate estimate is marked as an estimate in the cost model"
+    },
+    {
+      "id": "maint.root_cause_code",
+      "domain": "maintenance",
+      "name": "Root cause code",
+      "unit": "id",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "failure_survival",
+        "contract_price"
+      ],
+      "why": "Root cause separates a wear-out from a contamination or abuse event: the first is priced into a contract, the second is sold as a fix.",
+      "quality": "assigned by the diagnosing technician; a work order with no root cause is counted as a repair and excluded from wear rates"
+    },
+    {
+      "id": "maint.failage_code",
+      "domain": "maintenance",
+      "name": "Component failage code (PMODEF-style)",
+      "unit": "id",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "dealer DMS",
+      "feeds": [
+        "failure_survival",
+        "part_demand"
+      ],
+      "why": "A coded component/mode makes failure rates comparable across model lines, regions and depots; free text does not.",
+      "quality": "component + mode + severity triple; a partial triple is not comparable and is not pooled"
+    },
+    {
+      "id": "maint.downtime_days",
+      "domain": "maintenance",
+      "name": "Days out of service per event",
+      "unit": "d",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "ERP/EAM",
+      "feeds": [
+        "contract_price",
+        "residual_value"
+      ],
+      "why": "Days down is the customer's real cost, and the number a premium has to beat before a contract is worth selling.",
+      "quality": "measured from failure report to return-to-service; days waiting on a part are separated from days under repair"
+    },
+    {
+      "id": "maint.service_interval",
+      "domain": "maintenance",
+      "name": "Scheduled service interval adherence",
+      "unit": "h",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "dealer DMS",
+      "feeds": [
+        "part_demand"
+      ],
+      "why": "Interval adherence is a controllable driver of wear: it is the lever a service contract pulls, so it has to be measurable to be priced.",
+      "quality": "hours between services from the hour-meter, not from the calendar; a skipped service is a record, not a gap"
+    },
+    {
+      "id": "inv.depot_on_hand",
+      "domain": "inventory",
+      "name": "Depot on-hand per part family",
+      "unit": "ea",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "parts depot WMS",
+      "feeds": [
+        "depot_stock"
+      ],
+      "why": "Position against demand is the stocking decision: on-hand per depot per part family is the first column of the plan.",
+      "quality": "counted position, not booked position; a negative on-hand is a data fault and blocks the reorder calculation"
+    },
+    {
+      "id": "inv.lead_time_days",
+      "domain": "inventory",
+      "name": "Replenishment lead time per part family",
+      "unit": "d",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "parts depot WMS",
+      "feeds": [
+        "depot_stock",
+        "contract_price"
+      ],
+      "why": "Lead time sets the reorder point and the safety stock, and it is why a contract in a remote region costs more in expedited freight.",
+      "quality": "measured purchase-order lead time with its variance, not the purchasing master-data figure; both are kept"
+    },
+    {
+      "id": "inv.fill_rate",
+      "domain": "inventory",
+      "name": "Line fill rate per depot",
+      "unit": "%",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "parts depot WMS",
+      "feeds": [
+        "depot_stock"
+      ],
+      "why": "Fill rate is the service level a depot promise is made of: it is measured from issued lines, never asserted from the plan.",
+      "quality": "issued lines against requested lines, same day; a back-ordered line stays open until it ships"
+    },
+    {
+      "id": "inv.expedite_count",
+      "domain": "inventory",
+      "name": "Expedited (air freight) shipments per depot",
+      "unit": "count",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "parts depot WMS",
+      "feeds": [
+        "depot_stock",
+        "contract_price"
+      ],
+      "why": "Every expedited part is margin leaking out of a contract and a reorder point that was set too low: it prices the stocking error.",
+      "quality": "freight mode on the shipment, not the order; a rush order shipped by road is not an expedite cost"
+    },
+    {
+      "id": "inv.stockout_days",
+      "domain": "inventory",
+      "name": "Stockout days per part family per depot",
+      "unit": "d",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "parts depot WMS",
+      "feeds": [
+        "depot_stock"
+      ],
+      "why": "A stockout day is customer downtime, so it puts a price on under-stocking that a safety-stock formula cannot invent.",
+      "quality": "days with demand and zero available; a zero-demand day is not a stockout"
+    },
+    {
+      "id": "inv.usage_by_part_family",
+      "domain": "inventory",
+      "name": "Depot consumption per part family",
+      "unit": "ea/day",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "parts depot WMS",
+      "feeds": [
+        "depot_stock",
+        "part_demand"
+      ],
+      "why": "Consumption at the depot is the true demand rate, warranty and contract parts included: the forecast's ground truth.",
+      "quality": "issued quantity by day, attributed to the depot that issued it; transfers between depots are excluded from demand"
+    },
+    {
+      "id": "inv.supplier_commit_date",
+      "domain": "inventory",
+      "name": "Supplier commit and receipt dates",
+      "unit": "date",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "parts depot WMS",
+      "feeds": [
+        "depot_stock"
+      ],
+      "why": "Safety stock covers supply variance as well as demand variance: a supplier commit that slips is a variance term, not bad luck.",
+      "quality": "commit and receipt pairs; an open purchase order carries a projected date and is labelled projected"
+    },
+    {
+      "id": "comm.contract_terms",
+      "domain": "commercial",
+      "name": "Contract terms: coverage, deductible, cap, term",
+      "unit": "id",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "contract administration",
+      "feeds": [
+        "contract_price"
+      ],
+      "why": "Covered parts, deductibles, caps and term define what the manufacturer is on the hook for: the premium is priced against this, not against failures.",
+      "quality": "terms parsed into covered part families; a contract whose coverage text is unparseable is excluded from the loss ratio"
+    },
+    {
+      "id": "comm.contract_premium",
+      "domain": "commercial",
+      "name": "Premium sold per unit-year",
+      "unit": "USD/unit-year",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "contract administration",
+      "feeds": [
+        "contract_price",
+        "residual_value"
+      ],
+      "why": "The premium actually sold is the only number that says whether a cohort is profitable; list price is marketing.",
+      "quality": "net of discount, per contract-year, FX-normalised to the reporting currency"
+    },
+    {
+      "id": "comm.claim_ratio",
+      "domain": "commercial",
+      "name": "Claims per contract-year by cohort",
+      "unit": "count/unit-year",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "warranty system",
+      "feeds": [
+        "contract_price"
+      ],
+      "why": "Claims per contract-year is the loss ratio, and the loss ratio is what decides where to sell and where to decline.",
+      "quality": "claims attributed to the contract-year in force; a claim on an expired contract is not in the ratio"
+    },
+    {
+      "id": "comm.warranty_claim_cost",
+      "domain": "commercial",
+      "name": "Claimed cost per event",
+      "unit": "USD",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "warranty system",
+      "feeds": [
+        "contract_price",
+        "part_demand"
+      ],
+      "why": "Claimed cost per event is the empirical cost a premium is built from, and the audit trail when a cohort is declined.",
+      "quality": "parts at standard cost, labour at the booked rate, freight at actual; a claim paid at goodwill is flagged"
+    },
+    {
+      "id": "comm.warranty_claim_flag",
+      "domain": "commercial",
+      "name": "Work-order is-claim flag",
+      "unit": "bool",
+      "cadence": "per_work_order",
+      "samples_per_unit_per_day": 0.02,
+      "retention_days": 2555,
+      "source": "warranty system",
+      "feeds": [
+        "contract_price",
+        "part_demand"
+      ],
+      "why": "Flagging a work order as a claim stops cost being counted twice, once as warranty and once as contract.",
+      "quality": "one claim id per work order line; a claim covering several orders is split by line"
+    },
+    {
+      "id": "comm.contract_pnl",
+      "domain": "commercial",
+      "name": "Contract P&L per cohort",
+      "unit": "USD/unit-year",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "contract administration",
+      "feeds": [
+        "contract_price"
+      ],
+      "why": "Contract P&L per cohort is the verdict on the pricing model: a loss ratio without a P&L is an opinion.",
+      "quality": "reconciled to the general ledger; a cohort with unallocated claims is reported as unpriced, not as profitable"
+    },
+    {
+      "id": "comm.resale_value",
+      "domain": "commercial",
+      "name": "Resale / auction realisation",
+      "unit": "USD",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "dealer DMS",
+      "feeds": [
+        "residual_value",
+        "contract_price"
+      ],
+      "why": "Residual value is the other side of the contract decision: a contract that destroys resale is not a free option.",
+      "quality": "auction hammer price with hours and condition report; a trade-in allowance is not a market price"
+    },
+    {
+      "id": "comm.lease_utilisation",
+      "domain": "commercial",
+      "name": "Lease / rental utilisation",
+      "unit": "%",
+      "cadence": "daily",
+      "samples_per_unit_per_day": 1,
+      "retention_days": 730,
+      "source": "contract administration",
+      "feeds": [
+        "duty_cycle",
+        "contract_price",
+        "residual_value"
+      ],
+      "why": "Utilisation sets hours per year, and hours per year is the exposure that converts a failure rate into expected claims.",
+      "quality": "days on rent with hours reported; an idle asset on lease is exposed to calendar risk, not duty risk"
+    }
+  ]
+}
