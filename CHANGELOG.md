@@ -27,6 +27,16 @@ that only says "improved" is not a changelog entry, it is marketing.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`fab probe --no-vendors` no longer refuses every target.** The startup
+  rule that refuses a vendor with no template ran against the empty template
+  map `--no-vendors` installs, so probe exited 2 (`rejected`) before reaching
+  any host — measured on 2026-12-16 with the shipped `config/hosts.json`
+  (7 targets refused; `cmd/fab` suite green after). The rule now runs only
+  when vendor captures are on, which is when a silent no-capture switch can
+  actually happen.
+
 ### Changed
 
 - **Deduplication pass over the derivation helpers.** The bloat and dedupe
