@@ -522,12 +522,15 @@ func inventoryTargets(opts *options) ([]spec.Target, map[string]any, error) {
 	}
 	// The same startup rule internal/spec pins: a vendor with no template
 	// silently collects a switch with no captures, so it is refused before
-	// any host is reached.
+	// any host is reached. With --no-vendors there are no captures to miss,
+	// so the rule does not apply.
 	var missing []string
-	for _, t := range targets {
-		if t.NeedsVendorTemplate() {
-			if _, known := vendors[t.Vendor]; !known {
-				missing = append(missing, fmt.Sprintf("%s: vendor %q", t.Name, t.Vendor))
+	if !opts.noVendors {
+		for _, t := range targets {
+			if t.NeedsVendorTemplate() {
+				if _, known := vendors[t.Vendor]; !known {
+					missing = append(missing, fmt.Sprintf("%s: vendor %q", t.Name, t.Vendor))
+				}
 			}
 		}
 	}
