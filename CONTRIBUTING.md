@@ -10,7 +10,7 @@ of truth for what "green" means.
 - **`shellcheck`** (optional) — the probe and bench gates print a named skip without it.
 - **`markdownlint-cli2`** (optional) — the docs gate prints a named skip without it.
 - **Python 3** (optional) — only for the helper scripts: `ci/gen_amd.py`,
-  `ci/gen_nvidia.py`, `ci/gen_oracle.py`, and `scripts/build_tests.py`. The control
+  `ci/gen_pack.py`, and `scripts/build_tests.py`. The control
   plane itself never calls Python.
 
 ## Workflow

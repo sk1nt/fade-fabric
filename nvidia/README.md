@@ -3,7 +3,7 @@
 The NVIDIA analogue of [`amd/`](../amd/README.md) and [`oracle/`](../oracle/README.md). One
 thing lives here: the 9,000-GPU HGX build-out, saved as a self-contained snapshot. The
 source of truth is the repository (`fade-fabric`, `main`); this folder is regenerable
-byte for byte by `python3 ci/gen_nvidia.py`, which computes the joins, copies the pages and
+byte for byte by `python3 ci/gen_pack.py nvidia`, which computes the joins, copies the pages and
 writes `MANIFEST.sha256`. The rule that picks the joins is in that script and nowhere else:
 an authority is NVIDIA's when its publisher contains `nvidia` (NVIDIA and NVIDIA/Mellanox),
 a practice is NVIDIA's when the authority it cites is NVIDIA's, and a gate is in scope when
@@ -55,7 +55,7 @@ Corpus, from `fab references` and `fab practices`:
 
 ```sh
 make gen-docs                  # every page, all packs, in order
-python3 ci/gen_nvidia.py       # this folder, and its manifest
+python3 ci/gen_pack.py nvidia       # this folder, and its manifest
 cd nvidia && sha256sum -c MANIFEST.sha256
 ```
 

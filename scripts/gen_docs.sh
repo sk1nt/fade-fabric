@@ -16,5 +16,5 @@ bin/fab design --designs config/designs/oci-frontend.json --out docs/oci-fronten
 bin/fab design --designs config/designs/fleet-analytics.json --out docs/fleet-analytics.md
 bin/fab fleet --out docs/fleet-telemetry.md
 python3 ci/gen_amd.py
-python3 ci/gen_nvidia.py
-python3 ci/gen_oracle.py
+python3 ci/gen_pack.py nvidia
+python3 ci/gen_pack.py oracle

@@ -162,7 +162,7 @@ a misleading ~0 GB/s.
 
 - **Go manages everything** (`go 1.26` in `go.mod`, stdlib only). No `torch`, no `jax`, no
   third-party modules. Python appears only in the optional helpers (`scripts/build_tests.py`,
-  `ci/gen_amd.py`, `ci/gen_oracle.py`), stdlib-only.
+  `ci/gen_amd.py`, `ci/gen_pack.py`), stdlib-only.
 - **Absent on a bare runner**: `rocm-smi`/ROCm (so RCCL is a self-skipping probe and a remote
   path), `nccl-tests`, `perftest`, `nvbandwidth`, `/dev/infiniband`, `hwloc`, `pdsh`,
   `ansible`, `slurm`. Write probes that skip, never probes that assume.

@@ -2,7 +2,7 @@
 
 A self-contained snapshot of the OCI frontend-fabric environment this repo models. The
 source of truth is the repository (`fade-fabric`, `main`); this folder is a snapshot and it
-is regenerable byte for byte by `python3 ci/gen_oracle.py`, which computes the joins, copies
+is regenerable byte for byte by `python3 ci/gen_pack.py oracle`, which computes the joins, copies
 the pages and writes `MANIFEST.sha256`. The rule that picks the joins is in that script and nowhere else: an
 authority is OCI's when its publisher is `Oracle`, a practice is OCI's when the authority
 it cites is OCI's, and a gate is in scope when the `oci-frontend` profile names it.
@@ -87,7 +87,7 @@ fab references --out docs/references.md                   # identical bytes
 fab practices --out docs/best-practices.md                # identical bytes
 fab equipment --out docs/oci-equipment.md                 # identical bytes
 fab design --designs config/designs/oci-frontend.json --out docs/oci-frontend.md
-python3 ci/gen_oracle.py                                  # this folder, and its manifest
+python3 ci/gen_pack.py oracle                                  # this folder, and its manifest
 ```
 
 `go test ./internal/design ./internal/practices ./internal/references ./internal/equipment`
