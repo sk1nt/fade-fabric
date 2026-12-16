@@ -295,7 +295,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 	add("tenancy.vrf_present", map[bool]string{true: "fail", false: "pass"}[len(missingVrf) > 0], listOrNone("tenants whose VRF is absent", missingVrf))
 
 	if len(overlaps) > 0 {
-		add("tenancy.rt_isolation", "fail", "shared route targets: "+pyReprList(mapsToAny(overlaps)))
+		add("tenancy.rt_isolation", "fail", "shared route targets: "+pyfmt.PyRepr(mapsToAny(overlaps)))
 	} else {
 		add("tenancy.rt_isolation", "pass", "no route target is shared between tenants")
 	}
@@ -305,7 +305,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 		for _, row := range bridges {
 			names = append(names, pyfmt.Text(row["bridge"]))
 		}
-		add("tenancy.l2_separation", "fail", "bridges carrying more than one tenant: "+pyReprList(strsToAny(names)))
+		add("tenancy.l2_separation", "fail", "bridges carrying more than one tenant: "+pyfmt.PyRepr(strsToAny(names)))
 	} else {
 		add("tenancy.l2_separation", "pass", "no bridge mixes tenants")
 	}
@@ -328,7 +328,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 	}
 	slices.Sort(dupes)
 	if len(dupes) > 0 {
-		add("tenancy.vrf_tables_unique", "fail", "duplicate VRF routing tables: "+pyReprList(strsToAny(dupes)))
+		add("tenancy.vrf_tables_unique", "fail", "duplicate VRF routing tables: "+pyfmt.PyRepr(strsToAny(dupes)))
 	} else {
 		add("tenancy.vrf_tables_unique", "pass", fmt.Sprintf("%d VRFs, distinct tables", len(vrfs)))
 	}
@@ -340,7 +340,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 		}
 	}
 	if len(multiDefault) > 0 {
-		add("tenancy.egress_shape", "warn", "VRFs with more than one default route: "+pyReprList(strsToAny(multiDefault)))
+		add("tenancy.egress_shape", "warn", "VRFs with more than one default route: "+pyfmt.PyRepr(strsToAny(multiDefault)))
 	} else {
 		add("tenancy.egress_shape", "pass", "one default per VRF")
 	}
@@ -372,7 +372,7 @@ func listOrNone(prefix string, list []string) string {
 	if len(list) == 0 {
 		return prefix + ": none"
 	}
-	return prefix + ": " + pyReprList(strsToAny(list))
+	return prefix + ": " + pyfmt.PyRepr(strsToAny(list))
 }
 
 func mapsToAny(list []map[string]any) []any {
@@ -507,10 +507,6 @@ func countPrefixLines(text, prefix string) int {
 		}
 	}
 	return n
-}
-
-func pyReprList(items []any) string {
-	return pyfmt.PyRepr(items)
 }
 
 func strsToAny(list []string) []any {

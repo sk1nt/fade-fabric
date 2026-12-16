@@ -1289,7 +1289,7 @@ func Build(telemetryPath, requestPath, practicesPath, gatesPath, root string) (m
 		"contracts":      cohortTerms["rows"],
 		"contract_terms": withoutKey(cohortTerms, "rows"),
 		"assumptions": map[string]any{
-			"verify_with":       orMap(fleet["verify_with"]),
+			"verify_with":       jsonx.MapOr(fleet["verify_with"]),
 			"cadence_bytes":     jsonx.Map(fleet["cadence_bytes"]),
 			"ping_multiplier":   pyfmt.ToFloat(fleet["ping_multiplier"]),
 			"compression_ratio": pyfmt.ToFloat(fleet["compression_ratio"]),
@@ -1348,13 +1348,6 @@ func withoutKey(m map[string]any, key string) map[string]any {
 		}
 	}
 	return out
-}
-
-func orMap(v any) map[string]any {
-	if m := jsonx.Map(v); m != nil {
-		return m
-	}
-	return map[string]any{}
 }
 
 func orEmptyMap(v any) map[string]any {

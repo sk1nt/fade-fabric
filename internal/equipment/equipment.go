@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/fsx"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/references"
@@ -468,7 +469,7 @@ func Build(c *Census, referencesPath, gatesPath, vendorsPath, root string) (map[
 		}
 		var files []string
 		for _, name := range item.Files {
-			if fileExists(filepath.Join(base, name)) {
+			if fsx.Exists(filepath.Join(base, name)) {
 				files = append(files, name)
 			} else {
 				miss(resolved, "file:"+name)
@@ -1134,9 +1135,4 @@ func decode(raw []byte, path string) any {
 		panic(&spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)})
 	}
 	return v
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

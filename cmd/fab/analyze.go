@@ -13,6 +13,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/domains"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/exitcode"
+	"github.com/sk1nt/fade-fabric/internal/fsx"
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
@@ -194,7 +195,7 @@ func runMap(opts *options) int {
 		radixMap, _ := overlayModel["radix"].(map[string]any)
 		fmt.Printf("%s: %d VNIs, %d VTEPs, max BUM fan-out %d\n", name,
 			len(jsonx.List(overlayModel["vnis"])), len(jsonx.List(overlayModel["vteps"])), pyfmt.ToInt(radixMap["max_bum_fanout"]))
-		if path := layout.Artifact(name, "topo.json"); fileExists(path) {
+		if path := layout.Artifact(name, "topo.json"); fsx.Exists(path) {
 			if m := artifact.ReadMapOrNil(path); m != nil {
 				fmt.Printf("    %s\n", radix.Summarize(m))
 			}
@@ -209,11 +210,6 @@ func loadRunState(layout collect.Layout, name string) *collect.RunState {
 		state = collect.NewRunState(name, layout.Day, layout.RunID)
 	}
 	return state
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 func orEmpty(m map[string]any) map[string]any {
@@ -255,7 +251,7 @@ func runVerify(opts *options) int {
 		dir := layout.DirFor(name)
 		captured := false
 		for _, artifactName := range []string{"facts.json", "nos.json", "overlay.json", "topo.json", "dpu.json", "tenancy.json", "sw.json", "domains.json"} {
-			if fileExists(filepath.Join(dir, artifactName)) {
+			if fsx.Exists(filepath.Join(dir, artifactName)) {
 				captured = true
 				break
 			}
@@ -369,7 +365,7 @@ func defaultGateProfile(gatesRaw map[string]any) string {
 
 func recordedProfile(layout collect.Layout, name string, gatesRaw map[string]any) string {
 	path := layout.Artifact(name, "gates.json")
-	if !fileExists(path) {
+	if !fsx.Exists(path) {
 		return ""
 	}
 	gatesDoc := readArtifactN(path)

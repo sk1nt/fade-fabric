@@ -78,3 +78,13 @@ func Str(m map[string]any, key string) string {
 	s, _ := m[key].(string)
 	return s
 }
+
+// MapOr asserts v as a map, returning an empty map when nil: the "read a
+// section that may be absent" accessor.
+func MapOr(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	if m == nil {
+		return map[string]any{}
+	}
+	return m
+}

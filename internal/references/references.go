@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/fsx"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
@@ -351,7 +352,7 @@ func Build(entries []*Reference, gates any, root string, revision *int) map[stri
 					} else {
 						absent = append(absent, name)
 					}
-				} else if fileExists(joinPath(base, name)) {
+				} else if fsx.Exists(joinPath(base, name)) {
 					hits = append(hits, name)
 				} else {
 					absent = append(absent, name)
@@ -1133,11 +1134,6 @@ func readFile(path string) []byte {
 		return nil
 	}
 	return raw
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 func joinPath(base, name string) string {

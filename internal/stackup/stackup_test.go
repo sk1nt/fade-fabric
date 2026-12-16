@@ -149,7 +149,7 @@ func TestSixtyMinuteUpdateJudgedByLiveness(t *testing.T) {
 func TestQuarantinePullsNodeOut(t *testing.T) {
 	dir := t.TempDir()
 	ledger := filepath.Join(dir, "stackup.jsonl")
-	if _, err := Quarantine(ledger, "n1", "host-gpu", "Xid 79: fallen off the bus"); err != nil {
+	if _, err := Record(ledger, "n1", "host-gpu", "fail", nil, "Xid 79: fallen off the bus"); err != nil {
 		t.Fatal(err)
 	}
 	events := ReadEvents(ledger)
@@ -179,7 +179,7 @@ func TestLifecycleUpgradedQuarantinedAdmitted(t *testing.T) {
 		t.Fatalf("phase %q, want upgraded", v.Phase)
 	}
 	// An incident quarantines it.
-	Quarantine(ledger, "n1", "host-gpu", "throttle")
+	Record(ledger, "n1", "host-gpu", "fail", nil, "throttle")
 	if v := Judge(ReadEvents(ledger), StackComponents, nil, "pass", DefaultStallS, ""); v.Phase != "quarantined" {
 		t.Fatalf("phase %q, want quarantined", v.Phase)
 	}

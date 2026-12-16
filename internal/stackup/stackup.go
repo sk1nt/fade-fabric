@@ -439,12 +439,3 @@ func Summarize(judged map[string]Verdict) string {
 	b.WriteString(" only `admitted` nodes are scheduler-visible; `verified` is not admission\n")
 	return b.String()
 }
-
-// Quarantine pulls a node out of admission on an incident: it records a `fail` event
-// naming the cause, so Judge reads the target as quarantined. This is the Go parity of
-// the quarantine rule: an incident that kills — a throttling GPU, an
-// Xid that drops the card — is recorded here and the node leaves the scheduler on the
-// next Judge. Only an explicit admit on a ready node moves it back.
-func Quarantine(path, target, component, reason string) (Event, error) {
-	return Record(path, target, component, "fail", nil, reason)
-}

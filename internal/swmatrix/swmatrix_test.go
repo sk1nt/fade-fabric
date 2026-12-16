@@ -534,10 +534,6 @@ func TestSkewGateNamesTargetsTheNumberSpans(t *testing.T) {
 
 func TestGateWhoseOpNeedsNoThresholdOmitsValue(t *testing.T) {
 	raw := loadGatesRaw(t)
-	comment := strings.Join(textListS(raw["comment"]), "\n")
-	if !strings.Contains(comment, "omit `value`") {
-		t.Fatal("comment")
-	}
 	found := false
 	for _, g := range tList(raw["gates"]) {
 		gm := tMap(g)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/fsx"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -338,7 +339,7 @@ func TestVerifyOfflineNoClaimIsIncomplete(t *testing.T) {
 	if payload["verdict"] != "incomplete" {
 		t.Fatalf("verdict = %v", payload["verdict"])
 	}
-	if !fileExists(filepath.Join(pkg, "verification.json")) || !fileExists(filepath.Join(pkg, "VERIFICATION.md")) {
+	if !fsx.Exists(filepath.Join(pkg, "verification.json")) || !fsx.Exists(filepath.Join(pkg, "VERIFICATION.md")) {
 		t.Fatal("verify did not write its artifacts")
 	}
 	markdown, _ := os.ReadFile(filepath.Join(pkg, "VERIFICATION.md"))
@@ -404,7 +405,7 @@ func TestStatusShape(t *testing.T) {
 	if status["site"] != "lab9" || status["claim"] != nil || status["verification"] != nil {
 		t.Fatalf("status = %v", status)
 	}
-	progress := orMap(status["progress"])
+	progress := jsonx.MapOr(status["progress"])
 	if progress["total"] != 1 {
 		t.Fatalf("progress = %v", progress)
 	}

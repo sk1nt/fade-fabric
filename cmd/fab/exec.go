@@ -14,6 +14,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/domains"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/exitcode"
+	"github.com/sk1nt/fade-fabric/internal/fsx"
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
@@ -205,7 +206,7 @@ func execSign(opts *options, packageDir string) int {
 		"claimant":  claim["claimant"],
 		"run":       claim["run"],
 		"signature": signature,
-		"evidence":  len(orMap(claim["evidence_hashes"])),
+		"evidence":  len(jsonx.MapOr(claim["evidence_hashes"])),
 	})
 	return exitcode.OK
 }
@@ -223,7 +224,7 @@ func execVerify(opts *options, packageDir string) int {
 	var collector commission.Collector
 	var bench commission.BenchRunner
 	if !opts.offline {
-		if !fileExists(opts.hosts) {
+		if !fsx.Exists(opts.hosts) {
 			fmt.Fprintln(os.Stderr, "fab: --offline was not asked for and config/hosts.json is absent")
 			return exitcode.Error
 		}
@@ -507,7 +508,7 @@ func newestRunForTarget(root, target string) (string, string) {
 			if target != "" && targetName != target {
 				continue
 			}
-			if !fileExists(filepath.Join(root, day, run, "state.json")) {
+			if !fsx.Exists(filepath.Join(root, day, run, "state.json")) {
 				continue
 			}
 			if !found || day > bestDay || (day == bestDay && (runIDNewer(runID, bestRun) || (runID == bestRun && targetName > bestTarget))) {
@@ -573,14 +574,6 @@ func defaultChecklist(targets []spec.Target, minutes int) []map[string]any {
 		items[6]["note"] = "no GPU targets in scope"
 	}
 	return items
-}
-
-func orMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	if m == nil {
-		return map[string]any{}
-	}
-	return m
 }
 
 func textSet(v any) map[string]bool {

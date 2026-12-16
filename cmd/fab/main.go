@@ -1153,7 +1153,9 @@ func runStackup(opts *options, args []string) int {
 			fmt.Fprintf(os.Stderr, "fab: no run for %s under %s\n", target, opts.results)
 			return exitcode.Incomplete
 		}
-		entry, err := stackup.Quarantine(filepath.Join(dir, "stackup.jsonl"), target, flags["component"], flags["reason"])
+		// An incident that kills the node is a `fail` event: Judge reads
+		// the target as quarantined and it leaves the scheduler.
+		entry, err := stackup.Record(filepath.Join(dir, "stackup.jsonl"), target, flags["component"], "fail", nil, flags["reason"])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
 			return exitcode.Rejected

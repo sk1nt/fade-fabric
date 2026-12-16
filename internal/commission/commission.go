@@ -33,6 +33,7 @@ import (
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
+	"github.com/sk1nt/fade-fabric/internal/fsx"
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
@@ -165,7 +166,7 @@ func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error
 			required = append(required, row)
 		}
 	}
-	pinnedText, err := dumps(orMap(scope["pinned"]))
+	pinnedText, err := dumps(jsonx.MapOr(scope["pinned"]))
 	if err != nil {
 		return "", err
 	}
@@ -420,7 +421,7 @@ func MakeClaim(packageDir, claimant, note, run string, checklist, scope map[stri
 	for _, raw := range jsonx.List(checklist["items"]) {
 		for _, name := range jsonx.Texts(jsonx.Map(raw)["evidence"]) {
 			path := filepath.Join(root, name)
-			if fileExists(path) {
+			if fsx.Exists(path) {
 				digest, err := SHA256File(path)
 				if err != nil {
 					return nil, err
@@ -491,7 +492,7 @@ func VerifyClaimSignature(claim map[string]any) (string, string) {
 // still hash the same, or the claim is drift.
 func CheckEvidenceHashes(claim map[string]any, evidenceDir string) []map[string]any {
 	var out []map[string]any
-	hashes := orMap(claim["evidence_hashes"])
+	hashes := jsonx.MapOr(claim["evidence_hashes"])
 	names := make([]string, 0, len(hashes))
 	for name := range hashes {
 		names = append(names, name)
@@ -500,7 +501,7 @@ func CheckEvidenceHashes(claim map[string]any, evidenceDir string) []map[string]
 	for _, name := range names {
 		digest := pyfmt.Text(hashes[name])
 		path := filepath.Join(evidenceDir, name)
-		if !fileExists(path) {
+		if !fsx.Exists(path) {
 			out = append(out, map[string]any{
 				"evidence": name,
 				"verdict":  "fail",
@@ -685,7 +686,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 	v := &Verification{Scope: scope, Accept: accept, Checklist: checklist}
 
 	claimPath := filepath.Join(packageDir, "claim.json")
-	if !fileExists(claimPath) {
+	if !fsx.Exists(claimPath) {
 		v.Add("claim.exists", "incomplete", "no claim.json: nothing has been asserted, so there is nothing to accept")
 		return finish(v, packageDir)
 	}
@@ -751,7 +752,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	metricsByTarget := orMap(collected["metrics"])
+	metricsByTarget := jsonx.MapOr(collected["metrics"])
 	if len(metricsByTarget) == 0 {
 		v.Add("collect.live", "fail", "collector produced no metrics for any target in scope")
 		return finish(v, packageDir)
@@ -775,7 +776,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 	mustPass := textSet(accept["must_pass"])
 	mustNotSkip := textSet(accept["must_not_skip"])
 	for _, target := range sortedKeys(metricsByTarget) {
-		metrics := orMap(metricsByTarget[target])
+		metrics := jsonx.MapOr(metricsByTarget[target])
 		report := gates.Evaluate(metrics, gateList, pyfmt.Text(scope["gates_profile"]), true, target)
 		byID := map[string]map[string]any{}
 		for _, raw := range report.Gates {
@@ -794,7 +795,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 			}
 		}
 		detail := map[string]any{
-			"run":              orMap(collected["runs"])[target],
+			"run":              jsonx.MapOr(collected["runs"])[target],
 			"verdict":          report.Verdict(),
 			"failed":           jsonx.ToAny(failed),
 			"skipped_required": jsonx.ToAny(skipped),
@@ -814,7 +815,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 		}
 	}
 
-	overlayFails := orMap(collected["overlay_check_fails"])
+	overlayFails := jsonx.MapOr(collected["overlay_check_fails"])
 	critical := textSet(accept["overlay_checks_must_not_fail"])
 	for _, target := range sortedKeys(overlayFails) {
 		names := textSet(overlayFails[target])
@@ -847,20 +848,20 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 			if samples == nil {
 				samples = []map[string]any{}
 			}
-			v.Add(fmt.Sprintf("bench[%s]", target), benchVerdict(samples, benchAccept, runs, orMap(orMap(opts.BaselineMetrics)[target])), nil)
+			v.Add(fmt.Sprintf("bench[%s]", target), benchVerdict(samples, benchAccept, runs, jsonx.MapOr(jsonx.MapOr(opts.BaselineMetrics)[target])), nil)
 		}
 	} else if len(benchAccept) > 0 {
 		v.Add("bench", "incomplete", "no bench_runner: benchmarks are the acceptance claim; "+
 			"refusing to accept unmeasured throughput")
 	}
 
-	drift := orMap(accept["drift"])
+	drift := jsonx.MapOr(accept["drift"])
 	if opts.BaselineMetrics != nil && truthy(drift["tolerance_pct"]) {
 		tolerance := pyfmt.ToFloat(drift["tolerance_pct"])
 		driftWatched := textSet(drift["metrics"])
 		for _, target := range sortedKeys(metricsByTarget) {
-			metrics := orMap(metricsByTarget[target])
-			prior := orMap(opts.BaselineMetrics[target])
+			metrics := jsonx.MapOr(metricsByTarget[target])
+			prior := jsonx.MapOr(opts.BaselineMetrics[target])
 			if len(prior) == 0 {
 				v.Add(fmt.Sprintf("drift[%s]", target), "incomplete",
 					"no baseline metrics for this target; the first accepted run establishes it")
@@ -897,9 +898,9 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 
 	burnin := ClaimantSoak(evidenceRoot)
 	if len(burnin) == 0 {
-		burnin = orMap(collected["burnin"])
+		burnin = jsonx.MapOr(collected["burnin"])
 	}
-	burninAccept := orMap(accept["burnin"])
+	burninAccept := jsonx.MapOr(accept["burnin"])
 	if len(burninAccept) > 0 {
 		scopeMinutes := pyfmt.ToInt(scope["burnin_minutes"])
 		if scopeMinutes == 0 {
@@ -1040,7 +1041,7 @@ func EvidenceRoot(packageDir string, claim map[string]any, resultsRoot string) s
 	}
 	roots = append(roots, filepath.Join(packageDir, "evidence"))
 	for _, root := range roots {
-		if dirExists(root) {
+		if fsx.DirExists(root) {
 			return root
 		}
 	}
@@ -1056,21 +1057,21 @@ func ClaimantSoak(evidenceRoot string) map[string]any {
 		return nil
 	}
 	path := filepath.Join(evidenceRoot, "burnin", "soak.json")
-	if !fileExists(path) {
+	if !fsx.Exists(path) {
 		return nil
 	}
 	raw, err := artifact.ReadMap(path)
 	if err != nil {
 		return nil
 	}
-	return orMap(raw)
+	return jsonx.MapOr(raw)
 }
 
 // GatesConfigPath is the package's own gates.json if it carries one, else the
 // repo's.
 func GatesConfigPath(packageDir string) string {
 	local := filepath.Join(packageDir, "gates.json")
-	if fileExists(local) {
+	if fsx.Exists(local) {
 		return local
 	}
 	return filepath.Join("config", "gates.json")
@@ -1143,7 +1144,7 @@ func Bundle(packageDir, outDir string) (string, error) {
 	files := map[string]any{}
 	for _, name := range PackageFiles {
 		path := filepath.Join(packageDir, name)
-		if !fileExists(path) {
+		if !fsx.Exists(path) {
 			continue
 		}
 		raw, err := os.ReadFile(path)
@@ -1253,7 +1254,7 @@ func Status(packageDir string) (map[string]any, error) {
 	}
 	progress := ChecklistProgress(checklist)
 	var claim any
-	if fileExists(filepath.Join(packageDir, "claim.json")) {
+	if fsx.Exists(filepath.Join(packageDir, "claim.json")) {
 		raw, err := artifact.ReadMap(filepath.Join(packageDir, "claim.json"))
 		if err != nil {
 			return nil, err
@@ -1266,7 +1267,7 @@ func Status(packageDir string) (map[string]any, error) {
 		}
 	}
 	var verification any
-	if fileExists(filepath.Join(packageDir, "verification.json")) {
+	if fsx.Exists(filepath.Join(packageDir, "verification.json")) {
 		raw, err := artifact.ReadMap(filepath.Join(packageDir, "verification.json"))
 		if err != nil {
 			return nil, err
@@ -1288,24 +1289,6 @@ func Status(packageDir string) (map[string]any, error) {
 }
 
 // ------------------------------------------------------------------- plumbing
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
-func dirExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
-}
-
-func orMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	if m == nil {
-		return map[string]any{}
-	}
-	return m
-}
 
 func textSet(v any) map[string]bool {
 	out := map[string]bool{}
