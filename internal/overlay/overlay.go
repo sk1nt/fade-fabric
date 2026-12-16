@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -294,10 +295,10 @@ func VrfDevices(linkTypeVRF string) []map[string]any {
 // its `dst` is the peer VTEP IP, not a MAC.
 func FdbEntries(bridgeJSONFDB string) []map[string]any {
 	data := jsonValue(bridgeJSONFDB)
-	rows := anyList(data)
+	rows := jsonx.List(data)
 	if rows == nil {
 		if m, ok := data.(map[string]any); ok {
-			rows = anyList(m["fdb"])
+			rows = jsonx.List(m["fdb"])
 		}
 	}
 	var out []map[string]any
@@ -328,10 +329,10 @@ func FdbEntries(bridgeJSONFDB string) []map[string]any {
 // MdbEntries parses `bridge -json mdb show`: the BUM path per bridge/VLAN.
 func MdbEntries(bridgeJSONMDB string) []map[string]any {
 	data := jsonValue(bridgeJSONMDB)
-	rows := anyList(data)
+	rows := jsonx.List(data)
 	if rows == nil {
 		if m, ok := data.(map[string]any); ok {
-			rows = anyList(m["mdb"])
+			rows = jsonx.List(m["mdb"])
 		}
 	}
 	var out []map[string]any
@@ -340,7 +341,7 @@ func MdbEntries(bridgeJSONMDB string) []map[string]any {
 		if !ok {
 			continue
 		}
-		groups := anyList(rm["groups"])
+		groups := jsonx.List(rm["groups"])
 		if len(groups) == 0 {
 			groups = []any{map[string]any{}}
 		}
@@ -384,7 +385,7 @@ func EvpnRoutes(vtyshBGPEVPN string) []map[string]any {
 			continue
 		}
 		for _, prefix := range sortedKeys(gm) {
-			entries := anyList(gm[prefix])
+			entries := jsonx.List(gm[prefix])
 			if entries == nil {
 				entries = []any{gm[prefix]}
 			}
@@ -428,7 +429,7 @@ func evpnRoute(prefix string, entry map[string]any) map[string]any {
 	for _, m := range ipRe.FindAllStringSubmatch(prefix, -1) {
 		ips = append(ips, m[1])
 	}
-	hops := anyList(orAny(entry["nextHops"], entry["ners"]))
+	hops := jsonx.List(orAny(entry["nextHops"], entry["ners"]))
 	var nh []any
 	for _, hop := range hops {
 		if hm, ok := hop.(map[string]any); ok && hm["ip"] != nil {
@@ -444,7 +445,7 @@ func evpnRoute(prefix string, entry map[string]any) map[string]any {
 			}
 		}
 	} else if rts != nil {
-		rtList = anyList(rts)
+		rtList = jsonx.List(rts)
 	}
 	ip := nilIfEmpty(cidr)
 	if !hasCIDR && len(ips) > 0 {
@@ -576,11 +577,6 @@ func NosValue(nos map[string]any, key string) map[string]any {
 }
 
 // --------------------------------------------------------------------------- helpers
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
 
 // orAny returns the first truthy value, the way Python's `a or b or c` does.
 func orAny(vals ...any) any {

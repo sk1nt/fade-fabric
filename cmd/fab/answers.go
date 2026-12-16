@@ -11,6 +11,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/gates"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
@@ -136,7 +137,7 @@ func renderReport(target, dir string) string {
 			profile = pyfmt.Text(v)
 		}
 		var gateRows []map[string]any
-		for _, row := range anyList(gatesDoc["gates"]) {
+		for _, row := range jsonx.List(gatesDoc["gates"]) {
 			if m, ok := row.(map[string]any); ok {
 				gateRows = append(gateRows, m)
 			}
@@ -145,7 +146,7 @@ func renderReport(target, dir string) string {
 		lines = append(lines, (&gates.GateReport{
 			Profile: profile,
 			Gates:   gateRows,
-			Summary: anyMap(gatesDoc["summary"]),
+			Summary: jsonx.Map(gatesDoc["summary"]),
 		}).Lines()...)
 		lines = append(lines, "```", "")
 	}

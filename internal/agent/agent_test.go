@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -58,17 +59,17 @@ func TestTheBriefNamesTheFailingGates(t *testing.T) {
 	if summary["run_dir"] != dir {
 		t.Fatalf("run_dir = %v", summary["run_dir"])
 	}
-	gates := anyMap(summary["gates"])
+	gates := jsonx.Map(summary["gates"])
 	verdict := pyfmt.Text(gates["verdict"])
 	if verdict != "fail" && verdict != "warn" {
 		t.Fatalf("verdict = %q", verdict)
 	}
-	failing := anyList(gates["failing"])
+	failing := jsonx.List(gates["failing"])
 	if len(failing) == 0 {
 		t.Fatal("a CI box with no GPU and no tenants cannot pass every gate")
 	}
 	for _, raw := range failing {
-		row := anyMap(raw)
+		row := jsonx.Map(raw)
 		if pyfmt.Text(row["id"]) == "" || pyfmt.Text(row["metric"]) == "" {
 			t.Fatalf("row missing id/metric: %v", row)
 		}
@@ -79,7 +80,7 @@ func TestTheBriefNamesTheFailingGates(t *testing.T) {
 		}
 	}
 	// The skip-with-block-severity gate is reported as skipped-blocking, never done.
-	skipped := anyList(gates["skipped_blocking"])
+	skipped := jsonx.List(gates["skipped_blocking"])
 	if len(skipped) != 1 || pyfmt.Text(skipped[0]) != "gpu.nccl_present" {
 		t.Fatalf("skipped_blocking = %v", skipped)
 	}
@@ -97,8 +98,8 @@ func TestThePromptAsksForAMachineReadableAnswer(t *testing.T) {
 			t.Fatalf("prompt missing %q", key)
 		}
 	}
-	failing := anyList(anyMap(summary["gates"])["failing"])
-	if len(failing) == 0 || !strings.Contains(prompt, pyfmt.Text(anyMap(failing[0])["id"])) {
+	failing := jsonx.List(jsonx.Map(summary["gates"])["failing"])
+	if len(failing) == 0 || !strings.Contains(prompt, pyfmt.Text(jsonx.Map(failing[0])["id"])) {
 		t.Fatal("the failing gate id must reach the prompt")
 	}
 	if !strings.Contains(strings.ToLower(prompt), "read-only") {
@@ -161,7 +162,7 @@ func TestParseJSONUnwrapsProse(t *testing.T) {
 		t.Fatalf("prose without braces = %v", got)
 	}
 	got := ParseJSON("here you go: {\"fit\": true} trailing")
-	m := anyMap(got)
+	m := jsonx.Map(got)
 	if m == nil || m["fit"] != true {
 		t.Fatalf("raw_decode failed: %v", got)
 	}
@@ -182,11 +183,11 @@ func TestAskRecordsTheExchange(t *testing.T) {
 	if record["schema"] != "fade-fabric.agent.v1" || record["backend"] != "omp" {
 		t.Fatalf("record shape: %v", record)
 	}
-	if pyfmt.Text(anyMap(record["brief"])["run_dir"]) != "" {
+	if pyfmt.Text(jsonx.Map(record["brief"])["run_dir"]) != "" {
 		t.Fatal("brief must not carry run_dir")
 	}
-	answer := anyList(record["answer"])
-	if len(answer) != 1 || pyfmt.Text(anyMap(answer[0])["gate"]) != "gpu.count" {
+	answer := jsonx.List(record["answer"])
+	if len(answer) != 1 || pyfmt.Text(jsonx.Map(answer[0])["gate"]) != "gpu.count" {
 		t.Fatalf("answer not parsed: %v", record["answer"])
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "agent", "verify.json"))
@@ -197,7 +198,7 @@ func TestAskRecordsTheExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	disk := anyMap(onDisk)
+	disk := jsonx.Map(onDisk)
 	if disk["phase"] != "verify" || disk["model"] != "flash-next" {
 		t.Fatalf("record on disk differs: %v", disk)
 	}

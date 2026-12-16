@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/practices"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
@@ -48,41 +49,6 @@ func readFile(path string) []byte {
 		}
 	}
 	return b
-}
-
-func anyMap(v any) map[string]any {
-	if m, ok := v.(map[string]any); ok {
-		return m
-	}
-	return nil
-}
-
-func anyList(v any) []any {
-	switch l := v.(type) {
-	case []any:
-		return l
-	case []string:
-		out := make([]any, len(l))
-		for i, item := range l {
-			out[i] = item
-		}
-		return out
-	case []map[string]any:
-		out := make([]any, len(l))
-		for i, item := range l {
-			out[i] = item
-		}
-		return out
-	}
-	return nil
-}
-
-func stringList(v any) []string {
-	out := []string{}
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
 }
 
 func orAny(v any, def any) any {
@@ -126,7 +92,7 @@ func Load(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)}
 	}
-	doc := anyMap(raw)
+	doc := jsonx.Map(raw)
 	if doc == nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: not an object", path)}
 	}
@@ -144,19 +110,19 @@ func Load(path string) (map[string]any, error) {
 	if pyfmt.ToInt(doc["target_gpus"]) <= 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: target_gpus must be positive", path)}
 	}
-	node := anyMap(doc["node"])
+	node := jsonx.Map(doc["node"])
 	for _, key := range []string{"gpus", "nics", "nic_gbps"} {
 		if !truthy(node[key]) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("%s: node is missing %s", path, pyfmt.PyRepr(key))}
 		}
 	}
-	underlay := anyMap(doc["underlay"])
+	underlay := jsonx.Map(doc["underlay"])
 	for _, key := range []string{"leaf_radix", "spine_radix"} {
 		if !truthy(underlay[key]) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("%s: underlay is missing %s", path, pyfmt.PyRepr(key))}
 		}
 	}
-	asm := anyMap(doc["assumptions"])
+	asm := jsonx.Map(doc["assumptions"])
 	var missing []string
 	for _, key := range AssumptionKeys {
 		v := asm[key]
@@ -175,10 +141,10 @@ func Build(gpus int, design map[string]any, practicesPath, gatesPath, root strin
 	if gpus <= 0 {
 		return nil, &spec.Error{Msg: "gpus must be a positive count"}
 	}
-	node := anyMap(design["node"])
-	underlay := anyMap(design["underlay"])
-	rack := anyMap(design["rack"])
-	asm := anyMap(design["assumptions"])
+	node := jsonx.Map(design["node"])
+	underlay := jsonx.Map(design["underlay"])
+	rack := jsonx.Map(design["rack"])
+	asm := jsonx.Map(design["assumptions"])
 	perNode := pyfmt.ToInt(node["gpus"])
 	nics := pyfmt.ToInt(node["nics"])
 	rails := pyfmt.ToInt(orAny(node["rails"], nics))
@@ -325,8 +291,8 @@ func gateViewOf(design map[string]any, nodes, leafRadix, spineRadix, oversubscri
 }
 
 func alternativesOf(design map[string]any, gpus, rails int) []any {
-	underlay := anyMap(design["underlay"])
-	node := anyMap(design["node"])
+	underlay := jsonx.Map(design["underlay"])
+	node := jsonx.Map(design["node"])
 	rows := []map[string]any{
 		{
 			"radix":    pyfmt.ToInt(underlay["leaf_radix"]),
@@ -334,8 +300,8 @@ func alternativesOf(design map[string]any, gpus, rails int) []any {
 			"note":     "selected",
 		},
 	}
-	for _, row := range anyList(underlay["alternatives"]) {
-		m := anyMap(row)
+	for _, row := range jsonx.List(underlay["alternatives"]) {
+		m := jsonx.Map(row)
 		if m == nil {
 			continue
 		}
@@ -374,7 +340,7 @@ func alternativesOf(design map[string]any, gpus, rails int) []any {
 }
 
 func tenancyOf(design map[string]any) map[string]any {
-	tenants := anyMap(design["tenants"])
+	tenants := jsonx.Map(design["tenants"])
 	if tenants == nil {
 		tenants = map[string]any{}
 	}
@@ -413,8 +379,8 @@ func tenancyOf(design map[string]any) map[string]any {
 		"vrf_pattern":     pattern,
 		"vni_plan":        plan,
 		"rt_range":        rtRange,
-		"quota_classes":   stringList(tenants["quota_classes"]),
-		"qos_classes":     stringList(tenants["qos_classes"]),
+		"quota_classes":   jsonx.Texts(tenants["quota_classes"]),
+		"qos_classes":     jsonx.Texts(tenants["qos_classes"]),
 		"isolation":       tenants["isolation"],
 	}
 }
@@ -422,12 +388,12 @@ func tenancyOf(design map[string]any) map[string]any {
 func servicesOf(design map[string]any, gatesPath string) []any {
 	known := gateIDs(gatesPath)
 	rows := []any{}
-	for _, service := range anyList(design["services"]) {
-		row := anyMap(service)
+	for _, service := range jsonx.List(design["services"]) {
+		row := jsonx.Map(service)
 		if row == nil {
 			continue
 		}
-		gates := stringList(row["gates"])
+		gates := jsonx.Texts(row["gates"])
 		var missing []string
 		if len(known) > 0 {
 			for _, gate := range gates {
@@ -440,7 +406,7 @@ func servicesOf(design map[string]any, gatesPath string) []any {
 		rows = append(rows, map[string]any{
 			"id":            row["id"],
 			"title":         row["title"],
-			"offers":        stringList(row["offers"]),
+			"offers":        jsonx.Texts(row["offers"]),
 			"promise":       row["promise"],
 			"gates":         gates,
 			"missing_gates": missing,
@@ -461,8 +427,8 @@ func gateIDs(path string) map[string]bool {
 		return map[string]bool{}
 	}
 	out := map[string]bool{}
-	for _, row := range anyList(anyMap(doc)["gates"]) {
-		if id := pyfmt.Text(anyMap(row)["id"]); id != "" {
+	for _, row := range jsonx.List(jsonx.Map(doc)["gates"]) {
+		if id := pyfmt.Text(jsonx.Map(row)["id"]); id != "" {
 			out[id] = true
 		}
 	}
@@ -470,11 +436,11 @@ func gateIDs(path string) map[string]bool {
 }
 
 func stagesOf(design map[string]any, nodes int) []any {
-	node := anyMap(design["node"])
+	node := jsonx.Map(design["node"])
 	rows := []any{}
 	built := 0
-	for _, stage := range anyList(design["stages"]) {
-		row := anyMap(stage)
+	for _, stage := range jsonx.List(design["stages"]) {
+		row := jsonx.Map(stage)
 		if row == nil {
 			continue
 		}
@@ -508,19 +474,19 @@ func layersOf(design map[string]any, practicesPath string) []any {
 					"tier":      entry.Tier,
 					"authority": entry.Authority,
 					"statement": entry.Statement,
-					"lingo":     stringList(entry.Lingo),
+					"lingo":     jsonx.Texts(entry.Lingo),
 					"gates":     entry.Enforce["gates"],
 				}
 			}
 		}
 	}
 	rows := []any{}
-	for _, layer := range anyList(design["layers"]) {
-		row := anyMap(layer)
+	for _, layer := range jsonx.List(design["layers"]) {
+		row := jsonx.Map(layer)
 		if row == nil {
 			continue
 		}
-		ids := stringList(row["practices"])
+		ids := jsonx.Texts(row["practices"])
 		resolved := map[string]any{}
 		var missing []string
 		if len(catalog) > 0 {
@@ -536,7 +502,7 @@ func layersOf(design map[string]any, practicesPath string) []any {
 		rows = append(rows, map[string]any{
 			"id":        row["id"],
 			"title":     row["title"],
-			"notes":     stringList(row["notes"]),
+			"notes":     jsonx.Texts(row["notes"]),
 			"practices": ids,
 			"resolved":  resolved,
 			"missing":   missing,
@@ -546,17 +512,17 @@ func layersOf(design map[string]any, practicesPath string) []any {
 }
 
 func checksOf(model map[string]any) []any {
-	bom := anyMap(model["bom"])
-	node := anyMap(model["node"])
-	view := anyMap(model["gate_view"])
-	underlay := anyMap(model["underlay"])
-	bisection := anyMap(model["bisection"])
-	tenancy := anyMap(model["tenancy"])
-	assumptions := anyMap(model["assumptions"])
+	bom := jsonx.Map(model["bom"])
+	node := jsonx.Map(model["node"])
+	view := jsonx.Map(model["gate_view"])
+	underlay := jsonx.Map(model["underlay"])
+	bisection := jsonx.Map(model["bisection"])
+	tenancy := jsonx.Map(model["tenancy"])
+	assumptions := jsonx.Map(model["assumptions"])
 	var gatesMissing []string
 	seen := map[string]bool{}
-	for _, service := range anyList(model["services"]) {
-		for _, gate := range stringList(anyMap(service)["missing_gates"]) {
+	for _, service := range jsonx.List(model["services"]) {
+		for _, gate := range jsonx.Texts(jsonx.Map(service)["missing_gates"]) {
 			if !seen[gate] {
 				seen[gate] = true
 				gatesMissing = append(gatesMissing, gate)
@@ -566,8 +532,8 @@ func checksOf(model map[string]any) []any {
 	sort.Strings(gatesMissing)
 	var practicesMissing []string
 	seen = map[string]bool{}
-	for _, layer := range anyList(model["layers"]) {
-		for _, pid := range stringList(anyMap(layer)["missing"]) {
+	for _, layer := range jsonx.List(model["layers"]) {
+		for _, pid := range jsonx.Texts(jsonx.Map(layer)["missing"]) {
 			if !seen[pid] {
 				seen[pid] = true
 				practicesMissing = append(practicesMissing, pid)
@@ -575,10 +541,10 @@ func checksOf(model map[string]any) []any {
 		}
 	}
 	sort.Strings(practicesMissing)
-	stages := anyList(model["stages"])
+	stages := jsonx.List(model["stages"])
 	built := 0
 	if len(stages) > 0 {
-		built = pyfmt.ToInt(anyMap(stages[len(stages)-1])["nodes"])
+		built = pyfmt.ToInt(jsonx.Map(stages[len(stages)-1])["nodes"])
 	}
 	tier2 := pyfmt.ToInt(view["tier2_capacity"])
 	gpus := pyfmt.ToInt(model["requested_gpus"])
@@ -683,20 +649,20 @@ func checksOf(model map[string]any) []any {
 }
 
 func totalsOf(model map[string]any) map[string]any {
-	bom := anyMap(model["bom"])
-	tenancy := anyMap(model["tenancy"])
-	stages := anyList(model["stages"])
+	bom := jsonx.Map(model["bom"])
+	tenancy := jsonx.Map(model["tenancy"])
+	stages := jsonx.List(model["stages"])
 	waves := 0
 	for _, stage := range stages {
-		if pyfmt.Text(anyMap(stage)["wave"]) != "total" {
+		if pyfmt.Text(jsonx.Map(stage)["wave"]) != "total" {
 			waves++
 		}
 	}
 	seen := map[string]bool{}
 	practices := []string{}
-	layers := anyList(model["layers"])
+	layers := jsonx.List(model["layers"])
 	for _, layer := range layers {
-		for _, pid := range stringList(anyMap(layer)["practices"]) {
+		for _, pid := range jsonx.Texts(jsonx.Map(layer)["practices"]) {
 			if !seen[pid] {
 				seen[pid] = true
 				practices = append(practices, pid)
@@ -728,12 +694,12 @@ func totalsOf(model map[string]any) map[string]any {
 
 // Summarize is the one-line verdict of the sheet.
 func Summarize(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	bom := anyMap(model["bom"])
+	totals := jsonx.Map(model["totals"])
+	bom := jsonx.Map(model["bom"])
 	var fails []string
-	for _, check := range anyList(model["checks"]) {
-		if !pyfmt.PyBool(anyMap(check)["ok"]) {
-			fails = append(fails, pyfmt.Text(anyMap(check)["id"]))
+	for _, check := range jsonx.List(model["checks"]) {
+		if !pyfmt.PyBool(jsonx.Map(check)["ok"]) {
+			fails = append(fails, pyfmt.Text(jsonx.Map(check)["id"]))
 		}
 	}
 	failText := "none"
@@ -786,9 +752,9 @@ func Mesh(bom map[string]any) map[string]any {
 
 // Describe is the terminal view of the sheet, top to bottom.
 func Describe(model map[string]any) string {
-	bom := anyMap(model["bom"])
-	node := anyMap(model["node"])
-	underlay := anyMap(model["underlay"])
+	bom := jsonx.Map(model["bom"])
+	node := jsonx.Map(model["node"])
+	underlay := jsonx.Map(model["underlay"])
 	mesh := Mesh(bom)
 	lines := []string{
 		fmt.Sprintf("# %s  [%s]", pyfmt.Text(model["title"]), pyfmt.Text(model["id"])),
@@ -810,12 +776,12 @@ func Describe(model map[string]any) string {
 		"",
 		"Layers:",
 	}
-	for index, layer := range anyList(model["layers"]) {
-		row := anyMap(layer)
-		lines = append(lines, fmt.Sprintf("  %d. %s  (%d practices)", index+1, pyfmt.Text(row["title"]), len(stringList(row["practices"]))))
+	for index, layer := range jsonx.List(model["layers"]) {
+		row := jsonx.Map(layer)
+		lines = append(lines, fmt.Sprintf("  %d. %s  (%d practices)", index+1, pyfmt.Text(row["title"]), len(jsonx.Texts(row["practices"]))))
 	}
-	for _, check := range anyList(model["checks"]) {
-		row := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		row := jsonx.Map(check)
 		mark := "ok"
 		if !pyfmt.PyBool(row["ok"]) {
 			mark = "FAIL"
@@ -827,10 +793,10 @@ func Describe(model map[string]any) string {
 
 // RenderMarkdown is `docs/dc9k-9000.md`: the sheet on one page, top to bottom.
 func RenderMarkdown(model map[string]any) string {
-	bom := anyMap(model["bom"])
-	node := anyMap(model["node"])
-	underlay := anyMap(model["underlay"])
-	view := anyMap(model["gate_view"])
+	bom := jsonx.Map(model["bom"])
+	node := jsonx.Map(model["node"])
+	underlay := jsonx.Map(model["underlay"])
+	view := jsonx.Map(model["gate_view"])
 	headroomGPUs := pyfmt.ToInt(view["tier2_capacity"]) * pyfmt.ToInt(node["gpus"])
 	mesh := Mesh(bom)
 	lines := []string{
@@ -891,8 +857,8 @@ func RenderMarkdown(model map[string]any) string {
 		"| radix | platform | nodes/set | sets | leaves | spines | tier2 nodes | GPUs | fit |",
 		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 	)
-	for _, row := range anyList(model["alternatives"]) {
-		alt := anyMap(row)
+	for _, row := range jsonx.List(model["alternatives"]) {
+		alt := jsonx.Map(row)
 		lines = append(lines, fmt.Sprintf("| %d | %s | %d | %d | %d | %d | %s | %s | %s |",
 			pyfmt.ToInt(alt["radix"]), orDash(alt["platform"]), pyfmt.ToInt(alt["nodes_per_leafset"]),
 			pyfmt.ToInt(alt["leafsets"]), pyfmt.ToInt(alt["leaves"]), pyfmt.ToInt(alt["spines"]),
@@ -921,8 +887,8 @@ func RenderMarkdown(model map[string]any) string {
 	lines = append(lines, opsSection(model)...)
 	lines = append(lines, assumptionSection(model)...)
 	lines = append(lines, "## Checks", "", "| check | result |", "| --- | --- |")
-	for _, check := range anyList(model["checks"]) {
-		row := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		row := jsonx.Map(check)
 		mark := "ok"
 		if !pyfmt.PyBool(row["ok"]) {
 			mark = "FAIL"
@@ -939,15 +905,15 @@ func RenderMarkdown(model map[string]any) string {
 }
 
 func nodeKW(model map[string]any) string {
-	return gFmt(pyfmt.ToFloat(anyMap(model["assumptions"])["per_node_kw"]))
+	return gFmt(pyfmt.ToFloat(jsonx.Map(model["assumptions"])["per_node_kw"]))
 }
 
 func layerSections(model map[string]any) []string {
 	lines := []string{}
-	for index, layer := range anyList(model["layers"]) {
-		row := anyMap(layer)
+	for index, layer := range jsonx.List(model["layers"]) {
+		row := jsonx.Map(layer)
 		lines = append(lines, fmt.Sprintf("## %d. %s", index+1, pyfmt.Text(row["title"])), "")
-		for _, note := range stringList(row["notes"]) {
+		for _, note := range jsonx.Texts(row["notes"]) {
 			lines = append(lines, "- "+note)
 		}
 		lines = append(lines,
@@ -955,15 +921,15 @@ func layerSections(model map[string]any) []string {
 			"| practice | tier | judged by | authority | fails on |",
 			"| --- | --- | --- | --- | --- |",
 		)
-		resolved := anyMap(row["resolved"])
-		for _, pid := range stringList(row["practices"]) {
-			view := anyMap(resolved[pid])
+		resolved := jsonx.Map(row["resolved"])
+		for _, pid := range jsonx.Texts(row["practices"]) {
+			view := jsonx.Map(resolved[pid])
 			if view == nil {
 				lines = append(lines, fmt.Sprintf("| `%s` | - | - | - | **not in the catalog** |", pid))
 				continue
 			}
 			gates := ""
-			for i, gate := range stringList(view["gates"]) {
+			for i, gate := range jsonx.Texts(view["gates"]) {
 				if i > 0 {
 					gates += ", "
 				}
@@ -972,7 +938,7 @@ func layerSections(model map[string]any) []string {
 			if gates == "" {
 				gates = "prose and measurement only"
 			}
-			lingo := stringList(view["lingo"])
+			lingo := jsonx.Texts(view["lingo"])
 			if len(lingo) > 6 {
 				lingo = lingo[:6]
 			}
@@ -985,13 +951,13 @@ func layerSections(model map[string]any) []string {
 }
 
 func tenantSection(model map[string]any) []string {
-	tenancy := anyMap(model["tenancy"])
+	tenancy := jsonx.Map(model["tenancy"])
 	quota := []string{}
-	for _, row := range stringList(tenancy["quota_classes"]) {
+	for _, row := range jsonx.Texts(tenancy["quota_classes"]) {
 		quota = append(quota, "`"+row+"`")
 	}
 	qos := []string{}
-	for _, row := range stringList(tenancy["qos_classes"]) {
+	for _, row := range jsonx.Texts(tenancy["qos_classes"]) {
 		qos = append(qos, "`"+row+"`")
 	}
 	lines := []string{
@@ -1005,10 +971,10 @@ func tenantSection(model map[string]any) []string {
 		"| tenant | VRF | VNIs | RT import:export |",
 		"| --- | --- | --- | --- |",
 	}
-	for _, row := range anyList(tenancy["vni_plan"]) {
-		plan := anyMap(row)
+	for _, row := range jsonx.List(tenancy["vni_plan"]) {
+		plan := jsonx.Map(row)
 		vnis := []string{}
-		for _, vni := range anyList(plan["vnis"]) {
+		for _, vni := range jsonx.List(plan["vnis"]) {
 			vnis = append(vnis, pyfmt.Text(vni))
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | `%s` | %s | `%s` |",
@@ -1018,7 +984,7 @@ func tenantSection(model map[string]any) []string {
 		"",
 		fmt.Sprintf("Only the first %d tenants are listed: the plan is arithmetic, so "+
 			"the allocation table is generated, not negotiated. Isolation is proved by",
-			len(anyList(tenancy["vni_plan"]))),
+			len(jsonx.List(tenancy["vni_plan"]))),
 		"[*Multitenancy*](multitenant.md): `tenancy.l2_separation`, `tenancy.rt_isolation`,",
 		"`overlay.tenant_membership` and the multitenant bench (`benches/multitenant.sh`),",
 		"which measures cross-VNI reachability and the egress shape, and by",
@@ -1034,26 +1000,26 @@ func serviceSection(model map[string]any) []string {
 		"",
 		fmt.Sprintf("The same silicon sells %s products, and each "+
 			"one needs a different number to be",
-			numberWord(len(anyList(model["services"])))),
+			numberWord(len(jsonx.List(model["services"])))),
 		"true. The gates named below are the ones the acceptance run must turn green for that",
 		"offer, so an SLA is a number an operator can fail, not a paragraph.",
 		"",
 		"| layer | offers | promise | gates that carry the SLA |",
 		"| --- | --- | --- | --- |",
 	}
-	for _, service := range anyList(model["services"]) {
-		row := anyMap(service)
+	for _, service := range jsonx.List(model["services"]) {
+		row := jsonx.Map(service)
 		gates := []string{}
-		for _, gate := range stringList(row["gates"]) {
+		for _, gate := range jsonx.Texts(row["gates"]) {
 			gates = append(gates, "`"+gate+"`")
 		}
 		gateText := strings.Join(gates, ", ")
-		missing := stringList(row["missing_gates"])
+		missing := jsonx.Texts(row["missing_gates"])
 		if len(missing) > 0 {
 			gateText += " **MISSING: " + strings.Join(missing, ", ") + "**"
 		}
 		lines = append(lines, fmt.Sprintf("| %s | %s | %s | %s |",
-			pyfmt.Text(row["title"]), cell(strings.Join(stringList(row["offers"]), "; ")), cell(pyfmt.Text(row["promise"])), gateText))
+			pyfmt.Text(row["title"]), cell(strings.Join(jsonx.Texts(row["offers"]), "; ")), cell(pyfmt.Text(row["promise"])), gateText))
 	}
 	lines = append(lines,
 		"",
@@ -1066,7 +1032,7 @@ func serviceSection(model map[string]any) []string {
 }
 
 func stageSection(model map[string]any) []string {
-	bom := anyMap(model["bom"])
+	bom := jsonx.Map(model["bom"])
 	lines := []string{
 		"## Staging",
 		"",
@@ -1079,8 +1045,8 @@ func stageSection(model map[string]any) []string {
 		"| wave | nodes | GPUs | cumulative | goal |",
 		"| --- | --- | --- | --- | --- |",
 	}
-	for _, stage := range anyList(model["stages"]) {
-		row := anyMap(stage)
+	for _, stage := range jsonx.List(model["stages"]) {
+		row := jsonx.Map(stage)
 		lines = append(lines, fmt.Sprintf("| %s | %s | %s | %s | %s |",
 			pyfmt.Text(row["wave"]), commaInt(pyfmt.ToInt(row["nodes"])), commaInt(pyfmt.ToInt(row["gpus"])),
 			commaInt(pyfmt.ToInt(row["built"])), cell(pyfmt.Text(row["goal"]))))
@@ -1090,7 +1056,7 @@ func stageSection(model map[string]any) []string {
 }
 
 func opsSection(model map[string]any) []string {
-	ops := anyMap(model["operations"])
+	ops := jsonx.Map(model["operations"])
 	lines := []string{
 		"## How this sheet gets proven",
 		"",
@@ -1100,7 +1066,7 @@ func opsSection(model map[string]any) []string {
 		"",
 		"```sh",
 	}
-	for _, row := range stringList(ops["commands"]) {
+	for _, row := range jsonx.Texts(ops["commands"]) {
 		if strings.HasPrefix(row, "fab ") {
 			row = row[3:]
 		}
@@ -1128,7 +1094,7 @@ func opsSection(model map[string]any) []string {
 }
 
 func assumptionSection(model map[string]any) []string {
-	asm := anyMap(model["assumptions"])
+	asm := jsonx.Map(model["assumptions"])
 	return []string{
 		"## Assumptions on this page",
 		"",
@@ -1150,11 +1116,11 @@ func assumptionSection(model map[string]any) []string {
 var speedRe = regexp.MustCompile(`\d+\s*x\s*(\d+G)`)
 
 func radixSentence(model map[string]any) string {
-	rows := anyList(model["alternatives"])
+	rows := jsonx.List(model["alternatives"])
 	var selected, narrow map[string]any
 	widest := map[string]any{}
 	for _, row := range rows {
-		alt := anyMap(row)
+		alt := jsonx.Map(row)
 		if alt == nil {
 			continue
 		}
@@ -1202,8 +1168,8 @@ func platformSpeed(row map[string]any) string {
 }
 
 func nodeParagraph(model map[string]any) []string {
-	node := anyMap(model["node"])
-	bom := anyMap(model["bom"])
+	node := jsonx.Map(model["node"])
+	bom := jsonx.Map(model["bom"])
 	perGPU := pyfmt.ToInt(bom["rails"]) == pyfmt.ToInt(node["gpus"])
 	shape := "shape this request describes"
 	if perGPU {

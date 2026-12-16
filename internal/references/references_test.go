@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"testing"
 )
@@ -95,8 +96,8 @@ func buildModel(t *testing.T, corpusText string, dir string, gates any) map[stri
 }
 
 func verdictOf(model map[string]any, id string) string {
-	for _, row := range anyList(model["checks"]) {
-		check := anyMap(row)
+	for _, row := range jsonx.List(model["checks"]) {
+		check := jsonx.Map(row)
 		if pyfmt.Text(check["id"]) == id {
 			return pyfmt.Text(check["verdict"])
 		}
@@ -113,7 +114,7 @@ func TestTheShippedCorpusIsAJoin(t *testing.T) {
 	}
 	gates := decodeFile(gatesPath(t))
 	model := Build(entries, gates, repoRoot(t), nil)
-	if len(stringList(model["gaps"])) != 0 {
+	if len(jsonx.Texts(model["gaps"])) != 0 {
 		t.Fatalf("gaps: %v", model["gaps"])
 	}
 	if verdictOf(model, "join.gates") != "pass" {
@@ -122,26 +123,26 @@ func TestTheShippedCorpusIsAJoin(t *testing.T) {
 	if verdictOf(model, "coverage.gates") != "pass" {
 		t.Errorf("coverage.gates = %s", verdictOf(model, "coverage.gates"))
 	}
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 	if pyfmt.ToInt(totals["gates_cited"]) < 40 {
 		t.Errorf("gates_cited = %d, want >= 40", pyfmt.ToInt(totals["gates_cited"]))
 	}
-	for _, row := range anyList(model["entries"]) {
-		entry := anyMap(row)
-		resolution := anyMap(entry["resolution"])
-		if len(stringList(anyMap(resolution["missing"]))) != 0 {
+	for _, row := range jsonx.List(model["entries"]) {
+		entry := jsonx.Map(row)
+		resolution := jsonx.Map(entry["resolution"])
+		if len(jsonx.Texts(jsonx.Map(resolution["missing"]))) != 0 {
 			t.Errorf("%s missing: %v", pyfmt.Text(entry["id"]), resolution["missing"])
 		}
-		if len(stringList(anyMap(resolution["present"])["gates"])) == 0 {
+		if len(jsonx.Texts(jsonx.Map(resolution["present"])["gates"])) == 0 {
 			t.Errorf("%s enforces nothing", pyfmt.Text(entry["id"]))
 		}
 	}
 }
 
 func TestEveryDeclaredSubsystemHasAGate(t *testing.T) {
-	raw := anyMap(decodeFile(corpusPath(t)))
+	raw := jsonx.Map(decodeFile(corpusPath(t)))
 	declared := map[string]bool{}
-	for _, name := range stringList(raw["subsystems"]) {
+	for _, name := range jsonx.Texts(raw["subsystems"]) {
 		declared[name] = true
 	}
 	entries, err := Load(corpusPath(t))
@@ -149,16 +150,16 @@ func TestEveryDeclaredSubsystemHasAGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
-	coverage := anyMap(model["coverage"])
+	coverage := jsonx.Map(model["coverage"])
 	if len(coverage) != len(declared) {
 		t.Fatalf("coverage %d != declared %d", len(coverage), len(declared))
 	}
 	for subsystem, row := range coverage {
-		r := anyMap(row)
-		if len(stringList(r["gates"])) == 0 {
+		r := jsonx.Map(row)
+		if len(jsonx.Texts(r["gates"])) == 0 {
 			t.Errorf("%s is cited and judged by nothing", subsystem)
 		}
-		if len(stringList(r["probes"])) == 0 && len(stringList(r["benches"])) == 0 {
+		if len(jsonx.Texts(r["probes"])) == 0 && len(jsonx.Texts(r["benches"])) == 0 {
 			t.Errorf("%s is cited and read by nothing", subsystem)
 		}
 	}
@@ -169,7 +170,7 @@ func TestARenamedGateBecomesAGap(t *testing.T) {
 	model := buildModel(t, corpus(t, []map[string]any{entryRow}, []string{"accelerators"}, 1), t.TempDir(),
 		map[string]any{"gates": []any{map[string]any{"id": "gpu.count"}}})
 	found := false
-	for _, gap := range stringList(model["gaps"]) {
+	for _, gap := range jsonx.Texts(model["gaps"]) {
 		if strings.Contains(gap, "gpu.width_used_to_be") {
 			found = true
 		}
@@ -180,8 +181,8 @@ func TestARenamedGateBecomesAGap(t *testing.T) {
 	if verdictOf(model, "join.gates") != "fail" {
 		t.Errorf("join.gates = %s", verdictOf(model, "join.gates"))
 	}
-	if pyfmt.ToInt(anyMap(model["totals"])["gaps"]) < 1 {
-		t.Errorf("totals.gaps = %d", pyfmt.ToInt(anyMap(model["totals"])["gaps"]))
+	if pyfmt.ToInt(jsonx.Map(model["totals"])["gaps"]) < 1 {
+		t.Errorf("totals.gaps = %d", pyfmt.ToInt(jsonx.Map(model["totals"])["gaps"]))
 	}
 }
 
@@ -193,7 +194,7 @@ func TestASubsystemWithNoGateIsAGap(t *testing.T) {
 	model := buildModel(t, corpus(t, []map[string]any{entryRow}, []string{"accelerators", "timing"}, 1), t.TempDir(), nil)
 	want := "timing: 1 authority describes it and no gate judges it"
 	found := false
-	for _, gap := range stringList(model["gaps"]) {
+	for _, gap := range jsonx.Texts(model["gaps"]) {
 		if gap == want {
 			found = true
 		}
@@ -214,7 +215,7 @@ func TestADeletedPathBecomesAGap(t *testing.T) {
 	model := buildModel(t, corpus(t, []map[string]any{entryRow}, []string{"accelerators"}, 1), t.TempDir(),
 		map[string]any{"gates": []any{map[string]any{"id": "gpu.count"}}})
 	found := false
-	for _, gap := range stringList(model["gaps"]) {
+	for _, gap := range jsonx.Texts(model["gaps"]) {
 		if strings.Contains(gap, "probes/renamed-away.sh") {
 			found = true
 		}
@@ -222,9 +223,9 @@ func TestADeletedPathBecomesAGap(t *testing.T) {
 	if !found {
 		t.Fatalf("no gap for deleted path: %v", model["gaps"])
 	}
-	rows := anyList(model["entries"])
-	missing := anyMap(anyMap(anyMap(rows[0])["resolution"])["missing"])
-	if strings.Join(stringList(missing["probes"]), ",") != "probes/renamed-away.sh" {
+	rows := jsonx.List(model["entries"])
+	missing := jsonx.Map(jsonx.Map(jsonx.Map(rows[0])["resolution"])["missing"])
+	if strings.Join(jsonx.Texts(missing["probes"]), ",") != "probes/renamed-away.sh" {
 		t.Errorf("missing probes = %v", missing["probes"])
 	}
 }
@@ -235,13 +236,13 @@ func TestTheCorpusShowsWhichGatesNoAuthorityCites(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
-	uncited := stringList(model["uncited_gates"])
+	uncited := jsonx.Texts(model["uncited_gates"])
 	if len(uncited) == 0 {
 		t.Fatal("expected uncited gates")
 	}
 	cited := map[string]bool{}
-	for _, row := range anyList(model["entries"]) {
-		for _, gate := range stringList(anyMap(anyMap(row)["internal"])["gates"]) {
+	for _, row := range jsonx.List(model["entries"]) {
+		for _, gate := range jsonx.Texts(jsonx.Map(jsonx.Map(row)["internal"])["gates"]) {
 			cited[gate] = true
 		}
 	}
@@ -320,7 +321,7 @@ func TestLoadRefusesAnUnknownInternalBucket(t *testing.T) {
 func TestLoadRefusesAForeignSchema(t *testing.T) {
 	dir := t.TempDir()
 	text := corpus(t, []map[string]any{entryRow(t, nil)}, []string{"accelerators"}, 1)
-	doc := anyMap(decodeString(text))
+	doc := jsonx.Map(decodeString(text))
 	doc["schema"] = "fade-fabric.references.v0"
 	b, _ := json.Marshal(doc)
 	_, err := Load(write(t, dir, string(b)))
@@ -394,12 +395,12 @@ func TestNothingFetchedIsUnknownNeverCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
-	for _, row := range anyList(model["entries"]) {
-		if pyfmt.Text(anyMap(row)["verdict"]) != "unknown" {
-			t.Fatalf("verdict = %s", anyMap(row)["verdict"])
+	for _, row := range jsonx.List(model["entries"]) {
+		if pyfmt.Text(jsonx.Map(row)["verdict"]) != "unknown" {
+			t.Fatalf("verdict = %s", jsonx.Map(row)["verdict"])
 		}
 	}
-	verdicts := anyMap(anyMap(model["totals"])["verdicts"])
+	verdicts := jsonx.Map(jsonx.Map(model["totals"])["verdicts"])
 	for _, v := range Verdicts {
 		if pyfmt.ToInt(verdicts[v]) != 0 {
 			t.Errorf("verdicts[%s] = %d", v, pyfmt.ToInt(verdicts[v]))
@@ -423,20 +424,20 @@ func TestAFetchSeparatesCurrentStaleUnpinnedAndUnknown(t *testing.T) {
 	want := map[string]string{
 		"a-current": "current", "b-stale": "stale", "c-unpinned": "unpinned", "d-dead": "unknown",
 	}
-	for _, row := range anyList(checked["entries"]) {
-		entry := anyMap(row)
+	for _, row := range jsonx.List(checked["entries"]) {
+		entry := jsonx.Map(row)
 		if pyfmt.Text(entry["verdict"]) != want[pyfmt.Text(entry["id"])] {
 			t.Errorf("%s = %s, want %s", pyfmt.Text(entry["id"]), entry["verdict"], want[pyfmt.Text(entry["id"])])
 		}
 	}
-	verdicts := anyMap(anyMap(checked["totals"])["verdicts"])
+	verdicts := jsonx.Map(jsonx.Map(checked["totals"])["verdicts"])
 	for k, v := range map[string]int{"current": 1, "stale": 1, "unknown": 1, "unpinned": 1} {
 		if pyfmt.ToInt(verdicts[k]) != v {
 			t.Errorf("verdicts[%s] = %d, want %d", k, pyfmt.ToInt(verdicts[k]), v)
 		}
 	}
-	for _, row := range anyList(checked["checks"]) {
-		check := anyMap(row)
+	for _, row := range jsonx.List(checked["checks"]) {
+		check := jsonx.Map(row)
 		if pyfmt.Text(check["id"]) == "fetch.status" {
 			if pyfmt.Text(check["verdict"]) != "pass" {
 				t.Errorf("fetch.status = %s", check["verdict"])
@@ -451,12 +452,12 @@ func TestAFetchSeparatesCurrentStaleUnpinnedAndUnknown(t *testing.T) {
 func TestCheckNeverMutatesTheModelItWasGiven(t *testing.T) {
 	model := buildModel(t, pinnedCorpus(t), t.TempDir(), map[string]any{"gates": []any{map[string]any{"id": "gpu.count"}}})
 	Check(model, fetcher(map[string]string{"https://example.com/a": "1.2.3"}, nil), 30, false)
-	for _, row := range anyList(model["entries"]) {
-		if pyfmt.Text(anyMap(row)["verdict"]) != "unknown" {
-			t.Fatalf("mutated: %s", anyMap(row)["verdict"])
+	for _, row := range jsonx.List(model["entries"]) {
+		if pyfmt.Text(jsonx.Map(row)["verdict"]) != "unknown" {
+			t.Fatalf("mutated: %s", jsonx.Map(row)["verdict"])
 		}
 	}
-	verdicts := anyMap(anyMap(model["totals"])["verdicts"])
+	verdicts := jsonx.Map(jsonx.Map(model["totals"])["verdicts"])
 	for _, v := range Verdicts {
 		if pyfmt.ToInt(verdicts[v]) != 0 {
 			t.Errorf("mutated verdicts[%s] = %d", v, pyfmt.ToInt(verdicts[v]))
@@ -471,16 +472,16 @@ func TestOfflineReportsEverySourceUnknown(t *testing.T) {
 	}
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
 	checked := Check(model, nil, 30, true)
-	for _, row := range anyList(checked["entries"]) {
-		if pyfmt.Text(anyMap(row)["verdict"]) != "unknown" {
-			t.Fatalf("verdict = %s", anyMap(row)["verdict"])
+	for _, row := range jsonx.List(checked["entries"]) {
+		if pyfmt.Text(jsonx.Map(row)["verdict"]) != "unknown" {
+			t.Fatalf("verdict = %s", jsonx.Map(row)["verdict"])
 		}
 	}
-	verdicts := anyMap(anyMap(checked["totals"])["verdicts"])
+	verdicts := jsonx.Map(jsonx.Map(checked["totals"])["verdicts"])
 	if pyfmt.ToInt(verdicts["current"]) != 0 {
 		t.Errorf("current = %d", pyfmt.ToInt(verdicts["current"]))
 	}
-	if pyfmt.ToInt(verdicts["unknown"]) != pyfmt.ToInt(anyMap(checked["totals"])["entries"]) {
+	if pyfmt.ToInt(verdicts["unknown"]) != pyfmt.ToInt(jsonx.Map(checked["totals"])["entries"]) {
 		t.Errorf("unknown != entries")
 	}
 }
@@ -565,7 +566,7 @@ func TestSearchMatchesEveryWordAndTheGateItEnforces(t *testing.T) {
 	if len(Search(model, "quantum tunnelling")) != 0 {
 		t.Errorf("quantum tunnelling matched")
 	}
-	if len(Search(model, "  ")) != len(anyList(model["entries"])) {
+	if len(Search(model, "  ")) != len(jsonx.List(model["entries"])) {
 		t.Errorf("blank term did not return everything")
 	}
 }
@@ -602,7 +603,7 @@ func TestThePageReportsTheVerdictWordsItMeans(t *testing.T) {
 	}
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
 	page := RenderMarkdown(model)
-	for subsystem := range anyMap(model["coverage"]) {
+	for subsystem := range jsonx.Map(model["coverage"]) {
 		if !strings.Contains(page, "## "+subsystem) {
 			t.Errorf("missing section for %s", subsystem)
 		}
@@ -621,7 +622,7 @@ func TestThePageReportsTheVerdictWordsItMeans(t *testing.T) {
 	if !strings.Contains(page, "## Gates with no external authority") {
 		t.Errorf("missing uncited-gates section")
 	}
-	for _, gate := range stringList(model["uncited_gates"]) {
+	for _, gate := range jsonx.Texts(model["uncited_gates"]) {
 		if !strings.Contains(page, "- `"+gate+"`") {
 			t.Errorf("missing uncited gate %s", gate)
 		}

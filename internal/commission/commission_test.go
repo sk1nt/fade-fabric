@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -121,12 +122,12 @@ func TestMarkItemDedupsEvidenceAndRefusesUnknown(t *testing.T) {
 	if _, err := MarkItem(checklist, "1", true, "op", "note", []string{"a.json", "b.json"}); err != nil {
 		t.Fatal(err)
 	}
-	items := anyList(checklist["items"])
-	row := anyMap(items[0])
+	items := jsonx.List(checklist["items"])
+	row := jsonx.Map(items[0])
 	if row["status"] != "done" || row["owner"] != "op" || row["note"] != "note" {
 		t.Fatalf("item not marked: %v", row)
 	}
-	got := textList(row["evidence"])
+	got := jsonx.Texts(row["evidence"])
 	if len(got) != 2 || got[0] != "a.json" || got[1] != "b.json" {
 		t.Fatalf("evidence = %v, want [a.json b.json] deduplicated in order", got)
 	}
@@ -144,13 +145,13 @@ func TestChecklistProgress(t *testing.T) {
 	if progress["total"] != 2 || progress["required"] != 1 || progress["done"] != 0 {
 		t.Fatalf("progress = %v", progress)
 	}
-	open := textList(progress["open_required"])
+	open := jsonx.Texts(progress["open_required"])
 	if len(open) != 1 || open[0] != "1" {
 		t.Fatalf("open_required = %v", open)
 	}
 	MarkItem(checklist, "1", true, "", "", nil)
 	progress = ChecklistProgress(checklist)
-	if progress["done"] != 1 || progress["required_done"] != 1 || len(textList(progress["open_required"])) != 0 {
+	if progress["done"] != 1 || progress["required_done"] != 1 || len(jsonx.Texts(progress["open_required"])) != 0 {
 		t.Fatalf("progress after close = %v", progress)
 	}
 }
@@ -362,8 +363,8 @@ func TestVerifyOfflineSignedClaimDegradesToIncomplete(t *testing.T) {
 		t.Fatalf("verdict = %v", payload["verdict"])
 	}
 	var sigRow map[string]any
-	for _, raw := range anyList(payload["checks"]) {
-		row := anyMap(raw)
+	for _, raw := range jsonx.List(payload["checks"]) {
+		row := jsonx.Map(raw)
 		if pyfmt.Text(row["check"]) == "claim.signature" {
 			sigRow = row
 		}

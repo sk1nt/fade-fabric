@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -80,7 +81,7 @@ func VniState(tenancy map[string]string) []map[string]any {
 // TenantRtStrings is every route target a tenant advertises or imports.
 func TenantRtStrings(expectations map[string]any) map[string][]string {
 	out := map[string][]string{}
-	for _, tenant := range anyList(orAny(expectations["tenants"], nil)) {
+	for _, tenant := range jsonx.List(orAny(expectations["tenants"], nil)) {
 		tm, _ := tenant.(map[string]any)
 		if tm == nil {
 			continue
@@ -91,7 +92,7 @@ func TenantRtStrings(expectations map[string]any) map[string][]string {
 			rt = map[string]any{}
 		}
 		for _, key := range []string{"l2", "import", "export"} {
-			for _, v := range anyList(rt[key]) {
+			for _, v := range jsonx.List(rt[key]) {
 				rts = append(rts, pyfmt.Text(v))
 			}
 		}
@@ -120,7 +121,7 @@ func RtOverlaps(expectations map[string]any) []map[string]any {
 			}
 			if len(shared) > 0 {
 				slices.Sort(shared)
-				overlaps = append(overlaps, map[string]any{"a": left, "b": right, "rts": toAny(shared)})
+				overlaps = append(overlaps, map[string]any{"a": left, "b": right, "rts": jsonx.ToAny(shared)})
 			}
 		}
 	}
@@ -130,12 +131,12 @@ func RtOverlaps(expectations map[string]any) []map[string]any {
 // SharedBridges lists bridges carrying VNIs the intent assigns to different tenants.
 func SharedBridges(vnis []map[string]any, expectations map[string]any) []map[string]any {
 	owner := map[string]string{}
-	for _, tenant := range anyList(orAny(expectations["tenants"], nil)) {
+	for _, tenant := range jsonx.List(orAny(expectations["tenants"], nil)) {
 		tm, _ := tenant.(map[string]any)
 		if tm == nil {
 			continue
 		}
-		for _, v := range anyList(tm["vnis"]) {
+		for _, v := range jsonx.List(tm["vnis"]) {
 			vm, _ := v.(map[string]any)
 			if vm != nil && vm["vni"] != nil {
 				owner[pyfmt.Text(vm["vni"])] = pyfmt.Text(tm["name"])
@@ -162,7 +163,7 @@ func SharedBridges(vnis []map[string]any, expectations map[string]any) []map[str
 	var out []map[string]any
 	for _, b := range sortedKeys(byBridge) {
 		if len(byBridge[b]) > 1 {
-			out = append(out, map[string]any{"bridge": b, "tenants": toAny(sortedBool(byBridge[b]))})
+			out = append(out, map[string]any{"bridge": b, "tenants": jsonx.ToAny(sortedBool(byBridge[b]))})
 		}
 	}
 	return out
@@ -182,13 +183,13 @@ func Tenants(observedVrfs []map[string]any, observedVnis []map[string]any, tenan
 	}
 	frrRdRt := tenancy["frr_rd_rt"]
 	var rows []map[string]any
-	for _, tenant := range anyList(orAny(expectations["tenants"], nil)) {
+	for _, tenant := range jsonx.List(orAny(expectations["tenants"], nil)) {
 		tm, _ := tenant.(map[string]any)
 		if tm == nil {
 			continue
 		}
 		var wanted []string
-		for _, v := range anyList(tm["vnis"]) {
+		for _, v := range jsonx.List(tm["vnis"]) {
 			vm, _ := v.(map[string]any)
 			if vm != nil {
 				wanted = append(wanted, pyfmt.Text(vm["vni"]))
@@ -210,12 +211,12 @@ func Tenants(observedVrfs []map[string]any, observedVnis []map[string]any, tenan
 			type5 = t5["prefixes"]
 		}
 		var anycastSet []string
-		for _, v := range anyList(tm["vnis"]) {
+		for _, v := range jsonx.List(tm["vnis"]) {
 			vm, _ := v.(map[string]any)
 			if vm == nil {
 				continue
 			}
-			for _, addr := range anyList(vm["anycast"]) {
+			for _, addr := range jsonx.List(vm["anycast"]) {
 				anycastSet = append(anycastSet, pyfmt.Text(addr))
 			}
 		}
@@ -227,12 +228,12 @@ func Tenants(observedVrfs []map[string]any, observedVnis []map[string]any, tenan
 			"vrf_present":    vrfNames[vrf],
 			"rd":             rd,
 			"rd_seen_in_frr": rdSeen,
-			"vnis":           toAny(wanted),
-			"vnis_present":   toAny(present),
-			"vnis_missing":   toAny(missing),
+			"vnis":           jsonx.ToAny(wanted),
+			"vnis_present":   jsonx.ToAny(present),
+			"vnis_missing":   jsonx.ToAny(missing),
 			"expected_vteps": tm["expected_vteps"],
 			"type5":          type5,
-			"anycast":        toAny(anycastSet),
+			"anycast":        jsonx.ToAny(anycastSet),
 		})
 	}
 	return rows
@@ -279,7 +280,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 
 	var unserved []string
 	for _, row := range tenantRows {
-		if len(anyList(row["vnis_present"])) == 0 {
+		if len(jsonx.List(row["vnis_present"])) == 0 {
 			unserved = append(unserved, pyfmt.Text(row["name"]))
 		}
 	}
@@ -432,7 +433,7 @@ func Build(factsByTarget map[string]map[string]any, expectations map[string]any)
 		"isolation": map[string]any{
 			"rt_overlaps":        overlaps,
 			"shared_bridges":     bridges,
-			"vrf_tables":         toAny(vrfTables),
+			"vrf_tables":         jsonx.ToAny(vrfTables),
 			"shared_egress_vrfs": qos["vrf_limited_shared_egress"],
 		},
 		"qos":    qos,
@@ -443,7 +444,7 @@ func Build(factsByTarget map[string]map[string]any, expectations map[string]any)
 
 // Summarize is a few lines for `fab tenancy` and the report.
 func Summarize(model map[string]any) string {
-	rows := anyList(model["tenants"])
+	rows := jsonx.List(model["tenants"])
 	iso, _ := model["isolation"].(map[string]any)
 	qos, _ := model["qos"].(map[string]any)
 	if iso == nil {
@@ -454,9 +455,9 @@ func Summarize(model map[string]any) string {
 	}
 	lines := []string{
 		fmt.Sprintf("tenancy: %d tenant(s), %d VRF(s), %d VXLAN device(s) on this box",
-			len(rows), len(anyList(model["vrfs"])), len(anyList(model["vnis"]))),
+			len(rows), len(jsonx.List(model["vrfs"])), len(jsonx.List(model["vnis"]))),
 		fmt.Sprintf("  isolation: rt_overlaps=%d shared_bridges=%d shared_egress_vrfs=%d",
-			len(anyList(iso["rt_overlaps"])), len(anyList(iso["shared_bridges"])), pyfmt.ToInt(iso["shared_egress_vrfs"])),
+			len(jsonx.List(iso["rt_overlaps"])), len(jsonx.List(iso["shared_bridges"])), pyfmt.ToInt(iso["shared_egress_vrfs"])),
 		fmt.Sprintf("  qos: tc_classes=%d dscp_map=%s pfc=%s",
 			pyfmt.ToInt(qos["tc_classes"]), pyfmt.PyBoolStr(pyfmt.PyBool(qos["dscp_tc_map_present"])), pyfmt.PyBoolStr(pyfmt.PyBool(qos["pfc_configured"]))),
 	}
@@ -466,21 +467,21 @@ func Summarize(model map[string]any) string {
 			continue
 		}
 		present := "NO VNI HERE"
-		if pyfmt.PyBool(rm["vnis_present"]) && len(anyList(rm["vnis_present"])) > 0 {
+		if pyfmt.PyBool(rm["vnis_present"]) && len(jsonx.List(rm["vnis_present"])) > 0 {
 			present = "present"
 		}
 		vrfState := "ABSENT"
 		if pyfmt.PyBool(rm["vrf_present"]) {
 			vrfState = "ok"
 		}
-		vnis := strings.Join(textList(rm["vnis"]), ",")
+		vnis := strings.Join(jsonx.Texts(rm["vnis"]), ",")
 		if vnis == "" {
 			vnis = "-"
 		}
 		lines = append(lines, fmt.Sprintf("  %s: vrf=%s %s vnis=%s (%s)",
 			pyfmt.PyStr(rm["name"]), pyfmt.PyStr(rm["vrf"]), vrfState, vnis, present))
 	}
-	for _, c := range anyList(model["checks"]) {
+	for _, c := range jsonx.List(model["checks"]) {
 		if cm, ok := c.(map[string]any); ok && cm["verdict"] != "pass" {
 			lines = append(lines, fmt.Sprintf("  %s: %s — %s", pyfmt.PyStr(cm["verdict"]), pyfmt.PyStr(cm["id"]), pyfmt.PyStr(cm["detail"])))
 		}
@@ -520,19 +521,6 @@ func strsToAny(list []string) []any {
 	return out
 }
 
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func textList(v any) []string {
-	var out []string
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
-}
-
 func orAny(vals ...any) any {
 	for _, v := range vals {
 		if pyfmt.PyBool(v) {
@@ -540,14 +528,6 @@ func orAny(vals ...any) any {
 		}
 	}
 	return nil
-}
-
-func toAny(strs []string) []any {
-	out := make([]any, len(strs))
-	for i, s := range strs {
-		out[i] = s
-	}
-	return out
 }
 
 func nilIfEmpty(s string) any {

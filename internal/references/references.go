@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 )
@@ -73,7 +74,7 @@ type Reference struct {
 func (r *Reference) AsDict() map[string]any {
 	internal := map[string]any{}
 	for _, key := range InternalKeys {
-		internal[key] = toAny(r.Internal[key])
+		internal[key] = jsonx.ToAny(r.Internal[key])
 	}
 	history := make([]any, 0, len(r.History))
 	for _, row := range r.History {
@@ -88,8 +89,8 @@ func (r *Reference) AsDict() map[string]any {
 		"claim":        r.Claim,
 		"version_seen": r.VersionSeen,
 		"checked_on":   r.CheckedOn,
-		"subsystems":   toAny(r.Subsystems),
-		"keywords":     toAny(r.Keywords),
+		"subsystems":   jsonx.ToAny(r.Subsystems),
+		"keywords":     jsonx.ToAny(r.Keywords),
 		"internal":     internal,
 		"history":      history,
 	}
@@ -114,14 +115,14 @@ func entry(raw map[string]any, declared map[string]bool) (*Reference, error) {
 	if !contains(Kinds, kind) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: kind %q is not one of %s", where, kind, strings.Join(Kinds, ", "))}
 	}
-	named := stringList(raw["subsystems"])
+	named := jsonx.Texts(raw["subsystems"])
 	for _, name := range named {
 		if !declared[name] {
 			return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: subsystem %q is not declared in the file's \"subsystems\" list (%s)",
 				where, name, strings.Join(sortedStrings(declared), ", "))}
 		}
 	}
-	internal := anyMap(raw["internal"])
+	internal := jsonx.Map(raw["internal"])
 	if internal == nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: \"internal\" must be an object of lists", where)}
 	}
@@ -135,7 +136,7 @@ func entry(raw map[string]any, declared map[string]bool) (*Reference, error) {
 		if !ok {
 			return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: \"internal.%s\" must be a list", where, key)}
 		}
-		bound[key] = stringList(list)
+		bound[key] = jsonx.Texts(list)
 	}
 	anyBound := false
 	for _, key := range InternalKeys {
@@ -163,7 +164,7 @@ func entry(raw map[string]any, declared map[string]bool) (*Reference, error) {
 	}
 	keywords := []string{}
 	if truthy(raw["keywords"]) {
-		keywords = stringList(raw["keywords"])
+		keywords = jsonx.Texts(raw["keywords"])
 	}
 	return &Reference{
 		ID:          pyfmt.Text(raw["id"]),
@@ -192,19 +193,19 @@ func Load(path string) ([]*Reference, error) {
 	if err != nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)}
 	}
-	doc := anyMap(raw)
+	doc := jsonx.Map(raw)
 	rows, ok := doc["entries"].([]any)
 	if !ok || len(rows) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: no entries", path)}
 	}
 	declared := map[string]bool{}
-	for _, name := range stringList(header["subsystems"]) {
+	for _, name := range jsonx.Texts(header["subsystems"]) {
 		declared[name] = true
 	}
 	var entries []*Reference
 	seen := map[string]string{}
 	for _, row := range rows {
-		e, err := entry(anyMap(row), declared)
+		e, err := entry(jsonx.Map(row), declared)
 		if err != nil {
 			return nil, err
 		}
@@ -231,7 +232,7 @@ func historyOf(raw any, where string) ([]map[string]any, error) {
 	}
 	out := []map[string]any{}
 	for _, row := range rows {
-		rm := anyMap(row)
+		rm := jsonx.Map(row)
 		if rm == nil || !historyDateRE.MatchString(pyfmt.Text(rm["date"])) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: a history record needs \"date\" as YYYY-MM-DD", where)}
 		}
@@ -263,7 +264,7 @@ func Meta(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)}
 	}
-	doc := anyMap(raw)
+	doc := jsonx.Map(raw)
 	if pyfmt.Text(doc["schema"]) != Schema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %q", path, pyfmt.PyRepr(doc["schema"]), Schema)}
 	}
@@ -271,22 +272,22 @@ func Meta(path string) (map[string]any, error) {
 	if !ok || revision < 1 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: \"revision\" must be an integer at least 1", path)}
 	}
-	declared := stringList(doc["subsystems"])
+	declared := jsonx.Texts(doc["subsystems"])
 	if len(declared) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: no \"subsystems\" list to validate the entries against", path)}
 	}
-	return map[string]any{"schema": Schema, "revision": revision, "subsystems": toAny(declared)}, nil
+	return map[string]any{"schema": Schema, "revision": revision, "subsystems": jsonx.ToAny(declared)}, nil
 }
 
 // gateIDs is every gate id the gate file defines, as a join key.
 func gateIDs(gates any) map[string]bool {
-	payload := anyMap(gates)
+	payload := jsonx.Map(gates)
 	if payload == nil {
-		payload = anyMap(decodeFile(pyfmt.Text(gates)))
+		payload = jsonx.Map(decodeFile(pyfmt.Text(gates)))
 	}
 	out := map[string]bool{}
-	for _, row := range anyList(payload["gates"]) {
-		if id := pyfmt.Text(anyMap(row)["id"]); id != "" {
+	for _, row := range jsonx.List(payload["gates"]) {
+		if id := pyfmt.Text(jsonx.Map(row)["id"]); id != "" {
 			out[id] = true
 		}
 	}
@@ -357,11 +358,11 @@ func Build(entries []*Reference, gates any, root string, revision *int) map[stri
 				}
 			}
 			if len(hits) > 0 {
-				present[key] = toAny(hits)
+				present[key] = jsonx.ToAny(hits)
 				bound[key] = append(bound[key], hits...)
 			}
 			if len(absent) > 0 {
-				missing[key] = toAny(absent)
+				missing[key] = jsonx.ToAny(absent)
 				for _, name := range absent {
 					gaps = append(gaps, fmt.Sprintf("%s: %s %q is cited as the enforcement point and does not exist",
 						e.ID, singular(key), name))
@@ -389,7 +390,7 @@ func Build(entries []*Reference, gates any, root string, revision *int) map[stri
 		for _, e := range members {
 			ids = append(ids, e.ID)
 		}
-		rows := map[string]any{"entries": toAny(ids)}
+		rows := map[string]any{"entries": jsonx.ToAny(ids)}
 		for _, key := range InternalKeys {
 			nameSet := map[string]bool{}
 			for _, e := range members {
@@ -408,10 +409,10 @@ func Build(entries []*Reference, gates any, root string, revision *int) map[stri
 				}
 			}
 			sort.Strings(live)
-			rows[key] = toAny(live)
+			rows[key] = jsonx.ToAny(live)
 		}
 		coverage[subsystem] = rows
-		if len(anyList(rows["gates"])) == 0 {
+		if len(jsonx.List(rows["gates"])) == 0 {
 			n := len(members)
 			authority, verb := "authority", "describes"
 			if n > 1 {
@@ -468,13 +469,13 @@ func Build(entries []*Reference, gates any, root string, revision *int) map[stri
 		"schema":        Schema,
 		"revision":      revisionAny(revision),
 		"root":          base,
-		"entries":       toAny(resolved),
+		"entries":       anyRows(resolved),
 		"coverage":      coverage,
-		"gaps":          toAny(gaps),
-		"checks":        toAny(checks),
-		"pinned":        toAny(pinned),
-		"unchecked":     toAny(unchecked),
-		"uncited_gates": toAny(uncited),
+		"gaps":          jsonx.ToAny(gaps),
+		"checks":        anyRows(checks),
+		"pinned":        jsonx.ToAny(pinned),
+		"unchecked":     jsonx.ToAny(unchecked),
+		"uncited_gates": jsonx.ToAny(uncited),
 		"totals": map[string]any{
 			"entries":       len(entries),
 			"subsystems":    len(coverage),
@@ -779,8 +780,8 @@ func Check(model map[string]any, fetcher Fetcher, timeout int, offlineFlag bool)
 	}
 	out := deepCopy(model).(map[string]any)
 	tally := map[string]int{}
-	for _, row := range anyList(out["entries"]) {
-		entry := anyMap(row)
+	for _, row := range jsonx.List(out["entries"]) {
+		entry := jsonx.Map(row)
 		url := pyfmt.Text(entry["url"])
 		observed := gather(url, timeout)
 		if _, ok := observed["url"]; !ok {
@@ -796,7 +797,7 @@ func Check(model map[string]any, fetcher Fetcher, timeout int, offlineFlag bool)
 	for _, v := range Verdicts {
 		verdicts[v] = tally[v]
 	}
-	anyMap(out["totals"])["verdicts"] = verdicts
+	jsonx.Map(out["totals"])["verdicts"] = verdicts
 	fetched := 0
 	for _, n := range tally {
 		fetched += n
@@ -809,8 +810,8 @@ func Check(model map[string]any, fetcher Fetcher, timeout int, offlineFlag bool)
 	if tally["current"] > 0 {
 		statusVerdict = "pass"
 	}
-	for _, row := range anyList(out["checks"]) {
-		check := anyMap(row)
+	for _, row := range jsonx.List(out["checks"]) {
+		check := jsonx.Map(row)
 		if pyfmt.Text(check["id"]) != "fetch.status" {
 			continue
 		}
@@ -823,26 +824,26 @@ func Check(model map[string]any, fetcher Fetcher, timeout int, offlineFlag bool)
 // Search is the authorities whose subject matches every word of `term`.
 func Search(model map[string]any, term string) []map[string]any {
 	words := strings.Fields(strings.ToLower(term))
-	entries := anyList(model["entries"])
+	entries := jsonx.List(model["entries"])
 	if len(words) == 0 {
 		out := make([]map[string]any, 0, len(entries))
 		for _, row := range entries {
-			out = append(out, anyMap(row))
+			out = append(out, jsonx.Map(row))
 		}
 		return out
 	}
 	rows := []map[string]any{}
 	for _, row := range entries {
-		entry := anyMap(row)
+		entry := jsonx.Map(row)
 		haystackParts := []string{
 			pyfmt.Text(entry["id"]), pyfmt.Text(entry["title"]), pyfmt.Text(entry["publisher"]),
 			pyfmt.Text(entry["kind"]), pyfmt.Text(entry["claim"]),
 		}
-		haystackParts = append(haystackParts, stringList(entry["subsystems"])...)
-		haystackParts = append(haystackParts, stringList(entry["keywords"])...)
-		resolution := anyMap(entry["resolution"])
+		haystackParts = append(haystackParts, jsonx.Texts(entry["subsystems"])...)
+		haystackParts = append(haystackParts, jsonx.Texts(entry["keywords"])...)
+		resolution := jsonx.Map(entry["resolution"])
 		if resolution != nil {
-			haystackParts = append(haystackParts, stringList(anyMap(resolution["present"])["gates"])...)
+			haystackParts = append(haystackParts, jsonx.Texts(jsonx.Map(resolution["present"])["gates"])...)
 		}
 		haystack := strings.ToLower(strings.Join(haystackParts, " "))
 		match := true
@@ -861,8 +862,8 @@ func Search(model map[string]any, term string) []map[string]any {
 
 // Summarize is one line, the way `fab model` and `fab sw` open their reports.
 func Summarize(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	verdicts := anyMap(totals["verdicts"])
+	totals := jsonx.Map(model["totals"])
+	verdicts := jsonx.Map(totals["verdicts"])
 	var parts []string
 	for _, key := range Verdicts {
 		if pyfmt.ToInt(verdicts[key]) != 0 {
@@ -882,24 +883,24 @@ func Summarize(model map[string]any) string {
 // the gaps.
 func Describe(model map[string]any) string {
 	lines := []string{Summarize(model)}
-	for _, row := range anyList(model["checks"]) {
-		check := anyMap(row)
+	for _, row := range jsonx.List(model["checks"]) {
+		check := jsonx.Map(row)
 		lines = append(lines, fmt.Sprintf("  %-5s %s: %s", pyfmt.Text(check["verdict"]), pyfmt.Text(check["id"]), pyfmt.Text(check["detail"])))
 	}
-	for _, subsystem := range sortedStringKeys(anyMap(model["coverage"])) {
-		row := anyMap(anyMap(model["coverage"])[subsystem])
+	for _, subsystem := range sortedStringKeys(jsonx.Map(model["coverage"])) {
+		row := jsonx.Map(jsonx.Map(model["coverage"])[subsystem])
 		var channels []string
 		for _, key := range InternalKeys {
-			names := stringList(row[key])
+			names := jsonx.Texts(row[key])
 			if len(names) == 0 {
 				continue
 			}
 			channels = append(channels, fmt.Sprintf("%s[%s]", plural(len(names), singular(key), key), brief(names, 8)))
 		}
 		lines = append(lines, fmt.Sprintf("  %-14s %3d authorities  %3d gates  %s",
-			subsystem, len(stringList(row["entries"])), len(stringList(row["gates"])), strings.Join(channels, ", ")))
+			subsystem, len(jsonx.Texts(row["entries"])), len(jsonx.Texts(row["gates"])), strings.Join(channels, ", ")))
 	}
-	for _, gap := range stringList(model["gaps"]) {
+	for _, gap := range jsonx.Texts(model["gaps"]) {
 		lines = append(lines, fmt.Sprintf("  gap   %s", gap))
 	}
 	return strings.Join(lines, "\n")
@@ -913,12 +914,12 @@ func cell(text string) string {
 // internalCell is the internal process behind one authority, with anything
 // missing shouted.
 func internalCell(row map[string]any) string {
-	resolution := anyMap(row["resolution"])
-	present := anyMap(resolution["present"])
-	missing := anyMap(resolution["missing"])
+	resolution := jsonx.Map(row["resolution"])
+	present := jsonx.Map(resolution["present"])
+	missing := jsonx.Map(resolution["missing"])
 	var parts []string
 	for _, key := range InternalKeys {
-		names := stringList(present[key])
+		names := jsonx.Texts(present[key])
 		if len(names) == 0 {
 			continue
 		}
@@ -933,7 +934,7 @@ func internalCell(row map[string]any) string {
 		parts = append(parts, fmt.Sprintf("%s: %s%s", singular(key), strings.Join(shown, ", "), more))
 	}
 	for _, key := range InternalKeys {
-		names := stringList(missing[key])
+		names := jsonx.Texts(missing[key])
 		if len(names) == 0 {
 			continue
 		}
@@ -949,8 +950,8 @@ func internalCell(row map[string]any) string {
 // RenderMarkdown is the committed page: `fab references --out
 // docs/references.md` writes exactly this.
 func RenderMarkdown(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	verdicts := anyMap(totals["verdicts"])
+	totals := jsonx.Map(model["totals"])
+	verdicts := jsonx.Map(totals["verdicts"])
 	lines := []string{
 		"# Reference architectures, and where this tool enforces them",
 		"",
@@ -1010,9 +1011,9 @@ func RenderMarkdown(model map[string]any) string {
 		"|---|---|---|---|",
 	)
 	tracked := []map[string]any{}
-	for _, row := range anyList(model["entries"]) {
-		entry := anyMap(row)
-		if len(stringList(entry["history"])) > 0 {
+	for _, row := range jsonx.List(model["entries"]) {
+		entry := jsonx.Map(row)
+		if len(jsonx.Texts(entry["history"])) > 0 {
 			tracked = append(tracked, entry)
 		}
 	}
@@ -1022,8 +1023,8 @@ func RenderMarkdown(model map[string]any) string {
 			pinned = fmt.Sprintf("`%s`", cell(pyfmt.Text(entry["version_seen"])))
 		}
 		var trail []string
-		for _, h := range anyList(entry["history"]) {
-			row := anyMap(h)
+		for _, h := range jsonx.List(entry["history"]) {
+			row := jsonx.Map(h)
 			version := pyfmt.Text(row["version_seen"])
 			if version == "" {
 				version = "unpinned"
@@ -1031,7 +1032,7 @@ func RenderMarkdown(model map[string]any) string {
 			trail = append(trail, fmt.Sprintf("%s: `%s` — %s", pyfmt.Text(row["date"]), cell(version), cell(pyfmt.Text(row["note"]))))
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | %s |",
-			cell(pyfmt.Text(entry["id"])), pinned, pyfmt.Text(anyMap(anyList(entry["history"])[0])["date"]), strings.Join(trail, "<br>")))
+			cell(pyfmt.Text(entry["id"])), pinned, pyfmt.Text(jsonx.Map(jsonx.List(entry["history"])[0])["date"]), strings.Join(trail, "<br>")))
 	}
 	if len(tracked) == 0 {
 		lines = append(lines, "| — | — | — | _no pin recorded yet: every authority is `unpinned`_ |")
@@ -1044,8 +1045,8 @@ func RenderMarkdown(model map[string]any) string {
 		"## Gaps: cited authority, no enforcement",
 		"",
 	)
-	if len(stringList(model["gaps"])) > 0 {
-		for _, gap := range stringList(model["gaps"]) {
+	if len(jsonx.Texts(model["gaps"])) > 0 {
+		for _, gap := range jsonx.Texts(model["gaps"]) {
 			lines = append(lines, "- "+gap)
 		}
 	} else {
@@ -1058,27 +1059,27 @@ func RenderMarkdown(model map[string]any) string {
 		"",
 	)
 	byID := map[string]map[string]any{}
-	for _, row := range anyList(model["entries"]) {
-		entry := anyMap(row)
+	for _, row := range jsonx.List(model["entries"]) {
+		entry := jsonx.Map(row)
 		byID[pyfmt.Text(entry["id"])] = entry
 	}
-	for _, subsystem := range sortedStringKeys(anyMap(model["coverage"])) {
-		row := anyMap(anyMap(model["coverage"])[subsystem])
+	for _, subsystem := range sortedStringKeys(jsonx.Map(model["coverage"])) {
+		row := jsonx.Map(jsonx.Map(model["coverage"])[subsystem])
 		lines = append(lines,
 			fmt.Sprintf("## %s", subsystem),
 			"",
 			fmt.Sprintf("%s; %s, %s, %s, %s, %s.",
-				plural(len(stringList(row["entries"])), "authority", "authorities"),
-				plural(len(stringList(row["gates"])), "gate", "gates"),
-				plural(len(stringList(row["probes"])), "probe", "probes"),
-				plural(len(stringList(row["benches"])), "bench", "benches"),
-				plural(len(stringList(row["docs"])), "doc", "docs"),
-				plural(len(stringList(row["runbooks"])), "runbook", "runbooks")),
+				plural(len(jsonx.Texts(row["entries"])), "authority", "authorities"),
+				plural(len(jsonx.Texts(row["gates"])), "gate", "gates"),
+				plural(len(jsonx.Texts(row["probes"])), "probe", "probes"),
+				plural(len(jsonx.Texts(row["benches"])), "bench", "benches"),
+				plural(len(jsonx.Texts(row["docs"])), "doc", "docs"),
+				plural(len(jsonx.Texts(row["runbooks"])), "runbook", "runbooks")),
 			"",
 			"| authority | kind | pinned | fetch | the claim it makes | enforced by |",
 			"|---|---|---|---|---|---|",
 		)
-		for _, name := range stringList(row["entries"]) {
+		for _, name := range jsonx.Texts(row["entries"]) {
 			entry := byID[name]
 			pinned := "_unpinned_"
 			if truthy(entry["version_seen"]) {
@@ -1093,29 +1094,29 @@ func RenderMarkdown(model map[string]any) string {
 		lines = append(lines, "")
 	}
 	lines = append(lines, "## Gates with no external authority", "")
-	if len(stringList(model["uncited_gates"])) > 0 {
+	if len(jsonx.Texts(model["uncited_gates"])) > 0 {
 		lines = append(lines,
 			fmt.Sprintf("%d gate(s) judge a measurement no authority on this page cites. They are not wrong; they are unfalsifiable by a document, which is the kind of threshold that quietly becomes taste:",
-				len(stringList(model["uncited_gates"]))),
+				len(jsonx.Texts(model["uncited_gates"]))),
 			"")
-		for _, name := range stringList(model["uncited_gates"]) {
+		for _, name := range jsonx.Texts(model["uncited_gates"]) {
 			lines = append(lines, fmt.Sprintf("- `%s`", name))
 		}
 	} else {
 		lines = append(lines, "None: every gate in `config/gates.json` is cited by at least one authority.")
 	}
 	lines = append(lines, "", "## Pinned by an operator", "")
-	if len(stringList(model["pinned"])) > 0 {
-		names := make([]string, 0, len(stringList(model["pinned"])))
-		for _, name := range stringList(model["pinned"]) {
+	if len(jsonx.Texts(model["pinned"])) > 0 {
+		names := make([]string, 0, len(jsonx.Texts(model["pinned"])))
+		for _, name := range jsonx.Texts(model["pinned"]) {
 			names = append(names, fmt.Sprintf("`%s`", name))
 		}
 		lines = append(lines,
 			fmt.Sprintf("%d of %d authorities carry a version a human read (`version_seen`, `checked_on`): %s.",
-				len(stringList(model["pinned"])), pyfmt.ToInt(totals["entries"]), strings.Join(names, ", ")),
+				len(jsonx.Texts(model["pinned"])), pyfmt.ToInt(totals["entries"]), strings.Join(names, ", ")),
 			"",
 			fmt.Sprintf("The other %d are `unpinned`: `--check` reports what the source says, and a human decides whether the repo agrees.",
-				len(stringList(model["unchecked"]))))
+				len(jsonx.Texts(model["unchecked"]))))
 	} else {
 		lines = append(lines, fmt.Sprintf("No authority is pinned yet: all %d report `unpinned` after a fetch. Read `fab references --check`, then record the versions you agree with.",
 			pyfmt.ToInt(totals["entries"])))
@@ -1158,24 +1159,6 @@ func joinPath(base, name string) string {
 	return base + "/" + name
 }
 
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
-}
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func stringList(v any) []string {
-	out := []string{}
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
-}
-
 func toAny[V any](strs []V) []any {
 	out := make([]any, 0, len(strs))
 	for _, s := range strs {
@@ -1186,6 +1169,15 @@ func toAny[V any](strs []V) []any {
 
 // pyInt is Python's isinstance(x, int) and not isinstance(x, bool), for a
 // decoded payload where integers are json.Number.
+// anyRows maps a []map[string]any to []any for embedding as a JSON array.
+func anyRows(rows []map[string]any) []any {
+	out := make([]any, len(rows))
+	for i, r := range rows {
+		out[i] = r
+	}
+	return out
+}
+
 func pyInt(v any) (int, bool) {
 	switch t := v.(type) {
 	case int:

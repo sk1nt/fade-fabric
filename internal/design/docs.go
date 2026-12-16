@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/spec"
@@ -63,7 +64,7 @@ func SSoTStamp(revision int, inputs map[string][]byte) SSoT {
 // path. A missing input is a refusal, not a silent gap: a document may not be
 // rendered from a hole in the SSoT.
 func LoadSSoT(referencesPath string, inputPaths ...string) (SSoT, error) {
-	refs := anyMap(decodeFile(referencesPath))
+	refs := jsonx.Map(decodeFile(referencesPath))
 	if refs == nil {
 		return SSoT{}, &spec.Error{Msg: fmt.Sprintf("missing file: %s", referencesPath)}
 	}
@@ -101,7 +102,7 @@ func decodeFile(path string) any {
 // summary and the assumptions block. It refuses a sheet with no assumptions -
 // the same convention Load pins for the request.
 func BuildHLD(model map[string]any, s SSoT, overlay, gatesRaw, nosRaw, refsRaw map[string]any) (map[string]any, error) {
-	assumptions := anyMap(model["assumptions"])
+	assumptions := jsonx.Map(model["assumptions"])
 	var missing []string
 	for _, key := range AssumptionKeys {
 		v := assumptions[key]
@@ -112,8 +113,8 @@ func BuildHLD(model map[string]any, s SSoT, overlay, gatesRaw, nosRaw, refsRaw m
 	if len(missing) > 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("hld: assumptions block is missing %s - a design without stated assumptions invents watts", strings.Join(missing, ", "))}
 	}
-	bom := anyMap(model["bom"])
-	underlay := anyMap(model["underlay"])
+	bom := jsonx.Map(model["bom"])
+	underlay := jsonx.Map(model["underlay"])
 	nodes := pyfmt.ToInt(bom["nodes"])
 	leafRadix := pyfmt.ToInt(underlay["leaf_radix"])
 	spineRadix := pyfmt.ToInt(orAny(underlay["spine_radix"], leafRadix))
@@ -149,17 +150,17 @@ func overlayIntent(overlay map[string]any) map[string]any {
 	if overlay == nil {
 		return map[string]any{}
 	}
-	underlay := anyMap(overlay["underlay"])
-	vxlan := anyMap(overlay["vxlan"])
+	underlay := jsonx.Map(overlay["underlay"])
+	vxlan := jsonx.Map(overlay["vxlan"])
 	tenants := []any{}
-	for _, row := range anyList(overlay["tenants"]) {
-		tenant := anyMap(row)
+	for _, row := range jsonx.List(overlay["tenants"]) {
+		tenant := jsonx.Map(row)
 		if tenant == nil {
 			continue
 		}
 		vnis := []any{}
-		for _, vni := range anyList(tenant["vnis"]) {
-			row := anyMap(vni)
+		for _, vni := range jsonx.List(tenant["vnis"]) {
+			row := jsonx.Map(vni)
 			if row == nil {
 				continue
 			}
@@ -185,7 +186,7 @@ func overlayIntent(overlay map[string]any) map[string]any {
 func softwareMatrix(nosRaw, refsRaw map[string]any) map[string]any {
 	vendors := []string{}
 	if nosRaw != nil {
-		if block := anyMap(nosRaw["vendors"]); block != nil {
+		if block := jsonx.Map(nosRaw["vendors"]); block != nil {
 			for vendor := range block {
 				vendors = append(vendors, vendor)
 			}
@@ -194,13 +195,13 @@ func softwareMatrix(nosRaw, refsRaw map[string]any) map[string]any {
 	sort.Strings(vendors)
 	authorities := []any{}
 	if refsRaw != nil {
-		for _, row := range anyList(refsRaw["entries"]) {
-			entry := anyMap(row)
+		for _, row := range jsonx.List(refsRaw["entries"]) {
+			entry := jsonx.Map(row)
 			if entry == nil {
 				continue
 			}
 			has := false
-			for _, sub := range stringList(entry["subsystems"]) {
+			for _, sub := range jsonx.Texts(entry["subsystems"]) {
 				if sub == "software" {
 					has = true
 				}
@@ -221,10 +222,10 @@ func gateProfiles(gatesRaw map[string]any) []any {
 	if gatesRaw == nil {
 		return rows
 	}
-	profiles := anyMap(gatesRaw["profiles"])
+	profiles := jsonx.Map(gatesRaw["profiles"])
 	severityOf := map[string]string{}
-	for _, row := range anyList(gatesRaw["gates"]) {
-		gate := anyMap(row)
+	for _, row := range jsonx.List(gatesRaw["gates"]) {
+		gate := jsonx.Map(row)
 		if gate == nil {
 			continue
 		}
@@ -236,7 +237,7 @@ func gateProfiles(gatesRaw map[string]any) []any {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		ids := stringList(profiles[name])
+		ids := jsonx.Texts(profiles[name])
 		counts := map[string]int{}
 		for _, id := range ids {
 			counts[severityOf[id]]++
@@ -253,8 +254,8 @@ func gateProfiles(gatesRaw map[string]any) []any {
 // radix, the NIC/GPU rail mapping, the overlay config snippets, and the
 // bench/verify plan with the gate ids each phase must turn green.
 func BuildLLD(model map[string]any, s SSoT, overlay, gatesRaw map[string]any) (map[string]any, error) {
-	bom := anyMap(model["bom"])
-	node := anyMap(model["node"])
+	bom := jsonx.Map(model["bom"])
+	node := jsonx.Map(model["node"])
 	perRack := pyfmt.ToInt(bom["nodes_per_rack"])
 	gpus := pyfmt.ToInt(node["gpus"])
 	nics := pyfmt.ToInt(node["nics"])
@@ -276,7 +277,7 @@ func BuildLLD(model map[string]any, s SSoT, overlay, gatesRaw map[string]any) (m
 		"verify":   verifyPlan(gatesRaw),
 		"bom":      bom,
 		"node":     node,
-		"underlay": anyMap(model["underlay"]),
+		"underlay": jsonx.Map(model["underlay"]),
 	}, nil
 }
 
@@ -307,17 +308,17 @@ func bdf(rack, bus, dev, fn int) string {
 
 func configSnippets(overlay map[string]any) []any {
 	rows := []any{}
-	anycast := pyfmt.Text(anyMap(orAny(overlay["vxlan"], map[string]any{}))["anycast_mac"])
-	mtu := pyfmt.ToInt(anyMap(orAny(overlay["underlay"], map[string]any{}))["mtu_min"])
-	ecmp := pyfmt.ToInt(anyMap(orAny(overlay["underlay"], map[string]any{}))["ecmp_min"])
-	for _, row := range anyList(orAny(overlay["tenants"], []any{})) {
-		tenant := anyMap(row)
+	anycast := pyfmt.Text(jsonx.Map(orAny(overlay["vxlan"], map[string]any{}))["anycast_mac"])
+	mtu := pyfmt.ToInt(jsonx.Map(orAny(overlay["underlay"], map[string]any{}))["mtu_min"])
+	ecmp := pyfmt.ToInt(jsonx.Map(orAny(overlay["underlay"], map[string]any{}))["ecmp_min"])
+	for _, row := range jsonx.List(orAny(overlay["tenants"], []any{})) {
+		tenant := jsonx.Map(row)
 		if tenant == nil {
 			continue
 		}
 		vnis := []string{}
-		for _, vni := range anyList(tenant["vnis"]) {
-			vnis = append(vnis, pyfmt.Text(anyMap(vni)["vni"]))
+		for _, vni := range jsonx.List(tenant["vnis"]) {
+			vnis = append(vnis, pyfmt.Text(jsonx.Map(vni)["vni"]))
 		}
 		rows = append(rows, map[string]any{
 			"tenant": pyfmt.Text(tenant["name"]), "vrf": pyfmt.Text(tenant["vrf"]),
@@ -331,7 +332,7 @@ func verifyPlan(gatesRaw map[string]any) []any {
 	if gatesRaw == nil {
 		return []any{}
 	}
-	profiles := anyMap(gatesRaw["profiles"])
+	profiles := jsonx.Map(gatesRaw["profiles"])
 	bench := map[string]string{
 		"gpu-node": "fab bench --bench nccl",
 		"vtep":     "fab bench --bench overlay",
@@ -340,7 +341,7 @@ func verifyPlan(gatesRaw map[string]any) []any {
 	}
 	rows := []any{}
 	for _, name := range []string{"gpu-node", "vtep", "tenant", "switch"} {
-		ids := stringList(profiles[name])
+		ids := jsonx.Texts(profiles[name])
 		if len(ids) == 0 {
 			continue
 		}
@@ -367,8 +368,8 @@ func RenderHLD(doc map[string]any, timestamp string) string {
 		"| quantity | value |",
 		"| --- | --- |",
 	)
-	fabric := anyMap(doc["fabric"])
-	tiers := anyMap(doc["tiers"])
+	fabric := jsonx.Map(doc["fabric"])
+	tiers := jsonx.Map(doc["tiers"])
 	lines = append(lines,
 		fmt.Sprintf("| Nodes | %s |", commaInt(pyfmt.ToInt(fabric["nodes"]))),
 		fmt.Sprintf("| Rails | %d |", pyfmt.ToInt(fabric["rails"])),
@@ -384,12 +385,12 @@ func RenderHLD(doc map[string]any, timestamp string) string {
 	lines = append(lines, overlaySection(doc)...)
 	lines = append(lines, softwareSection(doc)...)
 	lines = append(lines, gateSection(doc)...)
-	lines = append(lines, assumptionSection(anyMap(doc["assumptions"]))...)
+	lines = append(lines, assumptionSection(jsonx.Map(doc["assumptions"]))...)
 	return strings.Join(lines, "\n")
 }
 
 func overlaySection(doc map[string]any) []string {
-	overlay := anyMap(doc["overlay"])
+	overlay := jsonx.Map(doc["overlay"])
 	lines := []string{
 		"## Overlay and tenancy intent",
 		"",
@@ -401,11 +402,11 @@ func overlaySection(doc map[string]any) []string {
 		"| tenant | VRF | RD | expected VTEPs | VNIs |",
 		"| --- | --- | --- | --- | --- |",
 	}
-	for _, row := range anyList(overlay["tenants"]) {
-		tenant := anyMap(row)
+	for _, row := range jsonx.List(overlay["tenants"]) {
+		tenant := jsonx.Map(row)
 		vnis := []string{}
-		for _, vni := range anyList(tenant["vnis"]) {
-			row := anyMap(vni)
+		for _, vni := range jsonx.List(tenant["vnis"]) {
+			row := jsonx.Map(vni)
 			vnis = append(vnis, fmt.Sprintf("%s/%s", pyfmt.Text(row["vni"]), pyfmt.Text(row["role"])))
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | `%s` | `%s` | %d | %s |",
@@ -417,8 +418,8 @@ func overlaySection(doc map[string]any) []string {
 }
 
 func softwareSection(doc map[string]any) []string {
-	software := anyMap(doc["software"])
-	vendors := stringList(software["vendors"])
+	software := jsonx.Map(doc["software"])
+	vendors := jsonx.Texts(software["vendors"])
 	lines := []string{
 		"## Software matrix",
 		"",
@@ -427,8 +428,8 @@ func softwareSection(doc map[string]any) []string {
 		"| authority | publisher |",
 		"| --- | --- |",
 	}
-	for _, row := range anyList(software["authorities"]) {
-		entry := anyMap(row)
+	for _, row := range jsonx.List(software["authorities"]) {
+		entry := jsonx.Map(row)
 		lines = append(lines, fmt.Sprintf("| [%s](%s) | %s |", pyfmt.Text(entry["title"]), pyfmt.Text(entry["url"]), pyfmt.Text(entry["publisher"])))
 	}
 	lines = append(lines, "")
@@ -442,8 +443,8 @@ func gateSection(doc map[string]any) []string {
 		"| profile | gates | block | warn | degrade |",
 		"| --- | --- | --- | --- | --- |",
 	}
-	for _, row := range anyList(doc["gate_profiles"]) {
-		profile := anyMap(row)
+	for _, row := range jsonx.List(doc["gate_profiles"]) {
+		profile := jsonx.Map(row)
 		lines = append(lines, fmt.Sprintf("| `%s` | %d | %d | %d | %d |",
 			pyfmt.Text(profile["profile"]), pyfmt.ToInt(profile["gates"]),
 			pyfmt.ToInt(profile["block"]), pyfmt.ToInt(profile["warn"]), pyfmt.ToInt(profile["degrade"])))
@@ -456,7 +457,7 @@ func gateSection(doc map[string]any) []string {
 // RenderHLD: the timestamp is opt-in.
 func RenderLLD(doc map[string]any, timestamp string) string {
 	lines := versionHeader(doc, timestamp)
-	placement := anyMap(doc["placement"])
+	placement := jsonx.Map(doc["placement"])
 	lines = append(lines,
 		"",
 		fmt.Sprintf("# %s - low-level design", pyfmt.Text(doc["title"])),
@@ -470,21 +471,21 @@ func RenderLLD(doc map[string]any, timestamp string) string {
 		"| slot | gpu | BDF | PCIe switch | nic | BDF | rail |",
 		"| --- | --- | --- | --- | --- | --- | --- |",
 	)
-	for index, row := range anyList(placement["rack"]) {
-		node := anyMap(row)
-		gpuRows := anyList(node["gpus"])
-		nicRows := anyList(node["nics"])
+	for index, row := range jsonx.List(placement["rack"]) {
+		node := jsonx.Map(row)
+		gpuRows := jsonx.List(node["gpus"])
+		nicRows := jsonx.List(node["nics"])
 		for gpu := range gpuRows {
-			g := anyMap(gpuRows[gpu])
-			nic := anyMap(nicRows[gpu])
+			g := jsonx.Map(gpuRows[gpu])
+			nic := jsonx.Map(nicRows[gpu])
 			lines = append(lines, fmt.Sprintf("| %d | %d | `%s` | %d | %d | `%s` | %d |",
 				index, pyfmt.ToInt(g["gpu"]), pyfmt.Text(g["bdf"]), pyfmt.ToInt(g["pcie_switch"]),
 				pyfmt.ToInt(nic["nic"]), pyfmt.Text(nic["bdf"]), pyfmt.ToInt(nic["rail"])))
 		}
 	}
 	lines = append(lines, "", "## Config snippets", "")
-	for _, row := range anyList(doc["config"]) {
-		snippet := anyMap(row)
+	for _, row := range jsonx.List(doc["config"]) {
+		snippet := jsonx.Map(row)
 		lines = append(lines,
 			fmt.Sprintf("### %s (`%s`)", pyfmt.Text(snippet["tenant"]), pyfmt.Text(snippet["vrf"])),
 			"",
@@ -493,14 +494,14 @@ func RenderLLD(doc map[string]any, timestamp string) string {
 			fmt.Sprintf("anycast-gw mac %s", pyfmt.Text(snippet["anycast_mac"])),
 			fmt.Sprintf("ecmp minimum-paths %d", pyfmt.ToInt(snippet["ecmp_min"])),
 		)
-		for _, vni := range stringList(snippet["vnis"]) {
+		for _, vni := range jsonx.Texts(snippet["vnis"]) {
 			lines = append(lines, fmt.Sprintf("vxlan vni %s", vni))
 		}
 		lines = append(lines, "```", "")
 	}
 	lines = append(lines, "## Bench and verify plan", "", "| phase | command | gates |", "| --- | --- | --- |")
-	for _, row := range anyList(doc["verify"]) {
-		plan := anyMap(row)
+	for _, row := range jsonx.List(doc["verify"]) {
+		plan := jsonx.Map(row)
 		lines = append(lines, fmt.Sprintf("| `%s` | `%s` | %s |",
 			pyfmt.Text(plan["profile"]), pyfmt.Text(plan["command"]), gateList(plan["gates"])))
 	}
@@ -509,7 +510,7 @@ func RenderLLD(doc map[string]any, timestamp string) string {
 }
 
 func gateList(v any) string {
-	ids := stringList(v)
+	ids := jsonx.Texts(v)
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
 		out = append(out, "`"+id+"`")
@@ -520,7 +521,7 @@ func gateList(v any) string {
 // versionHeader is the shared version block: schema suffix, SSoT revision and
 // content hash, and the timestamp only when one was asked for.
 func versionHeader(doc map[string]any, timestamp string) []string {
-	s := anyMap(doc["ssot"])
+	s := jsonx.Map(doc["ssot"])
 	line := fmt.Sprintf("<!-- %s | ssot rev %d | sha256 %s", pyfmt.Text(doc["schema"]), pyfmt.ToInt(s["revision"]), pyfmt.Text(s["hash"]))
 	if timestamp != "" {
 		line += " | generated " + timestamp

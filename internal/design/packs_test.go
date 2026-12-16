@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/practices"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -75,13 +76,13 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 		t.Fatalf("revision %d is not >= 1", rev)
 	}
 
-	sources := anyMap(doc["sources"])
+	sources := jsonx.Map(doc["sources"])
 	if len(sources) == 0 {
 		t.Fatal("profiles.json cites no sources")
 	}
 	sourceIDs := map[string]bool{}
 	for id, source := range sources {
-		row := anyMap(source)
+		row := jsonx.Map(source)
 		if row == nil {
 			t.Fatalf("source %s is not an object", id)
 		}
@@ -92,18 +93,18 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 	}
 
 	families := map[string]bool{}
-	for _, family := range stringList(doc["families"]) {
+	for _, family := range jsonx.Texts(doc["families"]) {
 		families[family] = true
 	}
 	defined := gateIDs(gatesPath)
 
-	rows := anyList(doc["profiles"])
+	rows := jsonx.List(doc["profiles"])
 	if len(rows) == 0 {
 		t.Fatal("profiles.json lists no profiles")
 	}
 	cited := map[string]bool{}
 	for _, pr := range rows {
-		row := anyMap(pr)
+		row := jsonx.Map(pr)
 		if row == nil {
 			t.Fatal("a profile row is not an object")
 		}
@@ -115,7 +116,7 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 		if confidence != "stated" && confidence != "inferred" {
 			t.Fatalf("%s: confidence %q is not stated or inferred", id, confidence)
 		}
-		refs := stringList(row["source_ids"])
+		refs := jsonx.Texts(row["source_ids"])
 		if len(refs) == 0 {
 			t.Fatalf("%s cites no sources", id)
 		}
@@ -124,7 +125,7 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 				t.Fatalf("%s cites source %s, which is not in the registry", id, ref)
 			}
 		}
-		gates := stringList(row["gates"])
+		gates := jsonx.Texts(row["gates"])
 		for _, gate := range gates {
 			if !defined[gate] {
 				t.Fatalf("%s cites gate %s, which config/gates.json does not define", id, gate)
@@ -136,7 +137,7 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 	// The amd-instinct profile is what a run evaluates: it must cover every
 	// gate the pack cites and every gate the ratification contract promises.
 	raw := decodeJSONFile(t, gatesPath)
-	profileIDs := stringList(anyMap(raw["profiles"])["amd-instinct"])
+	profileIDs := jsonx.Texts(jsonx.Map(raw["profiles"])["amd-instinct"])
 	if len(profileIDs) == 0 {
 		t.Fatal("the amd-instinct profile is empty, so verify measures nothing")
 	}
@@ -303,7 +304,7 @@ func TestOCIFrontendInvariants(t *testing.T) {
 		t.Fatalf("build %s: %v", ociPath, err)
 	}
 
-	bom := anyMap(model["bom"])
+	bom := jsonx.Map(model["bom"])
 	for _, tc := range []struct {
 		key  string
 		want int
@@ -322,12 +323,12 @@ func TestOCIFrontendInvariants(t *testing.T) {
 	// Every gate the sheet promises as a service SLA is in the profile the
 	// site is commissioned with.
 	promised := map[string]bool{}
-	for _, service := range anyList(model["services"]) {
-		row := anyMap(service)
+	for _, service := range jsonx.List(model["services"]) {
+		row := jsonx.Map(service)
 		if row == nil {
 			t.Fatal("a service row is not an object")
 		}
-		for _, gate := range stringList(row["gates"]) {
+		for _, gate := range jsonx.Texts(row["gates"]) {
 			promised[gate] = true
 		}
 	}
@@ -336,7 +337,7 @@ func TestOCIFrontendInvariants(t *testing.T) {
 	}
 	raw := decodeJSONFile(t, gatesPath)
 	profile := map[string]bool{}
-	for _, gate := range stringList(anyMap(raw["profiles"])["oci-frontend"]) {
+	for _, gate := range jsonx.Texts(jsonx.Map(raw["profiles"])["oci-frontend"]) {
 		profile[gate] = true
 	}
 	for gate := range promised {
@@ -348,14 +349,14 @@ func TestOCIFrontendInvariants(t *testing.T) {
 	// Every practice the sheet cites resolves in the catalog, and the catalog
 	// itself has no gaps.
 	cited := 0
-	for _, layer := range anyList(model["layers"]) {
-		row := anyMap(layer)
+	for _, layer := range jsonx.List(model["layers"]) {
+		row := jsonx.Map(layer)
 		if row == nil {
 			t.Fatal("a layer row is not an object")
 		}
-		ids := stringList(row["practices"])
+		ids := jsonx.Texts(row["practices"])
 		cited += len(ids)
-		if missing := stringList(row["missing"]); len(missing) > 0 {
+		if missing := jsonx.Texts(row["missing"]); len(missing) > 0 {
 			t.Fatalf("layer %s cites practices that do not resolve: %s", pyfmt.Text(row["id"]), strings.Join(missing, ", "))
 		}
 	}
@@ -370,7 +371,7 @@ func TestOCIFrontendInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build catalog: %v", err)
 	}
-	if gaps := anyList(catalog["gaps"]); len(gaps) > 0 {
+	if gaps := jsonx.List(catalog["gaps"]); len(gaps) > 0 {
 		t.Fatalf("the practice catalog has %d gaps", len(gaps))
 	}
 

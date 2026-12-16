@@ -34,6 +34,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/gates"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -156,10 +157,10 @@ func LoadScope(packageDir string) (map[string]any, error) {
 
 // RenderScopeMarkdown is the page a human reads, signs, and forwards.
 func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error) {
-	items := anyList(checklist["items"])
+	items := jsonx.List(checklist["items"])
 	var required []map[string]any
 	for _, item := range items {
-		row := anyMap(item)
+		row := jsonx.Map(item)
 		if !rowHas(row, "required") || truthy(row["required"]) {
 			required = append(required, row)
 		}
@@ -174,9 +175,9 @@ func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error
 		pyfmt.Text(scope["description"]),
 		"",
 		fmt.Sprintf("- fabric: `%s`", pyfmt.Text(scope["fabric"])),
-		fmt.Sprintf("- targets in scope (%d): %s", len(anyList(scope["targets"])), strings.Join(textList(scope["targets"]), ", ")),
+		fmt.Sprintf("- targets in scope (%d): %s", len(jsonx.List(scope["targets"])), strings.Join(jsonx.Texts(scope["targets"]), ", ")),
 		fmt.Sprintf("- gate profile: `%s`  (%d gates must pass, %d must not skip)",
-			pyfmt.Text(scope["gates_profile"]), len(anyList(accept["must_pass"])), len(anyList(accept["must_not_skip"]))),
+			pyfmt.Text(scope["gates_profile"]), len(jsonx.List(accept["must_pass"])), len(jsonx.List(accept["must_not_skip"]))),
 		fmt.Sprintf("- burn-in: %d min, %d witness runs", pyfmt.ToInt(scope["burnin_minutes"]), pyfmt.ToInt(scope["witness_runs"])),
 		fmt.Sprintf("- baseline run: `%s`", orDefault(pyfmt.Text(scope["baseline_run"]), "to be established by the first accepted verify")),
 		fmt.Sprintf("- pinned provenance: %s", pinnedText),
@@ -190,12 +191,12 @@ func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error
 		"| - | ---- | ----- | ----- | -------- | ----- |",
 	}
 	for _, item := range items {
-		row := anyMap(item)
-		gateText := strings.Join(textList(row["gates"]), ", ")
+		row := jsonx.Map(item)
+		gateText := strings.Join(jsonx.Texts(row["gates"]), ", ")
 		if gateText == "" {
 			gateText = "-"
 		}
-		evidenceText := strings.Join(textList(row["evidence"]), ", ")
+		evidenceText := strings.Join(jsonx.Texts(row["evidence"]), ", ")
 		if evidenceText == "" {
 			evidenceText = "-"
 		}
@@ -225,7 +226,7 @@ func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error
 // CLI rejects at the first line.
 func RenderHowTo(scope map[string]any) string {
 	site := pyfmt.Text(scope["site"])
-	targets := strings.Join(textList(scope["targets"]), ",")
+	targets := strings.Join(jsonx.Texts(scope["targets"]), ",")
 	if targets == "" {
 		targets = "<targets>"
 	}
@@ -286,9 +287,9 @@ func NewChecklist(items []map[string]any) (map[string]any, error) {
 // MarkItem closes or reopens one checklist item, recording owner, note and
 // evidence. Evidence is deduplicated in the order it was first seen.
 func MarkItem(checklist map[string]any, itemID string, done bool, owner, note string, evidence []string) (map[string]any, error) {
-	items := anyList(checklist["items"])
+	items := jsonx.List(checklist["items"])
 	for _, raw := range items {
-		item := anyMap(raw)
+		item := jsonx.Map(raw)
 		if pyfmt.Text(item["id"]) != itemID {
 			continue
 		}
@@ -306,13 +307,13 @@ func MarkItem(checklist map[string]any, itemID string, done bool, owner, note st
 		if len(evidence) > 0 {
 			seen := map[string]bool{}
 			var merged []string
-			for _, name := range append(textList(item["evidence"]), evidence...) {
+			for _, name := range append(jsonx.Texts(item["evidence"]), evidence...) {
 				if !seen[name] {
 					seen[name] = true
 					merged = append(merged, name)
 				}
 			}
-			item["evidence"] = anyOf(merged)
+			item["evidence"] = jsonx.ToAny(merged)
 		}
 		item["changed_at"] = collect.UTCNow()
 		return checklist, nil
@@ -322,12 +323,12 @@ func MarkItem(checklist map[string]any, itemID string, done bool, owner, note st
 
 // ChecklistProgress is the one-screen count of what is closed and what is not.
 func ChecklistProgress(checklist map[string]any) map[string]any {
-	items := anyList(checklist["items"])
+	items := jsonx.List(checklist["items"])
 	var required []map[string]any
 	done, requiredDone := 0, 0
 	var openRequired []string
 	for _, raw := range items {
-		item := anyMap(raw)
+		item := jsonx.Map(raw)
 		isRequired := !rowHas(item, "required") || truthy(item["required"])
 		if isRequired {
 			required = append(required, item)
@@ -349,7 +350,7 @@ func ChecklistProgress(checklist map[string]any) map[string]any {
 		"required":      len(required),
 		"done":          done,
 		"required_done": requiredDone,
-		"open_required": anyOf(openRequired),
+		"open_required": jsonx.ToAny(openRequired),
 	}
 }
 
@@ -416,8 +417,8 @@ func MakeClaim(packageDir, claimant, note, run string, checklist, scope map[stri
 	if root == "" {
 		root = packageDir
 	}
-	for _, raw := range anyList(checklist["items"]) {
-		for _, name := range textList(anyMap(raw)["evidence"]) {
+	for _, raw := range jsonx.List(checklist["items"]) {
+		for _, name := range jsonx.Texts(jsonx.Map(raw)["evidence"]) {
 			path := filepath.Join(root, name)
 			if fileExists(path) {
 				digest, err := SHA256File(path)
@@ -615,7 +616,7 @@ func (v *Verification) ToDict() map[string]any {
 		"verdict":      v.Verdict(),
 		"verified_at":  collect.UTCNow(),
 		"verifier":     verifier,
-		"reasons":      anyOf(reasons),
+		"reasons":      jsonx.ToAny(reasons),
 		"checks":       genericChecks,
 		"scope_sha256": v.Scope["_sha256"],
 	}
@@ -778,7 +779,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 		report := gates.Evaluate(metrics, gateList, pyfmt.Text(scope["gates_profile"]), true, target)
 		byID := map[string]map[string]any{}
 		for _, raw := range report.Gates {
-			row := anyMap(raw)
+			row := jsonx.Map(raw)
 			byID[pyfmt.Text(row["id"])] = row
 		}
 		var failed, skipped []string
@@ -795,8 +796,8 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 		detail := map[string]any{
 			"run":              orMap(collected["runs"])[target],
 			"verdict":          report.Verdict(),
-			"failed":           anyOf(failed),
-			"skipped_required": anyOf(skipped),
+			"failed":           jsonx.ToAny(failed),
+			"skipped_required": jsonx.ToAny(skipped),
 			"summary":          report.Summary,
 		}
 		switch {
@@ -824,7 +825,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 			}
 		}
 		sort.Strings(bad)
-		detail := any(anyOf(bad))
+		detail := any(jsonx.ToAny(bad))
 		if len(bad) == 0 {
 			detail = "no acceptance-critical overlay check failed"
 		}
@@ -835,7 +836,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 		}
 	}
 
-	benchAccept := anyList(accept["bench"])
+	benchAccept := jsonx.List(accept["bench"])
 	if len(benchAccept) > 0 && opts.BenchRunner != nil {
 		runs := pyfmt.ToInt(scope["witness_runs"])
 		if runs == 0 {
@@ -911,7 +912,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 
 func checklistVerdict(checklist map[string]any) map[string]any {
 	progress := ChecklistProgress(checklist)
-	open := textList(progress["open_required"])
+	open := jsonx.Texts(progress["open_required"])
 	if len(open) > 0 {
 		return map[string]any{
 			"verdict":       "incomplete",
@@ -932,7 +933,7 @@ func benchVerdict(samples []map[string]any, acceptRows []any, witnessRuns int, b
 	}
 	var problems []string
 	for _, raw := range acceptRows {
-		row := anyMap(raw)
+		row := jsonx.Map(raw)
 		metric := pyfmt.Text(row["metric"])
 		var values []float64
 		complete := true
@@ -1100,15 +1101,15 @@ func verificationMarkdown(payload map[string]any) (string, error) {
 		"| verdict | check | detail |",
 		"| ------- | ----- | ------ |",
 	}
-	for _, raw := range anyList(payload["checks"]) {
-		check := anyMap(raw)
+	for _, raw := range jsonx.List(payload["checks"]) {
+		check := jsonx.Map(raw)
 		detail, err := Brief(check["detail"], 220)
 		if err != nil {
 			return "", err
 		}
 		lines = append(lines, fmt.Sprintf("| %s | %s | %s |", pyfmt.Text(check["verdict"]), pyfmt.Text(check["check"]), detail))
 	}
-	if reasons := textList(payload["reasons"]); len(reasons) > 0 {
+	if reasons := jsonx.Texts(payload["reasons"]); len(reasons) > 0 {
 		lines = append(lines, "", "## Blocking", "")
 		for _, reason := range reasons {
 			lines = append(lines, "- "+reason)
@@ -1314,13 +1315,6 @@ func dirExists(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-func anyMap(v any) map[string]any {
-	if m, ok := v.(map[string]any); ok {
-		return m
-	}
-	return map[string]any{}
-}
-
 func orMap(v any) map[string]any {
 	m, _ := v.(map[string]any)
 	if m == nil {
@@ -1329,32 +1323,9 @@ func orMap(v any) map[string]any {
 	return m
 }
 
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func anyOf(items []string) []any {
-	out := make([]any, len(items))
-	for i, item := range items {
-		out[i] = item
-	}
-	return out
-}
-
-func textList(v any) []string {
-	var out []string
-	for _, item := range anyList(v) {
-		if s, ok := item.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func textSet(v any) map[string]bool {
 	out := map[string]bool{}
-	for _, s := range textList(v) {
+	for _, s := range jsonx.Texts(v) {
 		out[s] = true
 	}
 	return out

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -120,8 +121,8 @@ func shippedModel(t *testing.T) map[string]any {
 
 func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
-	for _, check := range anyList(model["checks"]) {
-		c := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		c := jsonx.Map(check)
 		if pyfmt.Text(c["id"]) == id {
 			return c
 		}
@@ -142,7 +143,7 @@ func toAnyRows(rows []map[string]any) []any {
 
 func TestShippedCatalogJoinsAndHasNoGaps(t *testing.T) {
 	model := shippedModel(t)
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 	if pyfmt.ToInt(totals["practices"]) < MinPractices {
 		t.Errorf("the catalog floor is a documented claim: %d practices", pyfmt.ToInt(totals["practices"]))
 	}
@@ -152,8 +153,8 @@ func TestShippedCatalogJoinsAndHasNoGaps(t *testing.T) {
 	if pyfmt.ToInt(totals["gates_cited"]) <= 20 {
 		t.Errorf("the catalog must reach most of the gate file: %d", pyfmt.ToInt(totals["gates_cited"]))
 	}
-	for _, check := range anyList(model["checks"]) {
-		c := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		c := jsonx.Map(check)
 		if !pyBool(c["ok"]) {
 			t.Errorf("check %s failed: %s", pyfmt.Text(c["id"]), pyfmt.Text(c["detail"]))
 		}
@@ -166,9 +167,9 @@ func TestShippedCatalogJoinsAndHasNoGaps(t *testing.T) {
 
 func TestEveryGateCitedByTheCatalogExists(t *testing.T) {
 	model := shippedModel(t)
-	for _, row := range anyList(model["entries"]) {
-		r := anyMap(row)
-		missing := textSlice(anyMap(anyMap(r["resolution"])["gates"])["missing"])
+	for _, row := range jsonx.List(model["entries"]) {
+		r := jsonx.Map(row)
+		missing := jsonx.Texts(jsonx.Map(jsonx.Map(r["resolution"])["gates"])["missing"])
 		if len(missing) > 0 {
 			t.Errorf("%s: gates missing: %v", pyfmt.Text(r["id"]), missing)
 		}
@@ -185,8 +186,8 @@ func TestStatusIsComputedFromTheBinding(t *testing.T) {
 	}
 	model := buildAt(t, dir, rows, nil)
 	status := map[string]string{}
-	for _, row := range anyList(model["entries"]) {
-		r := anyMap(row)
+	for _, row := range jsonx.List(model["entries"]) {
+		r := jsonx.Map(row)
 		status[pyfmt.Text(r["id"])] = pyfmt.Text(r["status"])
 	}
 	want := map[string]string{
@@ -199,8 +200,8 @@ func TestStatusIsComputedFromTheBinding(t *testing.T) {
 		}
 	}
 	gaps := map[string]string{}
-	for _, gap := range anyList(model["gaps"]) {
-		g := anyMap(gap)
+	for _, gap := range jsonx.List(model["gaps"]) {
+		g := jsonx.Map(gap)
 		gaps[pyfmt.Text(g["id"])] = pyfmt.Text(g["kind"])
 	}
 	if len(gaps) != 1 || gaps["by-probe-only"] != "none" {
@@ -214,8 +215,8 @@ func TestRenamedGateBecomesAGap(t *testing.T) {
 		[]map[string]any{practiceOver(map[string]any{"enforce": map[string]any{"gates": []any{"topo.gone_away"}}})},
 		[]string{"topo.rail_wiring"})
 	kinds := map[string]bool{}
-	for _, gap := range anyList(model["gaps"]) {
-		g := anyMap(gap)
+	for _, gap := range jsonx.List(model["gaps"]) {
+		g := jsonx.Map(gap)
 		kinds[pyfmt.Text(g["id"])+"/"+pyfmt.Text(g["kind"])] = true
 	}
 	if !kinds["acme-rail/gates"] {
@@ -234,8 +235,8 @@ func TestMovedDocBecomesAGap(t *testing.T) {
 	model := buildAt(t, dir,
 		[]map[string]any{practiceOver(map[string]any{"enforce": map[string]any{"gates": []any{}, "docs": []any{"docs/deleted-page.md"}}})},
 		nil)
-	gaps := anyList(model["gaps"])
-	if len(gaps) == 0 || pyfmt.Text(anyMap(gaps[0])["kind"]) != "docs" {
+	gaps := jsonx.List(model["gaps"])
+	if len(gaps) == 0 || pyfmt.Text(jsonx.Map(gaps[0])["kind"]) != "docs" {
 		t.Fatalf("the moved doc is the gap: %v", gaps)
 	}
 	if pyBool(checkByID(t, model, "join.paths")["ok"]) {
@@ -247,8 +248,8 @@ func TestDanglingAuthorityBecomesAGap(t *testing.T) {
 	dir := t.TempDir()
 	model := buildAt(t, dir,
 		[]map[string]any{practiceOver(map[string]any{"authority": "rfc-9999-not-a-thing"})}, nil)
-	gaps := anyList(model["gaps"])
-	if len(gaps) == 0 || pyfmt.Text(anyMap(gaps[0])["kind"]) != "authority" {
+	gaps := jsonx.List(model["gaps"])
+	if len(gaps) == 0 || pyfmt.Text(jsonx.Map(gaps[0])["kind"]) != "authority" {
 		t.Fatalf("the dangling authority is the gap: %v", gaps)
 	}
 	if pyBool(checkByID(t, model, "join.authorities")["ok"]) {

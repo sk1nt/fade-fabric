@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 )
@@ -62,9 +63,9 @@ func gbps(row map[string]any) *float64 {
 // the box will state.
 func activeNics(topo map[string]any, target string) []any {
 	out := []any{}
-	nics := anyList(anyMap(topo["nics"])[target])
-	for _, row := range anyList(nics) {
-		r := anyMap(row)
+	nics := jsonx.List(jsonx.Map(topo["nics"])[target])
+	for _, row := range jsonx.List(nics) {
+		r := jsonx.Map(row)
 		speed := gbps(r)
 		if speed == nil {
 			continue
@@ -90,7 +91,7 @@ func activeNics(topo map[string]any, target string) []any {
 // neither.
 func accelerator(node map[string]any) map[string]any {
 	for _, kind := range []string{"nvlink", "xgmi"} {
-		row := anyMap(node[kind])
+		row := jsonx.Map(node[kind])
 		if pyfmt.ToInt(row["gpus"]) != 0 {
 			return map[string]any{
 				"kind":       kind,
@@ -105,16 +106,16 @@ func accelerator(node map[string]any) map[string]any {
 
 // node describes one node, only by what this target's artifacts state.
 func node(target spec.Target, artifacts map[string]any) map[string]any {
-	topo := anyMap(artifacts["topo"])
-	overlayModel := anyMap(artifacts["overlay"])
-	dpuModel := anyMap(artifacts["dpu"])
-	tenancyModel := anyMap(artifacts["tenancy"])
-	nodeRow := anyMap(anyMap(topo["nodes"])[target.Name])
-	rails := anyMap(nodeRow["rails"])
+	topo := jsonx.Map(artifacts["topo"])
+	overlayModel := jsonx.Map(artifacts["overlay"])
+	dpuModel := jsonx.Map(artifacts["dpu"])
+	tenancyModel := jsonx.Map(artifacts["tenancy"])
+	nodeRow := jsonx.Map(jsonx.Map(topo["nodes"])[target.Name])
+	rails := jsonx.Map(nodeRow["rails"])
 	nics := activeNics(topo, target.Name)
 	var vtep map[string]any
-	for _, row := range anyList(overlayModel["vteps"]) {
-		r := anyMap(row)
+	for _, row := range jsonx.List(overlayModel["vteps"]) {
+		r := jsonx.Map(row)
 		if pyfmt.Text(r["target"]) == target.Name {
 			vtep = r
 			break
@@ -126,7 +127,7 @@ func node(target spec.Target, artifacts map[string]any) map[string]any {
 	interfaceGbps := 0.0
 	hasNics := false
 	for _, nic := range nics {
-		interfaceGbps += anyMap(nic)["gbps"].(float64)
+		interfaceGbps += jsonx.Map(nic)["gbps"].(float64)
 		hasNics = true
 	}
 	// sum([]) in Python is the int 0, not 0.0, and the artifact must keep that
@@ -144,13 +145,13 @@ func node(target spec.Target, artifacts map[string]any) map[string]any {
 	vnis := []any{}
 	vrfs := []any{}
 	if vtep != nil {
-		vnis = sortedNumeric(anyList(vtep["vnis"]))
-		vrfs = sortedStrings(anyList(vtep["vrfs"]))
+		vnis = sortedNumeric(jsonx.List(vtep["vnis"]))
+		vrfs = sortedStrings(jsonx.List(vtep["vrfs"]))
 	}
 	tenantNames := []string{}
 	seen := map[string]bool{}
-	for _, row := range anyList(tenancyModel["tenants"]) {
-		name := pyfmt.Text(anyMap(row)["name"])
+	for _, row := range jsonx.List(tenancyModel["tenants"]) {
+		name := pyfmt.Text(jsonx.Map(row)["name"])
 		if name != "" && !seen[name] {
 			seen[name] = true
 			tenantNames = append(tenantNames, name)
@@ -183,7 +184,7 @@ func node(target spec.Target, artifacts map[string]any) map[string]any {
 		"vrfs":              vrfs,
 		"vrf":               target.Expect["vrf"],
 		"tenants":           textsToAny(tenantNames),
-		"dpu_devices":       len(anyList(dpuModel["devices"])),
+		"dpu_devices":       len(jsonx.List(dpuModel["devices"])),
 		"switch_ports":      []any{},
 	}
 }
@@ -194,11 +195,11 @@ func node(target spec.Target, artifacts map[string]any) map[string]any {
 func switches(tops []map[string]any, links []any) map[string]any {
 	out := map[string]any{}
 	for _, topo := range tops {
-		captured := firstKey(anyMap(topo["nodes"]))
-		for name, row := range anyMap(topo["switches"]) {
-			entry := anyMap(out[name])
+		captured := firstKey(jsonx.Map(topo["nodes"]))
+		for name, row := range jsonx.Map(topo["switches"]) {
+			entry := jsonx.Map(out[name])
 			if len(entry) == 0 {
-				r := anyMap(row)
+				r := jsonx.Map(row)
 				entry = map[string]any{
 					"name":             name,
 					"status":           getOr(r["status"], "skip"),
@@ -213,25 +214,25 @@ func switches(tops []map[string]any, links []any) map[string]any {
 				}
 				out[name] = entry
 			}
-			capturedBy := anyList(entry["captured_by"])
+			capturedBy := jsonx.List(entry["captured_by"])
 			if captured != "" && !containsText(capturedBy, captured) {
 				entry["captured_by"] = append(capturedBy, captured)
 			}
 		}
 	}
 	for _, link := range links {
-		l := anyMap(link)
-		entry := anyMap(out[pyfmt.Text(l["switch"])])
+		l := jsonx.Map(link)
+		entry := jsonx.Map(out[pyfmt.Text(l["switch"])])
 		if entry == nil {
 			continue
 		}
 		local := pyfmt.Text(l["local"])
-		if local != "" && !containsText(anyList(entry["ports"]), local) {
-			entry["ports"] = append(anyList(entry["ports"]), local)
+		if local != "" && !containsText(jsonx.List(entry["ports"]), local) {
+			entry["ports"] = append(jsonx.List(entry["ports"]), local)
 		}
 		remote := pyfmt.Text(l["remote"])
-		if remote != "" && !containsText(anyList(entry["attached_nodes"]), remote) {
-			entry["attached_nodes"] = append(anyList(entry["attached_nodes"]), remote)
+		if remote != "" && !containsText(jsonx.List(entry["attached_nodes"]), remote) {
+			entry["attached_nodes"] = append(jsonx.List(entry["attached_nodes"]), remote)
 		}
 	}
 	return out
@@ -246,10 +247,10 @@ func overlayUnion(overlays []map[string]any) map[string]any {
 	tenants := map[string]any{}
 	for _, model := range overlays {
 		host := pyfmt.Text(model["host"])
-		for _, vni := range anyList(model["vnis"]) {
-			v := anyMap(vni)
+		for _, vni := range jsonx.List(model["vnis"]) {
+			v := jsonx.Map(vni)
 			key := pyfmt.Text(v["vni"])
-			row := anyMap(vnis[key])
+			row := jsonx.Map(vnis[key])
 			if len(row) == 0 {
 				row = map[string]any{
 					"vni":       v["vni"],
@@ -260,19 +261,19 @@ func overlayUnion(overlays []map[string]any) map[string]any {
 				}
 				vnis[key] = row
 			}
-			for _, vtep := range anyList(v["vteps"]) {
-				if !containsText(anyList(row["vteps"]), pyfmt.Text(vtep)) {
-					row["vteps"] = append(anyList(row["vteps"]), vtep)
+			for _, vtep := range jsonx.List(v["vteps"]) {
+				if !containsText(jsonx.List(row["vteps"]), pyfmt.Text(vtep)) {
+					row["vteps"] = append(jsonx.List(row["vteps"]), vtep)
 				}
 			}
-			if host != "" && !containsText(anyList(row["seen_by"]), host) {
-				row["seen_by"] = append(anyList(row["seen_by"]), host)
+			if host != "" && !containsText(jsonx.List(row["seen_by"]), host) {
+				row["seen_by"] = append(jsonx.List(row["seen_by"]), host)
 			}
 		}
-		for _, vtep := range anyList(model["vteps"]) {
-			v := anyMap(vtep)
+		for _, vtep := range jsonx.List(model["vteps"]) {
+			v := jsonx.Map(vtep)
 			key := pyfmt.Text(v["target"])
-			row := anyMap(vteps[key])
+			row := jsonx.Map(vteps[key])
 			if len(row) == 0 {
 				row = map[string]any{
 					"target":      v["target"],
@@ -285,35 +286,35 @@ func overlayUnion(overlays []map[string]any) map[string]any {
 				}
 				vteps[key] = row
 			}
-			row["vnis"] = sortedNumeric(union(anyList(row["vnis"]), anyList(v["vnis"])))
-			row["vrfs"] = sortedStrings(union(anyList(row["vrfs"]), anyList(v["vrfs"])))
+			row["vnis"] = sortedNumeric(union(jsonx.List(row["vnis"]), jsonx.List(v["vnis"])))
+			row["vrfs"] = sortedStrings(union(jsonx.List(row["vrfs"]), jsonx.List(v["vrfs"])))
 			row["evpn_routes"] = maxInt(pyfmt.ToInt(row["evpn_routes"]), pyfmt.ToInt(v["evpn_routes"]))
 			row["fdb_remote"] = maxInt(pyfmt.ToInt(row["fdb_remote"]), pyfmt.ToInt(v["fdb_remote"]))
 			row["bum_groups"] = maxInt(pyfmt.ToInt(row["bum_groups"]), pyfmt.ToInt(v["bum_groups"]))
 		}
-		for _, tenant := range anyList(model["tenants"]) {
-			t := anyMap(tenant)
+		for _, tenant := range jsonx.List(model["tenants"]) {
+			t := jsonx.Map(tenant)
 			name := pyfmt.Text(t["name"])
 			if name == "" {
 				continue
 			}
-			row := anyMap(tenants[name])
+			row := jsonx.Map(tenants[name])
 			if len(row) == 0 {
 				row = map[string]any{"name": name, "vnis": []any{}, "vteps": []any{}, "seen_by": []any{}}
 				tenants[name] = row
 			}
-			row["vnis"] = sortedNumeric(union(anyList(row["vnis"]), anyList(t["vnis"])))
-			row["vteps"] = sortedStrings(union(anyList(row["vteps"]), anyList(t["vteps"])))
-			if host != "" && !containsText(anyList(row["seen_by"]), host) {
-				row["seen_by"] = append(anyList(row["seen_by"]), host)
+			row["vnis"] = sortedNumeric(union(jsonx.List(row["vnis"]), jsonx.List(t["vnis"])))
+			row["vteps"] = sortedStrings(union(jsonx.List(row["vteps"]), jsonx.List(t["vteps"])))
+			if host != "" && !containsText(jsonx.List(row["seen_by"]), host) {
+				row["seen_by"] = append(jsonx.List(row["seen_by"]), host)
 			}
 		}
 	}
 	rows := []any{}
 	for _, key := range sortedAnyKeys(vnis) {
-		row := anyMap(vnis[key])
-		row["vteps"] = sortedStrings(anyList(row["vteps"]))
-		row["radix"] = len(anyList(row["vteps"]))
+		row := jsonx.Map(vnis[key])
+		row["vteps"] = sortedStrings(jsonx.List(row["vteps"]))
+		row["radix"] = len(jsonx.List(row["vteps"]))
 		rows = append(rows, row)
 	}
 	vtepRows := []any{}
@@ -326,7 +327,7 @@ func overlayUnion(overlays []map[string]any) map[string]any {
 	}
 	maxRadix := 0
 	for _, row := range rows {
-		maxRadix = maxInt(maxRadix, pyfmt.ToInt(anyMap(row)["radix"]))
+		maxRadix = maxInt(maxRadix, pyfmt.ToInt(jsonx.Map(row)["radix"]))
 	}
 	return map[string]any{
 		"vnis":               rows,
@@ -340,11 +341,11 @@ func overlayUnion(overlays []map[string]any) map[string]any {
 func stages(tops []map[string]any, union map[string]any) map[string]any {
 	radices := []map[string]any{}
 	for _, topo := range tops {
-		radices = append(radices, anyMap(topo["radix"]))
+		radices = append(radices, jsonx.Map(topo["radix"]))
 	}
 	var clos map[string]any
 	for _, topo := range tops {
-		c := anyMap(topo["clos"])
+		c := jsonx.Map(topo["clos"])
 		if pyfmt.Text(c["status"]) == "ok" {
 			clos = c
 			break
@@ -393,7 +394,7 @@ func stages(tops []map[string]any, union map[string]any) map[string]any {
 	vendors := []string{}
 	vendorSeen := map[string]bool{}
 	for _, row := range radices {
-		for _, v := range anyList(row["node_gpu_vendor"]) {
+		for _, v := range jsonx.List(row["node_gpu_vendor"]) {
 			s := pyfmt.Text(v)
 			if !vendorSeen[s] {
 				vendorSeen[s] = true
@@ -426,7 +427,7 @@ func stages(tops []map[string]any, union map[string]any) map[string]any {
 		"overlay": map[string]any{
 			"max_vni_vtep_radix": union["max_vni_vtep_radix"],
 			"max_bum_fanout":     pick("max_bum_fanout", "max"),
-			"vni_count":          len(anyList(union["vnis"])),
+			"vni_count":          len(jsonx.List(union["vnis"])),
 		},
 		"clos": clos,
 	}
@@ -435,17 +436,17 @@ func stages(tops []map[string]any, union map[string]any) map[string]any {
 // bench is the collective and data-path numbers for one node, reduced to what a
 // description quotes.
 func bench(artifacts map[string]any) map[string]any {
-	payload := anyMap(artifacts["bench"])
-	nccl := anyMap(payload["nccl"])
+	payload := jsonx.Map(artifacts["bench"])
+	nccl := jsonx.Map(payload["nccl"])
 	peaks := map[string]map[string]any{}
-	for _, row := range anyList(nccl["peak"]) {
-		r := anyMap(row)
+	for _, row := range jsonx.List(nccl["peak"]) {
+		r := jsonx.Map(row)
 		if pyfmt.Text(r["op"]) != "" {
 			peaks[pyfmt.Text(r["op"])] = r
 		}
 	}
-	coverage := anyMap(nccl["coverage"])
-	overlayBench := anyMap(anyMap(payload["overlay"])["overlay"])
+	coverage := jsonx.Map(nccl["coverage"])
+	overlayBench := jsonx.Map(jsonx.Map(payload["overlay"])["overlay"])
 	ops := []string{}
 	for op := range peaks {
 		ops = append(ops, op)
@@ -484,8 +485,8 @@ func mergeLinks(artifacts map[string]map[string]any) []any {
 	seen := map[string]bool{}
 	links := []any{}
 	for _, name := range sortedKeysSA(artifacts) {
-		for _, link := range anyList(anyMap(anyMap(artifacts[name])["topo"])["links"]) {
-			l := anyMap(link)
+		for _, link := range jsonx.List(jsonx.Map(jsonx.Map(artifacts[name])["topo"])["links"]) {
+			l := jsonx.Map(link)
 			key := fmt.Sprintf("%v\x00%v\x00%v\x00%v", l["switch"], l["local"], l["remote"], l["remote_port"])
 			if seen[key] {
 				continue
@@ -501,8 +502,8 @@ func mergeLinks(artifacts map[string]map[string]any) []any {
 func gateCounts(gates []map[string]any) map[string]int {
 	counts := map[string]int{"fails": 0, "skips": 0}
 	for _, payload := range gates {
-		for _, row := range anyList(payload["gates"]) {
-			switch pyfmt.Text(anyMap(row)["verdict"]) {
+		for _, row := range jsonx.List(payload["gates"]) {
+			switch pyfmt.Text(jsonx.Map(row)["verdict"]) {
 			case "fail":
 				counts["fails"]++
 			case "skip":
@@ -518,13 +519,13 @@ func gateCounts(gates []map[string]any) map[string]int {
 func Build(targets []spec.Target, artifacts map[string]map[string]any) map[string]any {
 	topoByTarget := map[string]map[string]any{}
 	for _, t := range targets {
-		topoByTarget[t.Name] = anyMap(artifacts[t.Name]["topo"])
+		topoByTarget[t.Name] = jsonx.Map(artifacts[t.Name]["topo"])
 	}
 	topoList := make([]map[string]any, 0, len(targets))
 	overlayList := make([]map[string]any, 0, len(targets))
 	for _, t := range targets {
 		topoList = append(topoList, topoByTarget[t.Name])
-		overlayList = append(overlayList, anyMap(artifacts[t.Name]["overlay"]))
+		overlayList = append(overlayList, jsonx.Map(artifacts[t.Name]["overlay"]))
 	}
 	links := mergeLinks(artifacts)
 	nodes := map[string]any{}
@@ -533,17 +534,17 @@ func Build(targets []spec.Target, artifacts map[string]map[string]any) map[strin
 	}
 	sw := switches(topoList, links)
 	for _, name := range sortedAnyKeys(nodes) {
-		n := anyMap(nodes[name])
+		n := jsonx.Map(nodes[name])
 		for _, link := range links {
-			l := anyMap(link)
+			l := jsonx.Map(link)
 			if pyfmt.Text(l["remote"]) == n["name"] && pyfmt.Text(l["local"]) != "" {
 				entry := map[string]any{
 					"switch":      l["switch"],
 					"port":        l["local"],
 					"remote_port": l["remote_port"],
 				}
-				if !containsMap(anyList(n["switch_ports"]), entry) {
-					n["switch_ports"] = append(anyList(n["switch_ports"]), entry)
+				if !containsMap(jsonx.List(n["switch_ports"]), entry) {
+					n["switch_ports"] = append(jsonx.List(n["switch_ports"]), entry)
 				}
 			}
 		}
@@ -551,7 +552,7 @@ func Build(targets []spec.Target, artifacts map[string]map[string]any) map[strin
 	union := overlayUnion(overlayList)
 	swModels := make([]map[string]any, 0, len(targets))
 	for _, t := range targets {
-		swModels = append(swModels, anyMap(artifacts[t.Name]["sw"]))
+		swModels = append(swModels, jsonx.Map(artifacts[t.Name]["sw"]))
 	}
 	var swRow map[string]any
 	for _, row := range swModels {
@@ -562,40 +563,40 @@ func Build(targets []spec.Target, artifacts map[string]map[string]any) map[strin
 	}
 	gates := []map[string]any{}
 	for _, t := range targets {
-		if g := anyMap(artifacts[t.Name]["gates"]); len(g) > 0 {
+		if g := jsonx.Map(artifacts[t.Name]["gates"]); len(g) > 0 {
 			gates = append(gates, g)
 		}
 	}
 	benchByTarget := map[string]any{}
 	for _, t := range targets {
-		if b := anyMap(artifacts[t.Name]["bench"]); len(b) > 0 {
+		if b := jsonx.Map(artifacts[t.Name]["bench"]); len(b) > 0 {
 			benchByTarget[t.Name] = bench(artifacts[t.Name])
 		}
 	}
 	fabrics := map[string]any{}
 	for _, name := range sortedAnyKeys(nodes) {
-		n := anyMap(nodes[name])
-		group := anyMap(fabrics[pyfmt.Text(n["fabric"])])
+		n := jsonx.Map(nodes[name])
+		group := jsonx.Map(fabrics[pyfmt.Text(n["fabric"])])
 		if len(group) == 0 {
 			group = map[string]any{"fabric": n["fabric"], "nodes": []any{}, "vteps": []any{}, "gpus": 0}
 			fabrics[pyfmt.Text(n["fabric"])] = group
 		}
-		group["nodes"] = append(anyList(group["nodes"]), n["name"])
+		group["nodes"] = append(jsonx.List(group["nodes"]), n["name"])
 		group["gpus"] = pyfmt.ToInt(group["gpus"]) + pyfmt.ToInt(n["gpus"])
 		if pyBool(n["vtep"]) {
-			group["vteps"] = append(anyList(group["vteps"]), n["name"])
+			group["vteps"] = append(jsonx.List(group["vteps"]), n["name"])
 		}
 	}
 	fabricRows := []any{}
 	for _, key := range sortedAnyKeys(fabrics) {
-		group := anyMap(fabrics[key])
-		group["nodes"] = sortedStrings(anyList(group["nodes"]))
-		group["vteps"] = sortedStrings(anyList(group["vteps"]))
+		group := jsonx.Map(fabrics[key])
+		group["nodes"] = sortedStrings(jsonx.List(group["nodes"]))
+		group["vteps"] = sortedStrings(jsonx.List(group["vteps"]))
 		fabricRows = append(fabricRows, group)
 	}
 	gpuNodes := []map[string]any{}
 	for _, name := range sortedAnyKeys(nodes) {
-		n := anyMap(nodes[name])
+		n := jsonx.Map(nodes[name])
 		if containsStr(n["roles"], "gpu-node") || pyfmt.ToInt(n["gpus"]) != 0 {
 			gpuNodes = append(gpuNodes, n)
 		}
@@ -617,7 +618,7 @@ func Build(targets []spec.Target, artifacts map[string]map[string]any) map[strin
 	}
 	tenancyRows := []any{}
 	for _, t := range targets {
-		tenancyRows = append(tenancyRows, anyList(anyMap(artifacts[t.Name]["tenancy"])["tenants"])...)
+		tenancyRows = append(tenancyRows, jsonx.List(jsonx.Map(artifacts[t.Name]["tenancy"])["tenants"])...)
 	}
 	model := map[string]any{
 		"schema":   Schema,
@@ -637,11 +638,11 @@ func Build(targets []spec.Target, artifacts map[string]map[string]any) map[strin
 			"gpus":           sumGpus(nodes),
 			"switches":       len(sw),
 			"links":          len(links),
-			"vnis":           len(anyList(union["vnis"])),
-			"vteps":          len(anyList(union["vteps"])),
-			"tenants":        len(anyList(union["tenants"])),
+			"vnis":           len(jsonx.List(union["vnis"])),
+			"vteps":          len(jsonx.List(union["vteps"])),
+			"tenants":        len(jsonx.List(union["tenants"])),
 			"bandwidth_gbps": bandwidthOut,
-			"software_skew":  len(anyList(swRow["skew"])),
+			"software_skew":  len(jsonx.List(swRow["skew"])),
 			"gate_fails":     counts["fails"],
 			"gate_skips":     counts["skips"],
 		},
@@ -666,7 +667,7 @@ func capturedCount(targets []spec.Target, artifacts map[string]map[string]any) i
 func sumGpus(nodes map[string]any) int {
 	total := 0
 	for _, n := range nodes {
-		total += pyfmt.ToInt(anyMap(n)["gpus"])
+		total += pyfmt.ToInt(jsonx.Map(n)["gpus"])
 	}
 	return total
 }
@@ -674,10 +675,10 @@ func sumGpus(nodes map[string]any) int {
 // checks is what the model can vouch for, in the same shape as every other
 // artifact's checks.
 func checks(model map[string]any) []any {
-	totals := anyMap(model["totals"])
-	stagesModel := anyMap(model["stages"])
-	nodeStage := anyMap(stagesModel["node"])
-	overlayStage := anyMap(stagesModel["overlay"])
+	totals := jsonx.Map(model["totals"])
+	stagesModel := jsonx.Map(model["stages"])
+	nodeStage := jsonx.Map(stagesModel["node"])
+	overlayStage := jsonx.Map(stagesModel["overlay"])
 	checks := []any{}
 	add := func(id string, verdict string, detail string) {
 		checks = append(checks, map[string]any{"id": id, "verdict": verdict, "detail": detail})
@@ -688,10 +689,10 @@ func checks(model map[string]any) []any {
 		add("model.substrate", "pass", fmt.Sprintf("%d GPUs on %d node(s)", pyfmt.ToInt(totals["gpus"]), pyfmt.ToInt(totals["gpu_nodes"])))
 	}
 	wired := []map[string]any{}
-	nodeMap := anyMap(model["nodes"])
+	nodeMap := jsonx.Map(model["nodes"])
 	for _, name := range sortedAnyKeys(nodeMap) {
-		if pyfmt.Text(anyMap(nodeMap[name])["bandwidth_basis"]) == "rails" {
-			wired = append(wired, anyMap(nodeMap[name]))
+		if pyfmt.Text(jsonx.Map(nodeMap[name])["bandwidth_basis"]) == "rails" {
+			wired = append(wired, jsonx.Map(nodeMap[name]))
 		}
 	}
 	if len(wired) == 0 {
@@ -715,7 +716,7 @@ func checks(model map[string]any) []any {
 	measured := []string{}
 	seen := map[string]bool{}
 	for _, row := range allPeaks(model) {
-		op := pyfmt.Text(anyMap(row)["op"])
+		op := pyfmt.Text(jsonx.Map(row)["op"])
 		if !seen[op] {
 			seen[op] = true
 			measured = append(measured, op)
@@ -741,9 +742,9 @@ func checks(model map[string]any) []any {
 
 func allPeaks(model map[string]any) []any {
 	out := []any{}
-	benchModel := anyMap(model["bench"])
+	benchModel := jsonx.Map(model["bench"])
 	for _, name := range sortedAnyKeys(benchModel) {
-		out = append(out, anyList(anyMap(benchModel[name])["peak"])...)
+		out = append(out, jsonx.List(jsonx.Map(benchModel[name])["peak"])...)
 	}
 	return out
 }
@@ -758,7 +759,7 @@ func gaps(targets []spec.Target, artifacts map[string]map[string]any, model map[
 			out = append(out, fmt.Sprintf("%s: no artifacts in this run: `fab probe --targets %s`", target.Name, target.Name))
 			continue
 		}
-		nodeRow := anyMap(anyMap(model["nodes"])[target.Name])
+		nodeRow := jsonx.Map(jsonx.Map(model["nodes"])[target.Name])
 		if containsStr(target.Roles, "gpu-node") && pyfmt.ToInt(nodeRow["gpus"]) == 0 {
 			out = append(out, fmt.Sprintf("%s: role gpu-node, 0 GPUs reported: check the gpu census section", target.Name))
 		}
@@ -766,29 +767,29 @@ func gaps(targets []spec.Target, artifacts map[string]map[string]any, model map[
 		if pyfmt.ToInt(expected) != 0 && pyfmt.ToInt(nodeRow["gpus"]) != 0 && pyfmt.ToInt(expected) != pyfmt.ToInt(nodeRow["gpus"]) {
 			out = append(out, fmt.Sprintf("%s: inventory expects %d GPUs, the box reported %d", target.Name, pyfmt.ToInt(expected), pyfmt.ToInt(nodeRow["gpus"])))
 		}
-		rails := anyMap(nodeRow["rails"])
+		rails := jsonx.Map(nodeRow["rails"])
 		if pyfmt.ToInt(nodeRow["gpus"]) != 0 && pyfmt.Text(rails["status"]) != "ok" {
 			reason := orElse(rails["reason"], "no vendor link table")
 			out = append(out, fmt.Sprintf("%s: GPU-to-NIC pairing unknown (%s)", target.Name, reason))
 		}
 	}
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 	if pyfmt.ToInt(totals["links"]) == 0 {
 		out = append(out, "no switch adjacency: probe the leaf and spine targets so LLDP can name the far end")
 	}
 	if pyfmt.ToInt(totals["vnis"]) == 0 {
 		out = append(out, "no VXLAN/EVPN state: probe a VTEP, or this fabric has no overlay to describe")
 	}
-	if len(anyMap(model["bench"])) == 0 {
+	if len(jsonx.Map(model["bench"])) == 0 {
 		out = append(out, "no collective numbers: `fab bench --bench nccl` on a GPU node, then `fab map`")
 	}
-	if len(anyMap(anyMap(model["stages"])["clos"])) == 0 {
+	if len(jsonx.Map(jsonx.Map(model["stages"])["clos"])) == 0 {
 		out = append(out, "no tier plan: config/fabric_design.json states the node count and the planning radix")
 	}
-	for _, row := range anyList(sw["skew"]) {
-		r := anyMap(row)
+	for _, row := range jsonx.List(sw["skew"]) {
+		r := jsonx.Map(row)
 		versions := []string{}
-		for _, v := range anyList(r["versions"]) {
+		for _, v := range jsonx.List(r["versions"]) {
 			versions = append(versions, pyStr(v))
 		}
 		joined := strings.Join(versions, ", ")
@@ -797,10 +798,10 @@ func gaps(targets []spec.Target, artifacts map[string]map[string]any, model map[
 		}
 		out = append(out, fmt.Sprintf("software skew: %s at %s", pyfmt.Text(r["component"]), joined))
 	}
-	for _, row := range anyList(sw["missing"]) {
-		r := anyMap(row)
+	for _, row := range jsonx.List(sw["missing"]) {
+		r := jsonx.Map(row)
 		targetsList := []string{}
-		for _, v := range anyList(r["targets"]) {
+		for _, v := range jsonx.List(r["targets"]) {
 			targetsList = append(targetsList, pyfmt.Text(v))
 		}
 		out = append(out, fmt.Sprintf("%s not reported by %s", pyfmt.Text(r["component"]), strings.Join(targetsList, ", ")))
@@ -810,12 +811,12 @@ func gaps(targets []spec.Target, artifacts map[string]map[string]any, model map[
 
 // Summarize is one line: the fabric's size, in the numbers a gate cares about.
 func Summarize(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	stagesModel := anyMap(model["stages"])
-	nodeStage := anyMap(stagesModel["node"])
-	leafStage := anyMap(stagesModel["leaf"])
-	overlayStage := anyMap(stagesModel["overlay"])
-	tier := anyMap(stagesModel["clos"])
+	totals := jsonx.Map(model["totals"])
+	stagesModel := jsonx.Map(model["stages"])
+	nodeStage := jsonx.Map(stagesModel["node"])
+	leafStage := jsonx.Map(stagesModel["leaf"])
+	overlayStage := jsonx.Map(stagesModel["overlay"])
+	tier := jsonx.Map(stagesModel["clos"])
 	tierLine := "no tier plan"
 	if pyfmt.Text(tier["status"]) == "ok" {
 		leafR, spineR := tier["leaf_radix"], tier["spine_radix"]
@@ -826,9 +827,9 @@ func Summarize(model map[string]any) string {
 		tierLine = fmt.Sprintf("%d tiers at radix %s for %d nodes", pyfmt.ToInt(tier["tiers_needed"]), pyStr(radix), pyfmt.ToInt(tier["target_nodes"]))
 	}
 	fails := []string{}
-	for _, check := range anyList(model["checks"]) {
-		if pyfmt.Text(anyMap(check)["verdict"]) == "fail" {
-			fails = append(fails, pyfmt.Text(anyMap(check)["id"]))
+	for _, check := range jsonx.List(model["checks"]) {
+		if pyfmt.Text(jsonx.Map(check)["verdict"]) == "fail" {
+			fails = append(fails, pyfmt.Text(jsonx.Map(check)["id"]))
 		}
 	}
 	suffix := ""
@@ -841,13 +842,13 @@ func Summarize(model map[string]any) string {
 			"leaf: %d downlinks, %d uplinks, oversub %s | "+
 			"overlay: %d VNIs, %d VTEPs, BUM %s | "+
 			"%.0f Gb/s of rail bandwidth | %s | gaps %d%s",
-		pyfmt.ToInt(totals["nodes"]), pyfmt.ToInt(totals["gpus"]), len(anyList(model["fabrics"])),
+		pyfmt.ToInt(totals["nodes"]), pyfmt.ToInt(totals["gpus"]), len(jsonx.List(model["fabrics"])),
 		pyfmt.ToInt(totals["switches"]), pyfmt.ToInt(totals["links"]),
 		zeroIfNil(nodeStage["max_gpus_per_root_complex"]), zeroIfNil(nodeStage["min_pcie_width"]), zeroIfNil(nodeStage["min_pcie_gen"]),
 		zeroIfNil(nodeStage["rail_min"]), pyStr(nodeStage["standard_eight_wire"]),
 		zeroIfNil(leafStage["max_downlinks"]), zeroIfNil(leafStage["min_uplinks"]), pyStr(orElse(leafStage["max_oversubscription"], 0)),
 		pyfmt.ToInt(overlayStage["vni_count"]), pyfmt.ToInt(totals["vteps"]), pyStr(orElse(overlayStage["max_bum_fanout"], 0)),
-		pyfmt.ToFloat(totals["bandwidth_gbps"]), tierLine, len(anyList(model["gaps"])), suffix)
+		pyfmt.ToFloat(totals["bandwidth_gbps"]), tierLine, len(jsonx.List(model["gaps"])), suffix)
 }
 
 func zeroIfNil(v any) int {
@@ -859,9 +860,9 @@ func zeroIfNil(v any) int {
 
 // nodeLine is the one-node narrative line.
 func nodeLine(nodeRow map[string]any) string {
-	links := anyMap(nodeRow["accelerator_links"])
-	rail := anyMap(nodeRow["rails"])
-	pcie := anyMap(nodeRow["pcie"])
+	links := jsonx.Map(nodeRow["accelerator_links"])
+	rail := jsonx.Map(nodeRow["rails"])
+	pcie := jsonx.Map(nodeRow["pcie"])
 	accelerator := "no accelerator link table"
 	if pyfmt.Text(links["kind"]) != "none" {
 		mesh := "partial"
@@ -895,7 +896,7 @@ func collectiveLines(name string, benchRow map[string]any) []string {
 	}
 	versions := benchRow["versions"]
 	stampParts := []string{}
-	if versionsMap := anyMap(versions); len(versionsMap) > 0 {
+	if versionsMap := jsonx.Map(versions); len(versionsMap) > 0 {
 		keys := sortedAnyKeys(versionsMap)
 		for _, key := range keys {
 			value := versionsMap[key]
@@ -910,8 +911,8 @@ func collectiveLines(name string, benchRow map[string]any) []string {
 		suffix = fmt.Sprintf(" (%s)", stamps)
 	}
 	peakParts := []string{}
-	for _, row := range anyList(benchRow["peak"]) {
-		r := anyMap(row)
+	for _, row := range jsonx.List(benchRow["peak"]) {
+		r := jsonx.Map(row)
 		peakParts = append(peakParts, fmt.Sprintf("%s %s Gb/s busbw at %s B", pyfmt.Text(r["op"]), pyStr(r["busbw_gbps"]), pyStr(r["size_bytes"])))
 	}
 	peaks := strings.Join(peakParts, ", ")
@@ -935,7 +936,7 @@ func collectiveLines(name string, benchRow map[string]any) []string {
 	if len(carried) > 0 {
 		lines = append(lines, fmt.Sprintf("  - carried: %s", strings.Join(carried, ", ")))
 	}
-	skipped := anyList(benchRow["ops_skipped"])
+	skipped := jsonx.List(benchRow["ops_skipped"])
 	if len(skipped) > 0 {
 		take := skipped
 		if len(take) > 5 {
@@ -943,7 +944,7 @@ func collectiveLines(name string, benchRow map[string]any) []string {
 		}
 		reasons := []string{}
 		for _, row := range take {
-			r := anyMap(row)
+			r := jsonx.Map(row)
 			reasons = append(reasons, fmt.Sprintf("%s (%s)", pyfmt.Text(r["op"]), orStr(orElse(r["reason"], "no reason"), "")))
 		}
 		lines = append(lines, fmt.Sprintf("  - not measured: %s", strings.Join(reasons, "; ")))
@@ -953,12 +954,12 @@ func collectiveLines(name string, benchRow map[string]any) []string {
 
 // Walkthrough is the fabric as a narrative an operator can read top to bottom.
 func Walkthrough(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	stagesModel := anyMap(model["stages"])
-	nodeStage := anyMap(stagesModel["node"])
+	totals := jsonx.Map(model["totals"])
+	stagesModel := jsonx.Map(model["stages"])
+	nodeStage := jsonx.Map(stagesModel["node"])
 	names := []string{}
-	for _, group := range anyList(model["fabrics"]) {
-		names = append(names, pyfmt.Text(anyMap(group)["fabric"]))
+	for _, group := range jsonx.List(model["fabrics"]) {
+		names = append(names, pyfmt.Text(jsonx.Map(group)["fabric"]))
 	}
 	joined := strings.Join(names, ", ")
 	if joined == "" {
@@ -973,20 +974,20 @@ func Walkthrough(model map[string]any) string {
 	out = append(out, "")
 
 	out = append(out, "## Fabrics", "")
-	for _, group := range anyList(model["fabrics"]) {
-		g := anyMap(group)
+	for _, group := range jsonx.List(model["fabrics"]) {
+		g := jsonx.Map(group)
 		out = append(out, fmt.Sprintf("- `%s`: %d nodes, %d GPUs, %d VTEP(s): %s",
-			pyfmt.Text(g["fabric"]), len(anyList(g["nodes"])), pyfmt.ToInt(g["gpus"]), len(anyList(g["vteps"])),
-			strings.Join(textsOf(anyList(g["nodes"])), ", ")))
+			pyfmt.Text(g["fabric"]), len(jsonx.List(g["nodes"])), pyfmt.ToInt(g["gpus"]), len(jsonx.List(g["vteps"])),
+			strings.Join(textsOf(jsonx.List(g["nodes"])), ", ")))
 	}
 	out = append(out, "")
 
 	out = append(out, "## One node", "")
 	gpuNodes := []map[string]any{}
-	nodeMap := anyMap(model["nodes"])
+	nodeMap := jsonx.Map(model["nodes"])
 	for _, name := range sortedAnyKeys(nodeMap) {
-		if pyfmt.ToInt(anyMap(nodeMap[name])["gpus"]) != 0 {
-			gpuNodes = append(gpuNodes, anyMap(nodeMap[name]))
+		if pyfmt.ToInt(jsonx.Map(nodeMap[name])["gpus"]) != 0 {
+			gpuNodes = append(gpuNodes, jsonx.Map(nodeMap[name]))
 		}
 	}
 	sort.SliceStable(gpuNodes, func(i, j int) bool {
@@ -1006,10 +1007,10 @@ func Walkthrough(model map[string]any) string {
 
 	out = append(out, "## One packet", "")
 	attached := []map[string]any{}
-	nodeMap2 := anyMap(model["nodes"])
+	nodeMap2 := jsonx.Map(model["nodes"])
 	for _, name := range sortedAnyKeys(nodeMap2) {
-		if len(anyList(anyMap(nodeMap2[name])["switch_ports"])) > 0 {
-			attached = append(attached, anyMap(nodeMap2[name]))
+		if len(jsonx.List(jsonx.Map(nodeMap2[name])["switch_ports"])) > 0 {
+			attached = append(attached, jsonx.Map(nodeMap2[name]))
 		}
 	}
 	if len(attached) == 0 {
@@ -1018,17 +1019,17 @@ func Walkthrough(model map[string]any) string {
 	}
 	for _, n := range take(attached, 4) {
 		ports := []string{}
-		for _, row := range takeAny(anyList(n["switch_ports"]), 6) {
-			r := anyMap(row)
+		for _, row := range takeAny(jsonx.List(n["switch_ports"]), 6) {
+			r := jsonx.Map(row)
 			ports = append(ports, fmt.Sprintf("%s:%s", pyfmt.Text(r["switch"]), pyfmt.Text(r["port"])))
 		}
 		out = append(out, fmt.Sprintf("- `%s` reaches the fabric on %s", pyfmt.Text(n["name"]), strings.Join(ports, ", ")))
 	}
 	switchRows := []map[string]any{}
-	switchMap := anyMap(model["switches"])
+	switchMap := jsonx.Map(model["switches"])
 	for _, name := range sortedAnyKeys(switchMap) {
-		if pyfmt.ToInt(anyMap(switchMap[name])["downlinks"]) != 0 {
-			switchRows = append(switchRows, anyMap(switchMap[name]))
+		if pyfmt.ToInt(jsonx.Map(switchMap[name])["downlinks"]) != 0 {
+			switchRows = append(switchRows, jsonx.Map(switchMap[name]))
 		}
 	}
 	sort.SliceStable(switchRows, func(i, j int) bool {
@@ -1040,7 +1041,7 @@ func Walkthrough(model map[string]any) string {
 		if oversub != nil {
 			oversubText = pyStr(oversub)
 		}
-		attachedTo := strings.Join(takeStrings(textsOf(anyList(switchRow["attached_nodes"])), 6), ", ")
+		attachedTo := strings.Join(takeStrings(textsOf(jsonx.List(switchRow["attached_nodes"])), 6), ", ")
 		if attachedTo == "" {
 			attachedTo = "nothing captured"
 		}
@@ -1063,22 +1064,22 @@ func Walkthrough(model map[string]any) string {
 	out = append(out, "")
 
 	out = append(out, "## One collective", "")
-	benchModel := anyMap(model["bench"])
+	benchModel := jsonx.Map(model["bench"])
 	if len(benchModel) == 0 {
 		out = append(out, "- no collective has been measured on this fabric: `fab bench --bench nccl`")
 	}
 	for _, name := range sortedAnyKeys(benchModel) {
-		out = append(out, collectiveLines(name, anyMap(benchModel[name]))...)
+		out = append(out, collectiveLines(name, jsonx.Map(benchModel[name]))...)
 	}
 	out = append(out, "")
 
 	out = append(out, "## Overlay and tenants", "")
-	overlayModel := anyMap(model["overlay"])
-	if len(anyList(overlayModel["vnis"])) == 0 {
+	overlayModel := jsonx.Map(model["overlay"])
+	if len(jsonx.List(overlayModel["vnis"])) == 0 {
 		out = append(out, "- no VXLAN/EVPN state in any capture: this fabric has no overlay to describe")
 	}
-	for _, vni := range takeAny(anyList(overlayModel["vnis"]), 10) {
-		v := anyMap(vni)
+	for _, vni := range takeAny(jsonx.List(overlayModel["vnis"]), 10) {
+		v := jsonx.Map(vni)
 		extras := []string{}
 		if pyfmt.Text(v["name"]) != "" {
 			extras = append(extras, fmt.Sprintf("named `%s`", pyfmt.Text(v["name"])))
@@ -1086,7 +1087,7 @@ func Walkthrough(model map[string]any) string {
 		if pyBool(v["bum_group"]) {
 			extras = append(extras, fmt.Sprintf("BUM %s", pyStr(v["bum_group"])))
 		}
-		seen := strings.Join(textsOf(anyList(v["seen_by"])), ", ")
+		seen := strings.Join(textsOf(jsonx.List(v["seen_by"])), ", ")
 		if seen == "" {
 			seen = "nobody"
 		}
@@ -1096,22 +1097,22 @@ func Walkthrough(model map[string]any) string {
 		}
 		out = append(out, fmt.Sprintf("- VNI %s: %d VTEP(s)%s; seen by %s", pyStr(v["vni"]), pyfmt.ToInt(v["radix"]), extraText, seen))
 	}
-	for _, tenant := range takeAny(anyList(overlayModel["tenants"]), 10) {
-		t := anyMap(tenant)
+	for _, tenant := range takeAny(jsonx.List(overlayModel["tenants"]), 10) {
+		t := jsonx.Map(tenant)
 		vnis := []string{}
-		for _, v := range anyList(t["vnis"]) {
+		for _, v := range jsonx.List(t["vnis"]) {
 			vnis = append(vnis, pyStr(v))
 		}
 		vnisText := strings.Join(vnis, ", ")
 		if vnisText == "" {
 			vnisText = "none"
 		}
-		out = append(out, fmt.Sprintf("- tenant `%s`: VNIs %s, %d VTEP(s)", pyfmt.Text(t["name"]), vnisText, len(anyList(t["vteps"]))))
+		out = append(out, fmt.Sprintf("- tenant `%s`: VNIs %s, %d VTEP(s)", pyfmt.Text(t["name"]), vnisText, len(jsonx.List(t["vteps"]))))
 	}
-	for _, row := range takeAny(anyList(model["tenancy"]), 10) {
-		r := anyMap(row)
+	for _, row := range takeAny(jsonx.List(model["tenancy"]), 10) {
+		r := jsonx.Map(row)
 		vnis := []string{}
-		for _, v := range anyList(r["vnis"]) {
+		for _, v := range jsonx.List(r["vnis"]) {
 			vnis = append(vnis, pyStr(v))
 		}
 		vnisText := strings.Join(vnis, ", ")
@@ -1125,17 +1126,17 @@ func Walkthrough(model map[string]any) string {
 	out = append(out, "")
 
 	out = append(out, "## What this fabric can vouch for", "")
-	for _, check := range anyList(model["checks"]) {
-		c := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		c := jsonx.Map(check)
 		out = append(out, fmt.Sprintf("- %s `%s`: %s", pyfmt.Text(c["verdict"]), pyfmt.Text(c["id"]), pyfmt.Text(c["detail"])))
 	}
 	out = append(out, "")
 
 	out = append(out, "## What the artifacts never said", "")
-	if len(anyList(model["gaps"])) == 0 {
+	if len(jsonx.List(model["gaps"])) == 0 {
 		out = append(out, "- nothing: every stage of this fabric has a capture behind it")
 	}
-	for _, gap := range anyList(model["gaps"]) {
+	for _, gap := range jsonx.List(model["gaps"]) {
 		out = append(out, fmt.Sprintf("- %s", pyfmt.Text(gap)))
 	}
 	out = append(out, "")
@@ -1143,20 +1144,6 @@ func Walkthrough(model map[string]any) string {
 }
 
 // --- small helpers -------------------------------------------------------
-
-func anyMap(v any) map[string]any {
-	if m, ok := v.(map[string]any); ok {
-		return m
-	}
-	return map[string]any{}
-}
-
-func anyList(v any) []any {
-	if l, ok := v.([]any); ok {
-		return l
-	}
-	return []any{}
-}
 
 func pyStr(v any) string { return pyfmt.PyStr(v) }
 func pyBool(v any) bool  { return pyfmt.PyBool(v) }
@@ -1243,7 +1230,7 @@ func containsStr(v any, want string) bool {
 		}
 		return false
 	}
-	return containsText(anyList(v), want)
+	return containsText(jsonx.List(v), want)
 }
 
 func containsMap(list []any, want map[string]any) bool {

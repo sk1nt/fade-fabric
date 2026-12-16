@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/equipment"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -27,7 +28,7 @@ func runEquipment(opts *options) int {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
 		return exitError
 	}
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 	switch {
 	case opts.json && opts.search != "":
 		printJSON(equipment.Search(model, opts.search))
@@ -41,7 +42,7 @@ func runEquipment(opts *options) int {
 				fmt.Printf("  %s  [%s/%s]  %s\n", pyfmt.Text(row["id"]),
 					pyfmt.Text(row["family"]), pyfmt.Text(row["confidence"]), pyfmt.Text(row["model"]))
 				fmt.Printf("    %s\n", pyfmt.Text(row["statement"]))
-				record := strings.Join(textSlice(anyMap(row["resolution"])["source"]), ", ")
+				record := strings.Join(jsonx.Texts(jsonx.Map(row["resolution"])["source"]), ", ")
 				if record == "" {
 					record = "MISSING"
 				}

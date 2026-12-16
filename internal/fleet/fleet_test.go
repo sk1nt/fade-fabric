@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/design"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -165,8 +166,8 @@ func shipped(t *testing.T) map[string]any {
 
 func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
-	for _, check := range anyList(model["checks"]) {
-		row := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		row := jsonx.Map(check)
 		if pyfmt.Text(row["id"]) == id {
 			return row
 		}
@@ -177,8 +178,8 @@ func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 
 func allChecksOK(t *testing.T, model map[string]any) {
 	t.Helper()
-	for _, check := range anyList(model["checks"]) {
-		row := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		row := jsonx.Map(check)
 		if ok, _ := row["ok"].(bool); !ok {
 			t.Fatalf("check %s failed: %v", pyfmt.Text(row["id"]), row["detail"])
 		}
@@ -216,7 +217,7 @@ func rewriteJSON(t *testing.T, path string, mutate func(map[string]any)) {
 
 func TestTwoSignalsOverAThousandUnitsAreExactlyTheirProduct(t *testing.T) {
 	model := toyBuild(t)
-	ingest := anyMap(model["ingest"])
+	ingest := jsonx.Map(model["ingest"])
 	// 1,000 units x 50% connected x 2 batch = 1,000 reporting units
 	events := float64((24 + 144) * 1000)
 	payload := float64(24*1000*100 + 144*1000*200)
@@ -225,16 +226,16 @@ func TestTwoSignalsOverAThousandUnitsAreExactlyTheirProduct(t *testing.T) {
 	approx(t, pyfmt.ToFloat(ingest["events_per_second"]), events/86400.0, 0.1)
 	approx(t, pyfmt.ToFloat(ingest["bytes_per_year"]), payload*365.0, 0.05)
 	approx(t, pyfmt.ToFloat(ingest["lake_bytes_per_year"]), payload*365.0/4.0, 0.05)
-	perDomain := anyMap(ingest["per_domain"])
-	if pyfmt.ToInt(anyMap(perDomain["asset"])["signals"]) != 2 {
+	perDomain := jsonx.Map(ingest["per_domain"])
+	if pyfmt.ToInt(jsonx.Map(perDomain["asset"])["signals"]) != 2 {
 		t.Fatalf("asset domain should carry 2 signals")
 	}
 }
 
 func TestRetentionIsTheContractTierTimesTheDailyBytes(t *testing.T) {
 	model := toyBuild(t)
-	ingest := anyMap(model["ingest"])
-	tiers := anyMap(ingest["retention_by_tier"])
+	ingest := jsonx.Map(model["ingest"])
+	tiers := jsonx.Map(ingest["retention_by_tier"])
 	approx(t, pyfmt.ToFloat(tiers["hot"]), 144*1000*200*90, 0.05)
 	approx(t, pyfmt.ToFloat(tiers["warm"]), 24*1000*100*730, 0.05)
 	approx(t, pyfmt.ToFloat(tiers["cold"]), 0.0, 0.05)
@@ -247,8 +248,8 @@ func TestRetentionIsTheContractTierTimesTheDailyBytes(t *testing.T) {
 func TestTheTierRuleIsEnforcedAtLoad(t *testing.T) {
 	tel, _ := toyFiles(t)
 	rewriteJSON(t, tel, func(doc map[string]any) {
-		for _, item := range anyList(doc["signals"]) {
-			row := anyMap(item)
+		for _, item := range jsonx.List(doc["signals"]) {
+			row := jsonx.Map(item)
 			if pyfmt.Text(row["id"]) == "asset.pressure" {
 				row["retention_days"] = 2555
 			}
@@ -263,8 +264,8 @@ func TestTheTierRuleIsEnforcedAtLoad(t *testing.T) {
 func TestASignalThatFeedsNoDeclaredModelIsRefused(t *testing.T) {
 	tel, _ := toyFiles(t)
 	rewriteJSON(t, tel, func(doc map[string]any) {
-		signals := anyList(doc["signals"])
-		anyMap(signals[0])["feeds"] = []any{"ghost_model"}
+		signals := jsonx.List(doc["signals"])
+		jsonx.Map(signals[0])["feeds"] = []any{"ghost_model"}
 	})
 	_, err := LoadTelemetry(tel)
 	if err == nil || !strings.Contains(err.Error(), "not a declared model") {
@@ -347,10 +348,10 @@ func TestGPUCountIsWholeNodesWithHeadroom(t *testing.T) {
 
 func TestTheShippedEstateDerivesItsGPUCountFromItsLoad(t *testing.T) {
 	model := shipped(t)
-	compute := anyMap(model["compute"])
+	compute := jsonx.Map(model["compute"])
 	total := 0.0
-	for _, item := range anyList(compute["workloads"]) {
-		total += pyfmt.ToFloat(anyMap(item)["gpu_hours_per_month"])
+	for _, item := range jsonx.List(compute["workloads"]) {
+		total += pyfmt.ToFloat(jsonx.Map(item)["gpu_hours_per_month"])
 	}
 	approx(t, pyfmt.ToFloat(compute["gpu_hours_per_month"]), total, 0.05)
 	raw := total / pyfmt.ToFloat(compute["hours_available_per_gpu"])
@@ -367,9 +368,9 @@ func TestTheShippedEstateDerivesItsGPUCountFromItsLoad(t *testing.T) {
 	if ok, _ := checkByID(t, model, "pod.range")["ok"].(bool); !ok {
 		t.Fatalf("pod.range should pass")
 	}
-	cluster := anyMap(model["cluster"])
-	fabric := anyMap(model["fabric"])
-	bom := anyMap(fabric["bom"])
+	cluster := jsonx.Map(model["cluster"])
+	fabric := jsonx.Map(model["fabric"])
+	bom := jsonx.Map(fabric["bom"])
 	if cluster["gpus"] != bom["gpu_capacity"] {
 		t.Fatalf("cluster gpus %v != bom gpu_capacity %v", cluster["gpus"], bom["gpu_capacity"])
 	}
@@ -412,13 +413,13 @@ func TestFillRateIsBoughtWithTheUnitNormalLoss(t *testing.T) {
 
 func TestTheDepotsOnTheSheetHaveAReorderPointAndAFillRate(t *testing.T) {
 	model := shipped(t)
-	rows := anyList(model["depots"])
+	rows := jsonx.List(model["depots"])
 	if len(rows) < 4 {
 		t.Fatalf("want at least 4 depots, got %d", len(rows))
 	}
 	byName := map[string]map[string]any{}
 	for _, item := range rows {
-		row := anyMap(item)
+		row := jsonx.Map(item)
 		byName[pyfmt.Text(row["name"])] = row
 		daily := pyfmt.ToFloat(row["annual_demand_units"]) / 365.0
 		approx(t, pyfmt.ToFloat(row["daily_demand_units"]), daily, 0.01)
@@ -510,15 +511,15 @@ func TestThePremiumIsExposureTimesCostTimesMargin(t *testing.T) {
 
 func TestTheCohortTableAnswersWhereNotToSell(t *testing.T) {
 	model := shipped(t)
-	rows := anyList(model["contracts"])
-	terms := anyMap(model["contract_terms"])
+	rows := jsonx.List(model["contracts"])
+	terms := jsonx.Map(model["contract_terms"])
 	if len(rows) < 12 {
 		t.Fatalf("want at least 12 cohorts, got %d", len(rows))
 	}
 	verdicts := map[string]bool{}
 	unitsTotal := 0
 	for _, item := range rows {
-		row := anyMap(item)
+		row := jsonx.Map(item)
 		verdicts[pyfmt.Text(row["verdict"])] = true
 		failures, err := ExpectedFailuresPerYear(
 			pyfmt.ToFloat(row["age_years"]), pyfmt.ToFloat(row["weibull_shape"]), pyfmt.ToFloat(row["weibull_scale_years"]))
@@ -540,14 +541,14 @@ func TestTheCohortTableAnswersWhereNotToSell(t *testing.T) {
 			t.Fatalf("verdict %s missing from the cohort table", verdict)
 		}
 	}
-	counts := anyMap(terms["verdict_counts"])
+	counts := jsonx.Map(terms["verdict_counts"])
 	if pyfmt.ToInt(counts["decline"]) < 1 {
 		t.Fatalf("a sheet with nothing to decline is marketing")
 	}
 	if ok, _ := checkByID(t, model, "contract.separated")["ok"].(bool); !ok {
 		t.Fatalf("contract.separated should pass")
 	}
-	unitsByVerdict := anyMap(terms["units_by_verdict"])
+	unitsByVerdict := jsonx.Map(terms["units_by_verdict"])
 	sum := 0
 	for _, verdict := range Verdicts {
 		sum += pyfmt.ToInt(unitsByVerdict[verdict])
@@ -565,14 +566,14 @@ func TestTheShippedSheetPassesEveryCheck(t *testing.T) {
 	if pyfmt.Text(model["schema"]) != Schema {
 		t.Fatalf("schema %s", pyfmt.Text(model["schema"]))
 	}
-	estate := anyMap(model["estate"])
+	estate := jsonx.Map(model["estate"])
 	if pyfmt.ToInt(estate["installed_base"]) != 300000 {
 		t.Fatalf("installed base %v", estate["installed_base"])
 	}
 	if pyfmt.ToInt(estate["countries"]) != 26 {
 		t.Fatalf("countries %v", estate["countries"])
 	}
-	for _, country := range stringList(estate["country_list"]) {
+	for _, country := range jsonx.Texts(estate["country_list"]) {
 		if country == "australia" {
 			t.Fatalf("australia should not be declared")
 		}
@@ -580,11 +581,11 @@ func TestTheShippedSheetPassesEveryCheck(t *testing.T) {
 	if len(asSignals(model["signal_index"])) < 36 {
 		t.Fatalf("want at least 36 signals")
 	}
-	ingest := anyMap(model["ingest"])
-	if len(anyMap(ingest["per_domain"])) != 6 {
-		t.Fatalf("want 6 domains, got %d", len(anyMap(ingest["per_domain"])))
+	ingest := jsonx.Map(model["ingest"])
+	if len(jsonx.Map(ingest["per_domain"])) != 6 {
+		t.Fatalf("want 6 domains, got %d", len(jsonx.Map(ingest["per_domain"])))
 	}
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 	if pyfmt.ToFloat(totals["events_per_day"]) != pyfmt.ToFloat(ingest["events_per_day"]) {
 		t.Fatalf("totals events/day should be the ingest figure")
 	}
@@ -593,8 +594,8 @@ func TestTheShippedSheetPassesEveryCheck(t *testing.T) {
 func TestARequestWithAMissingPlanningFigureIsRefused(t *testing.T) {
 	tel, req := toyFiles(t)
 	rewriteJSON(t, req, func(doc map[string]any) {
-		fleet := anyMap(doc["fleet"])
-		model := anyMap(fleet["model_assumptions"])
+		fleet := jsonx.Map(doc["fleet"])
+		model := jsonx.Map(fleet["model_assumptions"])
 		delete(model, "mfu_pct")
 	})
 	_, err := Build(tel, req, "", gatesPath, rootDir)
@@ -637,15 +638,15 @@ func TestARequestThatDisagreesWithTheLoadFailsSizing(t *testing.T) {
 func TestTheCLIContractIsTheAnswerAndTheExitCode(t *testing.T) {
 	model := shipped(t)
 	allChecksOK(t, model)
-	cluster := anyMap(model["cluster"])
-	ingest := anyMap(model["ingest"])
+	cluster := jsonx.Map(model["cluster"])
+	ingest := jsonx.Map(model["ingest"])
 	if pyfmt.ToInt(cluster["gpus"]) <= 0 {
 		t.Fatalf("cluster should carry GPUs")
 	}
 	if pyfmt.ToFloat(ingest["bytes_per_day"]) <= 0 {
 		t.Fatalf("ingest should carry bytes/day")
 	}
-	tiers := anyMap(ingest["retention_by_tier"])
+	tiers := jsonx.Map(ingest["retention_by_tier"])
 	for name, value := range tiers {
 		if pyfmt.ToFloat(value) <= 0 {
 			t.Fatalf("tier %s carries no bytes: %v", name, value)
@@ -684,7 +685,7 @@ func TestThePageCarriesTheAnswersAReaderSearchesFor(t *testing.T) {
 	if !strings.Contains(describe, "Cohorts") || !strings.Contains(describe, "Depots") {
 		t.Fatalf("describe should name the depots and the cohorts")
 	}
-	fabric := anyMap(model["fabric"])
+	fabric := jsonx.Map(model["fabric"])
 	if !strings.HasPrefix(design.Summarize(fabric), "fleet-analytics:") {
 		t.Fatalf("the fabric sheet should summarise as fleet-analytics")
 	}

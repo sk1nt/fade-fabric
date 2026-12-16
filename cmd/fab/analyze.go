@@ -13,6 +13,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/domains"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/gates"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
@@ -205,11 +206,11 @@ func runMap(opts *options) int {
 		collect.WriteJSON(filepath.Join(dir, "triage.json"), triageModel)
 
 		verdict := "skip"
-		if len(anyList(overlayModel["vnis"])) > 0 || len(anyList(overlayModel["vteps"])) > 0 || len(anyMap(topo["nodes"])) > 0 {
+		if len(jsonx.List(overlayModel["vnis"])) > 0 || len(jsonx.List(overlayModel["vteps"])) > 0 || len(jsonx.Map(topo["nodes"])) > 0 {
 			verdict = "pass"
 		}
 		reason := any(nil)
-		if len(anyList(overlayModel["vnis"])) == 0 {
+		if len(jsonx.List(overlayModel["vnis"])) == 0 {
 			reason = "no VXLAN/EVPN state found"
 		}
 		state := loadRunState(layout, name)
@@ -219,18 +220,18 @@ func runMap(opts *options) int {
 			Artifacts: []string{"overlay.json", "topo.json", "dpu.json", "tenancy.json", "sw.json", "domains.json", "triage.json"},
 			Reason:    pyfmt.Text(reason),
 			Detail: map[string]any{
-				"vnis":        len(anyList(overlayModel["vnis"])),
-				"vteps":       len(anyList(overlayModel["vteps"])),
-				"tenants":     len(anyList(tenancyModel["tenants"])),
-				"dpu_devices": len(anyList(dpuModel["devices"])),
-				"sw_skew":     len(anyList(swModel["skew"])),
+				"vnis":        len(jsonx.List(overlayModel["vnis"])),
+				"vteps":       len(jsonx.List(overlayModel["vteps"])),
+				"tenants":     len(jsonx.List(tenancyModel["tenants"])),
+				"dpu_devices": len(jsonx.List(dpuModel["devices"])),
+				"sw_skew":     len(jsonx.List(swModel["skew"])),
 			},
 		})
 		state.Save(layout.Artifact(name, "state.json"))
 
 		radixMap, _ := overlayModel["radix"].(map[string]any)
 		fmt.Printf("%s: %d VNIs, %d VTEPs, max BUM fan-out %d\n", name,
-			len(anyList(overlayModel["vnis"])), len(anyList(overlayModel["vteps"])), pyfmt.ToInt(radixMap["max_bum_fanout"]))
+			len(jsonx.List(overlayModel["vnis"])), len(jsonx.List(overlayModel["vteps"])), pyfmt.ToInt(radixMap["max_bum_fanout"]))
 		if path := layout.Artifact(name, "topo.json"); fileExists(path) {
 			if m := readArtifact(path); m != nil {
 				fmt.Printf("    %s\n", radix.Summarize(m))
@@ -333,7 +334,7 @@ func runVerify(opts *options) int {
 			substrate = map[string]any{}
 		}
 		substrate["nos"] = nos["commands"] != nil
-		substrate["overlay"] = len(anyList(overlayModel["vnis"])) > 0
+		substrate["overlay"] = len(jsonx.List(overlayModel["vnis"])) > 0
 		flat["_substrate"] = substrate
 
 		collect.WriteJSON(filepath.Join(dir, "metrics.json"), flat)
@@ -528,11 +529,6 @@ func runDiff(opts *options) int {
 		}
 	}
 	return worst
-}
-
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
 }
 
 func pyStr(v any) string {

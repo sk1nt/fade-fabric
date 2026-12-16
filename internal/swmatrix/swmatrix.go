@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/collect"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -330,7 +331,7 @@ func StacksetRows(targets map[string]any, components []string, stackSet map[stri
 		versions := map[string]any{}
 		for state, names := range states {
 			slices.Sort(names)
-			versions[state] = toAny(names)
+			versions[state] = jsonx.ToAny(names)
 		}
 		rows = append(rows, map[string]any{
 			"component": component,
@@ -371,7 +372,7 @@ func SkewRows(targets map[string]any, components []string) []map[string]any {
 			versions := map[string]any{}
 			for state, names := range states {
 				slices.Sort(names)
-				versions[state] = toAny(names)
+				versions[state] = jsonx.ToAny(names)
 			}
 			rows = append(rows, map[string]any{"component": component, "versions": versions})
 		}
@@ -398,7 +399,7 @@ func MissingRows(targets map[string]any, components []string) []map[string]any {
 			}
 		}
 		if len(absent) > 0 && len(absent) == len(targets) {
-			rows = append(rows, map[string]any{"component": component, "targets": toAny(absent)})
+			rows = append(rows, map[string]any{"component": component, "targets": jsonx.ToAny(absent)})
 		}
 	}
 	return rows
@@ -572,7 +573,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 		if data == nil {
 			data = map[string]any{}
 		}
-		nos := anyMap(nosByTarget[name])
+		nos := jsonx.Map(nosByTarget[name])
 		rows := ComponentRows(data)
 		switch_ := facts["vendor"] != nil || nos["commands"] != nil
 		nosVer := NosVersion(nos)
@@ -614,8 +615,8 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 		"schema":       Schema,
 		"generated_at": collect.UTCNow(),
 		"targets":      targets,
-		"components":   toAny(Components),
-		"required":     toAny(Required),
+		"components":   jsonx.ToAny(Components),
+		"required":     jsonx.ToAny(Required),
 		"skew":         skew,
 		"missing":      missing,
 		"uniform":      len(skew) == 0,
@@ -627,13 +628,13 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 
 // Summarize is the matrix as a table, plus the findings.
 func Summarize(model map[string]any) string {
-	targets := anyMap(model["targets"])
-	components := textList(orAny(model["components"], nil))
+	targets := jsonx.Map(model["targets"])
+	components := jsonx.Texts(orAny(model["components"], nil))
 	if len(components) == 0 {
 		components = Components
 	}
 	lines := []string{fmt.Sprintf("software matrix: %d target(s), %d components, %d skew, %d not collected, uniform=%t complete=%t",
-		len(targets), len(components), len(anyList(model["skew"])), len(anyList(model["missing"])),
+		len(targets), len(components), len(jsonx.List(model["skew"])), len(jsonx.List(model["missing"])),
 		pyfmt.PyBool(model["uniform"]), pyfmt.PyBool(model["complete"]))}
 	if len(targets) == 0 {
 		lines = append(lines, "  no targets: nothing was captured, so nothing is asserted")
@@ -685,26 +686,26 @@ func Summarize(model map[string]any) string {
 		}
 		lines = append(lines, fmt.Sprintf(" %s %-*s %s", marker, width, component, shown))
 	}
-	for _, row := range anyList(model["skew"]) {
+	for _, row := range jsonx.List(model["skew"]) {
 		rm, _ := row.(map[string]any)
 		if rm == nil {
 			continue
 		}
-		versions := anyMap(rm["versions"])
+		versions := jsonx.Map(rm["versions"])
 		var parts []string
 		for _, v := range sortedStringKeys(versions) {
-			parts = append(parts, fmt.Sprintf("%s=%s", v, strings.Join(textList(versions[v]), ", ")))
+			parts = append(parts, fmt.Sprintf("%s=%s", v, strings.Join(jsonx.Texts(versions[v]), ", ")))
 		}
 		lines = append(lines, fmt.Sprintf(" skew %s: %s", pyfmt.PyStr(rm["component"]), strings.Join(parts, ", ")))
 	}
-	for _, row := range anyList(model["missing"]) {
+	for _, row := range jsonx.List(model["missing"]) {
 		rm, _ := row.(map[string]any)
 		if rm == nil {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf(" not collected %s: %s", pyfmt.PyStr(rm["component"]), strings.Join(textList(rm["targets"]), ", ")))
+		lines = append(lines, fmt.Sprintf(" not collected %s: %s", pyfmt.PyStr(rm["component"]), strings.Join(jsonx.Texts(rm["targets"]), ", ")))
 	}
-	for _, row := range anyList(model["stackset"]) {
+	for _, row := range jsonx.List(model["stackset"]) {
 		rm, _ := row.(map[string]any)
 		if rm == nil {
 			continue
@@ -716,17 +717,17 @@ func Summarize(model map[string]any) string {
 		detail := "not measured"
 		window := ""
 		if pyfmt.PyBool(rm["measured"]) {
-			versions := anyMap(rm["versions"])
+			versions := jsonx.Map(rm["versions"])
 			var parts []string
 			for _, v := range sortedStringKeys(versions) {
-				parts = append(parts, fmt.Sprintf("%s x%d", v, len(textList(versions[v]))))
+				parts = append(parts, fmt.Sprintf("%s x%d", v, len(jsonx.Texts(versions[v]))))
 			}
 			detail = strings.Join(parts, ", ")
 			window = fmt.Sprintf(" skew %d %s-window", pyfmt.ToInt(rm["skew"]), map[bool]string{true: "in", false: "out"}[pyfmt.PyBool(rm["in_window"])])
 		}
 		lines = append(lines, fmt.Sprintf(" %s stackset %-14s %s%s", mark, pyfmt.PyStr(rm["component"]), detail, window))
 	}
-	for _, row := range anyList(model["checks"]) {
+	for _, row := range jsonx.List(model["checks"]) {
 		rm, _ := row.(map[string]any)
 		if rm == nil || rm["verdict"] == "pass" {
 			continue
@@ -744,24 +745,6 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
-}
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func textList(v any) []string {
-	var out []string
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
-}
-
 func orAny(vals ...any) any {
 	for _, v := range vals {
 		if pyfmt.PyBool(v) {
@@ -769,14 +752,6 @@ func orAny(vals ...any) any {
 		}
 	}
 	return nil
-}
-
-func toAny(strs []string) []any {
-	out := make([]any, len(strs))
-	for i, s := range strs {
-		out[i] = s
-	}
-	return out
 }
 
 func sortedStringKeys[V any](m map[string]V) []string {

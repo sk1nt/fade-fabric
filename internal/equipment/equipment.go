@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/references"
 	"github.com/sk1nt/fade-fabric/internal/spec"
@@ -134,7 +135,7 @@ func Meta(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc := anyMap(decode(raw, path))
+	doc := jsonx.Map(decode(raw, path))
 	schema := doc["schema"]
 	if pyfmt.PyStr(schema) != Schema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %s", path, pyfmt.PyRepr(schema), pyfmt.PyRepr(Schema))}
@@ -160,11 +161,11 @@ func Meta(path string) (map[string]any, error) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: families %s are not one of %s",
 			path, strings.Join(unknown, ", "), strings.Join(Families, ", "))}
 	}
-	areas := stringList(doc["areas"])
+	areas := jsonx.Texts(doc["areas"])
 	if len(areas) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: no declared areas: an improvement must land in one", path)}
 	}
-	metrics := stringList(doc["declared_metrics"])
+	metrics := jsonx.Texts(doc["declared_metrics"])
 	for _, key := range metrics {
 		if !strings.Contains(key, ".") {
 			return nil, &spec.Error{Msg: fmt.Sprintf("%s: declared metric %s is not a namespace.key", path, pyfmt.PyRepr(key))}
@@ -172,7 +173,7 @@ func Meta(path string) (map[string]any, error) {
 	}
 	return map[string]any{
 		"schema": schema, "revision": doc["revision"],
-		"families": stringList(families), "areas": areas,
+		"families": jsonx.Texts(families), "areas": areas,
 		"declared_metrics": metrics,
 	}, nil
 }
@@ -187,15 +188,15 @@ func Load(path string) (*Census, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc := anyMap(decode(raw, path))
+	doc := jsonx.Map(decode(raw, path))
 	var rows []*Row
-	for _, family := range stringList(header["families"]) {
+	for _, family := range jsonx.Texts(header["families"]) {
 		entries, ok := doc[family].([]any)
 		if !ok || len(entries) == 0 {
 			return nil, &spec.Error{Msg: fmt.Sprintf("%s: family %q is declared and carries no rows", path, family)}
 		}
 		for _, entry := range entries {
-			row, err := rowOf(anyMap(entry), family, path)
+			row, err := rowOf(jsonx.Map(entry), family, path)
 			if err != nil {
 				return nil, err
 			}
@@ -219,7 +220,7 @@ func Load(path string) (*Census, error) {
 	}
 	var entries []*Improvement
 	for _, entry := range improvements {
-		item, err := improvementOf(anyMap(entry), stringList(header["areas"]), path)
+		item, err := improvementOf(jsonx.Map(entry), jsonx.Texts(header["areas"]), path)
 		if err != nil {
 			return nil, err
 		}
@@ -229,7 +230,7 @@ func Load(path string) (*Census, error) {
 		seen[item.ID] = true
 		entries = append(entries, item)
 	}
-	declared := stringList(header["declared_metrics"])
+	declared := jsonx.Texts(header["declared_metrics"])
 	dupe := map[string]bool{}
 	for _, key := range declared {
 		if dupe[key] {
@@ -239,8 +240,8 @@ func Load(path string) (*Census, error) {
 	}
 	return &Census{
 		Revision:        pyfmt.ToInt(header["revision"]),
-		Families:        stringList(header["families"]),
-		Areas:           stringList(header["areas"]),
+		Families:        jsonx.Texts(header["families"]),
+		Areas:           jsonx.Texts(header["areas"]),
 		DeclaredMetrics: declared,
 		Rows:            rows,
 		Improvements:    entries,
@@ -261,7 +262,7 @@ func rowOf(raw map[string]any, family, path string) (*Row, error) {
 			"row %q: confidence %q is not one of %s - a row that does not say how it is known is a claim, not a census",
 			where, confidence, strings.Join(Confidence, ", "))}
 	}
-	source := stringList(raw["source"])
+	source := jsonx.Texts(raw["source"])
 	if len(source) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("row %q: cites no authority id in config/references.json", where)}
 	}
@@ -330,7 +331,7 @@ func improvementOf(raw map[string]any, areas []string, path string) (*Improvemen
 		return nil, &spec.Error{Msg: fmt.Sprintf(
 			"improvement %q: names neither a gate nor a new metric, so nothing this repo does can change because of it", where)}
 	}
-	files := stringList(raw["files"])
+	files := jsonx.Texts(raw["files"])
 	if len(files) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("improvement %q: names no file to change", where)}
 	}
@@ -398,7 +399,7 @@ func Build(c *Census, referencesPath, gatesPath, vendorsPath, root string) (map[
 		} else if row.Family == "cpe" && named == "" {
 			resolved["vendor"] = []any{}
 		}
-		gatesNamed := stringList(row.Fields["gates"])
+		gatesNamed := jsonx.Texts(row.Fields["gates"])
 		var resolvedGates []string
 		for _, name := range gatesNamed {
 			if gates[name] {
@@ -481,7 +482,7 @@ func Build(c *Census, referencesPath, gatesPath, vendorsPath, root string) (map[
 		data := item.AsDict()
 		data["resolution"] = resolved
 		data["authority_title"] = authorities[item.Authority]["title"]
-		actionable := (len(anyList(resolved["gate"])) > 0 || len(anyList(resolved["new_metric"])) > 0) && len(files) > 0
+		actionable := (len(jsonx.List(resolved["gate"])) > 0 || len(jsonx.List(resolved["new_metric"])) > 0) && len(files) > 0
 		data["actionable"] = actionable
 		improvements = append(improvements, data)
 		if !actionable {
@@ -527,14 +528,14 @@ func gateIDs(path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc := anyMap(decode(raw, path))
+	doc := jsonx.Map(decode(raw, path))
 	rows, ok := doc["gates"].([]any)
 	if !ok {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: no gates", path)}
 	}
 	out := map[string]bool{}
 	for _, row := range rows {
-		if id := pyfmt.PyStr(anyMap(row)["id"]); id != "" {
+		if id := pyfmt.PyStr(jsonx.Map(row)["id"]); id != "" {
 			out[id] = true
 		}
 	}
@@ -548,7 +549,7 @@ func templateVendors(path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc := anyMap(decode(raw, path))
+	doc := jsonx.Map(decode(raw, path))
 	vendors, ok := doc["vendors"].(map[string]any)
 	if !ok || len(vendors) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: no vendors", path)}
@@ -573,21 +574,21 @@ func familiesOf(rows []map[string]any, declared []string) map[string]map[string]
 			view = map[string]any{"rows": []any{}, "sources": []any{}, "gates": []any{}, "vendors": []any{}}
 			out[family] = view
 		}
-		view["rows"] = append(anyList(view["rows"]), row["id"])
-		resolution := anyMap(row["resolution"])
-		for _, name := range anyList(resolution["source"]) {
-			if !containsStr(anyList(view["sources"]), pyfmt.PyStr(name)) {
-				view["sources"] = append(anyList(view["sources"]), name)
+		view["rows"] = append(jsonx.List(view["rows"]), row["id"])
+		resolution := jsonx.Map(row["resolution"])
+		for _, name := range jsonx.List(resolution["source"]) {
+			if !containsStr(jsonx.List(view["sources"]), pyfmt.PyStr(name)) {
+				view["sources"] = append(jsonx.List(view["sources"]), name)
 			}
 		}
-		for _, name := range anyList(resolution["gates"]) {
-			if !containsStr(anyList(view["gates"]), pyfmt.PyStr(name)) {
-				view["gates"] = append(anyList(view["gates"]), name)
+		for _, name := range jsonx.List(resolution["gates"]) {
+			if !containsStr(jsonx.List(view["gates"]), pyfmt.PyStr(name)) {
+				view["gates"] = append(jsonx.List(view["gates"]), name)
 			}
 		}
-		vendor := orStr(anyMap(row["fields"])["vendor"], "")
-		if vendor != "" && !containsStr(anyList(view["vendors"]), vendor) {
-			view["vendors"] = append(anyList(view["vendors"]), vendor)
+		vendor := orStr(jsonx.Map(row["fields"])["vendor"], "")
+		if vendor != "" && !containsStr(jsonx.List(view["vendors"]), vendor) {
+			view["vendors"] = append(jsonx.List(view["vendors"]), vendor)
 		}
 	}
 	return out
@@ -598,7 +599,7 @@ func familiesOf(rows []map[string]any, declared []string) map[string]map[string]
 func checksOf(c *Census, rows, improvements []map[string]any, families map[string]map[string]any, templates map[string]bool, gaps []map[string]any) []map[string]any {
 	var empty []string
 	for _, name := range sortedKeys(families) {
-		if len(anyList(families[name]["rows"])) == 0 {
+		if len(jsonx.List(families[name]["rows"])) == 0 {
 			empty = append(empty, name)
 		}
 	}
@@ -612,17 +613,17 @@ func checksOf(c *Census, rows, improvements []map[string]any, families map[strin
 	gatesNamed := map[string]bool{}
 	var shapes []string
 	for _, row := range rows {
-		resolution := anyMap(row["resolution"])
-		for _, name := range anyList(resolution["source"]) {
+		resolution := jsonx.Map(row["resolution"])
+		for _, name := range jsonx.List(resolution["source"]) {
 			sources[pyfmt.PyStr(name)] = true
 		}
-		for _, name := range anyList(resolution["gates"]) {
+		for _, name := range jsonx.List(resolution["gates"]) {
 			gatesNamed[pyfmt.PyStr(name)] = true
 		}
 		if row["family"] == "gpu_skus" {
-			fabric := anyMap(row["fields"])["fabric"]
+			fabric := jsonx.Map(row["fields"])["fabric"]
 			hasPage := false
-			for _, name := range anyList(resolution["source"]) {
+			for _, name := range jsonx.List(resolution["source"]) {
 				if strings.HasPrefix(pyfmt.PyStr(name), "oci-gpu-quickstart") {
 					hasPage = true
 				}
@@ -647,7 +648,7 @@ func checksOf(c *Census, rows, improvements []map[string]any, families map[strin
 	}
 	cpeRecipes := 0
 	for _, row := range cpeRows {
-		if len(anyList(anyMap(row["resolution"])["vendor"])) > 0 {
+		if len(jsonx.List(jsonx.Map(row["resolution"])["vendor"])) > 0 {
 			cpeRecipes++
 		}
 	}
@@ -713,7 +714,7 @@ func totalsOf(c *Census, rows, improvements []map[string]any, families map[strin
 	}
 	byFamily := map[string]any{}
 	for _, name := range order {
-		byFamily[name] = len(anyList(families[name]["rows"]))
+		byFamily[name] = len(jsonx.List(families[name]["rows"]))
 	}
 	byConfidence := map[string]any{}
 	for _, name := range Confidence {
@@ -728,17 +729,17 @@ func totalsOf(c *Census, rows, improvements []map[string]any, families map[strin
 	sources := map[string]bool{}
 	gates := map[string]bool{}
 	for _, row := range rows {
-		resolution := anyMap(row["resolution"])
-		for _, name := range anyList(resolution["source"]) {
+		resolution := jsonx.Map(row["resolution"])
+		for _, name := range jsonx.List(resolution["source"]) {
 			sources[pyfmt.PyStr(name)] = true
 		}
-		for _, name := range anyList(resolution["gates"]) {
+		for _, name := range jsonx.List(resolution["gates"]) {
 			gates[pyfmt.PyStr(name)] = true
 		}
 	}
 	newMetrics := 0
 	for _, item := range improvements {
-		if len(anyList(anyMap(item["resolution"])["new_metric"])) > 0 {
+		if len(jsonx.List(jsonx.Map(item["resolution"])["new_metric"])) > 0 {
 			newMetrics++
 		}
 	}
@@ -758,18 +759,18 @@ func totalsOf(c *Census, rows, improvements []map[string]any, families map[strin
 func Search(model map[string]any, term string) []map[string]any {
 	needle := strings.ToLower(term)
 	var hits []map[string]any
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
 		hay := strings.ToLower(strings.Join(append([]string{
 			pyfmt.PyStr(rowMap["id"]), pyfmt.PyStr(rowMap["family"]), pyfmt.PyStr(rowMap["role"]),
 			pyfmt.PyStr(rowMap["model"]), pyfmt.PyStr(rowMap["statement"]),
-		}, stringList(rowMap["source"])...), " "))
+		}, jsonx.Texts(rowMap["source"])...), " "))
 		if strings.Contains(hay, needle) {
 			hits = append(hits, rowMap)
 		}
 	}
-	for _, item := range anyList(model["improvements"]) {
-		itemMap := anyMap(item)
+	for _, item := range jsonx.List(model["improvements"]) {
+		itemMap := jsonx.Map(item)
 		hay := strings.ToLower(strings.Join([]string{
 			pyfmt.PyStr(itemMap["id"]), pyfmt.PyStr(itemMap["area"]), pyfmt.PyStr(itemMap["statement"]),
 			pyfmt.PyStr(itemMap["authority"]), pyfmt.PyStr(itemMap["effect"]),
@@ -784,13 +785,13 @@ func Search(model map[string]any, term string) []map[string]any {
 // Summarize is one line: the census totals and the number of its own claims
 // that failed.
 func Summarize(model map[string]any, order []string) string {
-	totals := anyMap(model["totals"])
-	byFamily := anyMap(totals["by_family"])
+	totals := jsonx.Map(model["totals"])
+	byFamily := jsonx.Map(totals["by_family"])
 	var parts []string
 	for _, name := range order {
 		parts = append(parts, fmt.Sprintf("%s %d", name, pyfmt.ToInt(byFamily[name])))
 	}
-	byConfidence := anyMap(totals["by_confidence"])
+	byConfidence := jsonx.Map(totals["by_confidence"])
 	line := fmt.Sprintf(
 		"census revision %d: %d rows over %d families (%s); %d stated, %d inferred; %d authorities, %d gates; %d improvements (%d need a new census key, %d keys declared); %d gap(s)",
 		pyfmt.ToInt(model["revision"]), pyfmt.ToInt(totals["rows"]), pyfmt.ToInt(totals["families"]),
@@ -799,15 +800,15 @@ func Summarize(model map[string]any, order []string) string {
 		pyfmt.ToInt(totals["sources_cited"]), pyfmt.ToInt(totals["gates_cited"]),
 		pyfmt.ToInt(totals["improvements"]), pyfmt.ToInt(totals["new_metrics"]), pyfmt.ToInt(totals["declared_metrics"]),
 		pyfmt.ToInt(totals["gaps"]))
-	gaps := anyList(model["gaps"])
+	gaps := jsonx.List(model["gaps"])
 	for i, gap := range gaps {
 		if i >= 6 {
 			break
 		}
-		gapMap := anyMap(gap)
+		gapMap := jsonx.Map(gap)
 		line += fmt.Sprintf("\n  gap %s [%s]: %s", pyfmt.PyStr(gapMap["id"]), pyfmt.PyStr(gapMap["family"]), pyfmt.PyStr(gapMap["reason"]))
 	}
-	failed := strings.Join(stringList(totals["failed_ids"]), ", ")
+	failed := strings.Join(jsonx.Texts(totals["failed_ids"]), ", ")
 	if failed != "" {
 		line += "\nchecks failed: " + failed
 	} else {
@@ -820,15 +821,15 @@ func Summarize(model map[string]any, order []string) string {
 // its record.
 func Describe(model map[string]any, order []string) string {
 	lines := []string{Summarize(model, order), ""}
-	families := anyMap(model["families"])
+	families := jsonx.Map(model["families"])
 	byID := map[string]map[string]any{}
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
 		byID[pyfmt.PyStr(rowMap["id"])] = rowMap
 	}
 	for _, name := range order {
-		view := anyMap(families[name])
-		rowIDs := anyList(view["rows"])
+		view := jsonx.Map(families[name])
+		rowIDs := jsonx.List(view["rows"])
 		if len(rowIDs) == 0 {
 			continue
 		}
@@ -837,28 +838,28 @@ func Describe(model map[string]any, order []string) string {
 			row := byID[pyfmt.PyStr(rowID)]
 			lines = append(lines, fmt.Sprintf("  %s [%s]: %s - %s", pyfmt.PyStr(row["id"]), pyfmt.PyStr(row["confidence"]), pyfmt.PyStr(row["role"]), pyfmt.PyStr(row["model"])))
 			lines = append(lines, "    "+pyfmt.PyStr(row["statement"]))
-			resolution := anyMap(row["resolution"])
-			lines = append(lines, "    record: "+strings.Join(stringList(resolution["source"]), ", "))
-			if gates := stringList(resolution["gates"]); len(gates) > 0 {
+			resolution := jsonx.Map(row["resolution"])
+			lines = append(lines, "    record: "+strings.Join(jsonx.Texts(resolution["source"]), ", "))
+			if gates := jsonx.Texts(resolution["gates"]); len(gates) > 0 {
 				lines = append(lines, "    judged by gates: "+strings.Join(gates, ", "))
 			}
-			if missing := stringList(resolution["missing"]); len(missing) > 0 {
+			if missing := jsonx.Texts(resolution["missing"]); len(missing) > 0 {
 				lines = append(lines, "    MISSING: "+strings.Join(missing, ", "))
 			}
 		}
 		lines = append(lines, "")
 	}
 	lines = append(lines, "## improvements")
-	for _, item := range anyList(model["improvements"]) {
-		itemMap := anyMap(item)
+	for _, item := range jsonx.List(model["improvements"]) {
+		itemMap := jsonx.Map(item)
 		lines = append(lines, fmt.Sprintf("  %s [%s]: %s", pyfmt.PyStr(itemMap["id"]), pyfmt.PyStr(itemMap["area"]), pyfmt.PyStr(itemMap["statement"])))
 		target := orStr(itemMap["gate"], pyfmt.PyStr(itemMap["new_metric"]))
 		lines = append(lines, fmt.Sprintf("    evidence: %s  ->  %s (%s)", pyfmt.PyStr(itemMap["authority"]), target, pyfmt.PyStr(itemMap["effect"])))
-		lines = append(lines, "    files: "+strings.Join(stringList(itemMap["files"]), ", "))
+		lines = append(lines, "    files: "+strings.Join(jsonx.Texts(itemMap["files"]), ", "))
 	}
 	lines = append(lines, "", "## checks")
-	for _, check := range anyList(model["checks"]) {
-		checkMap := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		checkMap := jsonx.Map(check)
 		mark := "pass"
 		if checkMap["ok"] != true {
 			mark = "FAIL"
@@ -871,8 +872,8 @@ func Describe(model map[string]any, order []string) string {
 // RenderMarkdown is `docs/oci-equipment.md`: the census as an operator reads
 // it.
 func RenderMarkdown(model map[string]any, order []string) string {
-	totals := anyMap(model["totals"])
-	byConfidence := anyMap(totals["by_confidence"])
+	totals := jsonx.Map(model["totals"])
+	byConfidence := jsonx.Map(totals["by_confidence"])
 	lines := []string{
 		"# The OCI frontend fabric: an equipment census",
 		"",
@@ -896,15 +897,15 @@ func RenderMarkdown(model map[string]any, order []string) string {
 		"a design risk with a verification owed, not a fact.",
 		"",
 	}
-	families := anyMap(model["families"])
+	families := jsonx.Map(model["families"])
 	byID := map[string]map[string]any{}
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
 		byID[pyfmt.PyStr(rowMap["id"])] = rowMap
 	}
 	for _, name := range order {
-		view := anyMap(families[name])
-		rowIDs := anyList(view["rows"])
+		view := jsonx.Map(families[name])
+		rowIDs := jsonx.List(view["rows"])
 		if len(rowIDs) == 0 {
 			continue
 		}
@@ -917,11 +918,11 @@ func RenderMarkdown(model map[string]any, order []string) string {
 		for _, rowID := range rowIDs {
 			row := byID[pyfmt.PyStr(rowID)]
 			var record []string
-			for _, src := range stringList(anyMap(row["resolution"])["source"]) {
+			for _, src := range jsonx.Texts(jsonx.Map(row["resolution"])["source"]) {
 				record = append(record, "`"+src+"`")
 			}
 			var judged []string
-			for _, gate := range stringList(anyMap(row["resolution"])["gates"]) {
+			for _, gate := range jsonx.Texts(jsonx.Map(row["resolution"])["gates"]) {
 				judged = append(judged, "`"+gate+"`")
 			}
 			judgedStr := "-"
@@ -945,14 +946,14 @@ func RenderMarkdown(model map[string]any, order []string) string {
 		"| improvement | area | evidence | target | files | effect |",
 		"| --- | --- | --- | --- | --- | --- |",
 	)
-	for _, item := range anyList(model["improvements"]) {
-		itemMap := anyMap(item)
+	for _, item := range jsonx.List(model["improvements"]) {
+		itemMap := jsonx.Map(item)
 		target := fmt.Sprintf("`%s`", pyfmt.PyStr(itemMap["gate"]))
 		if pyfmt.PyStr(itemMap["gate"]) == "" {
 			target = fmt.Sprintf("metric `%s`", pyfmt.PyStr(itemMap["new_metric"]))
 		}
 		var files []string
-		for _, name := range stringList(itemMap["files"]) {
+		for _, name := range jsonx.Texts(itemMap["files"]) {
 			files = append(files, "`"+name+"`")
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | `%s` | %s | %s | %s |",
@@ -967,21 +968,21 @@ func RenderMarkdown(model map[string]any, order []string) string {
 		"no probe behind it is an open item; a key not here cannot be proposed by an improvement.",
 		"",
 	)
-	for _, key := range stringList(model["declared_metrics"]) {
+	for _, key := range jsonx.Texts(model["declared_metrics"]) {
 		lines = append(lines, "- `"+key+"`")
 	}
 	lines = append(lines, "", "## Gaps", "")
-	if gaps := anyList(model["gaps"]); len(gaps) > 0 {
+	if gaps := jsonx.List(model["gaps"]); len(gaps) > 0 {
 		for _, gap := range gaps {
-			gapMap := anyMap(gap)
+			gapMap := jsonx.Map(gap)
 			lines = append(lines, fmt.Sprintf("- `%s` [%s]: %s", pyfmt.PyStr(gapMap["id"]), pyfmt.PyStr(gapMap["family"]), pyfmt.PyStr(gapMap["reason"])))
 		}
 	} else {
 		lines = append(lines, "- none: every row resolves to a public record, a collectable vendor, and a gate that exists")
 	}
 	lines = append(lines, "", "## Checks", "", "| check | result |", "| --- | --- |")
-	for _, check := range anyList(model["checks"]) {
-		checkMap := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		checkMap := jsonx.Map(check)
 		mark := "ok"
 		if checkMap["ok"] != true {
 			mark = "FAIL"
@@ -1000,7 +1001,7 @@ func cell(text string) string {
 // --- helpers ---------------------------------------------------------------------
 
 func miss(resolved map[string]any, name string) {
-	resolved["missing"] = append(anyList(resolved["missing"]), name)
+	resolved["missing"] = append(jsonx.List(resolved["missing"]), name)
 }
 
 func opt(cond bool, text string) string {
@@ -1116,31 +1117,6 @@ func truthy(v any) bool {
 		return len(t) > 0
 	default:
 		return true
-	}
-}
-
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
-}
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func stringList(v any) []string {
-	switch t := v.(type) {
-	case []any:
-		out := make([]string, 0, len(t))
-		for _, item := range t {
-			out = append(out, pyfmt.PyStr(item))
-		}
-		return out
-	case []string:
-		return t
-	default:
-		return nil
 	}
 }
 

@@ -5,12 +5,12 @@
 package metrics
 
 import (
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -326,7 +326,7 @@ func OverlayMetrics(overlayModel map[string]any) map[string]any {
 	if radix == nil {
 		radix = map[string]any{}
 	}
-	checks := anyList(overlayModel["checks"])
+	checks := jsonx.List(overlayModel["checks"])
 	out["overlay.vni_count"] = pyfmt.ToInt(radix["vni_count"])
 	out["overlay.vtep_count"] = pyfmt.ToInt(radix["vtep_count"])
 	out["overlay.max_vni_vtep_radix"] = pyfmt.ToInt(radix["max_vni_vtep_radix"])
@@ -346,7 +346,7 @@ func OverlayMetrics(overlayModel map[string]any) map[string]any {
 	}
 	out["overlay.check_fail_count"] = fail
 	out["overlay.check_warn_count"] = warn
-	vniVtep := anyMap(radix["vni_vtep_radix"])
+	vniVtep := jsonx.Map(radix["vni_vtep_radix"])
 	if len(vniVtep) > 0 {
 		out["overlay.min_vni_vtep_radix"] = minI(mapValuesInt(vniVtep))
 	}
@@ -443,11 +443,11 @@ func DpuMetrics(dpu map[string]any) map[string]any {
 	if dpu == nil {
 		return out
 	}
-	devices := anyList(dpu["devices"])
+	devices := jsonx.List(dpu["devices"])
 	mode, _ := dpu["mode"].(map[string]any)
 	offload, _ := dpu["offload"].(map[string]any)
 	gdr, _ := dpu["gdr"].(map[string]any)
-	checks := anyList(dpu["checks"])
+	checks := jsonx.List(dpu["checks"])
 	deployed := len(devices) > 0
 	capable := 0
 	families := map[string]bool{}
@@ -470,9 +470,9 @@ func DpuMetrics(dpu map[string]any) map[string]any {
 	}
 	out["dpu.device_count"] = len(devices)
 	out["dpu.dpu_capable_count"] = capable
-	out["dpu.families"] = toAny(sortedBool(families))
+	out["dpu.families"] = jsonx.ToAny(sortedBool(families))
 	out["dpu.switchdev"] = pyfmt.PyBool(mode["switchdev"])
-	out["dpu.representor_count"] = len(anyList(mode["representors"]))
+	out["dpu.representor_count"] = len(jsonx.List(mode["representors"]))
 	out["dpu.offloaded_flows"] = pyfmt.ToInt(offload["offloaded_flows"])
 	out["dpu.tc_flower_rules"] = pyfmt.ToInt(offload["tc_flower"])
 	out["dpu.peermem_loaded"] = pyfmt.PyBool(gdr["peermem_loaded"])
@@ -498,15 +498,15 @@ func TenancyMetrics(tenancy map[string]any) map[string]any {
 	}
 	iso, _ := tenancy["isolation"].(map[string]any)
 	qos, _ := tenancy["qos"].(map[string]any)
-	rows := anyList(tenancy["tenants"])
-	checks := anyList(tenancy["checks"])
+	rows := jsonx.List(tenancy["tenants"])
+	checks := jsonx.List(tenancy["checks"])
 	vnisMissing, vrfMissing := 0, 0
 	for _, row := range rows {
 		rm, _ := row.(map[string]any)
 		if rm == nil {
 			continue
 		}
-		vnisMissing += len(anyList(rm["vnis_missing"]))
+		vnisMissing += len(jsonx.List(rm["vnis_missing"]))
 		if pyfmt.Text(rm["vrf"]) != "" && !pyfmt.PyBool(rm["vrf_present"]) {
 			vrfMissing++
 		}
@@ -519,18 +519,18 @@ func TenancyMetrics(tenancy map[string]any) map[string]any {
 		}
 	}
 	out["tenancy.tenant_count"] = len(rows)
-	out["tenancy.vrf_count"] = len(anyList(tenancy["vrfs"]))
-	out["tenancy.vni_count"] = len(anyList(tenancy["vnis"]))
+	out["tenancy.vrf_count"] = len(jsonx.List(tenancy["vrfs"]))
+	out["tenancy.vni_count"] = len(jsonx.List(tenancy["vnis"]))
 	out["tenancy.vnis_missing"] = vnisMissing
 	out["tenancy.vrf_missing"] = vrfMissing
-	out["tenancy.rt_overlaps"] = len(anyList(iso["rt_overlaps"]))
-	out["tenancy.shared_bridges"] = len(anyList(iso["shared_bridges"]))
+	out["tenancy.rt_overlaps"] = len(jsonx.List(iso["rt_overlaps"]))
+	out["tenancy.shared_bridges"] = len(jsonx.List(iso["shared_bridges"]))
 	out["tenancy.shared_egress_vrfs"] = pyfmt.ToInt(iso["shared_egress_vrfs"])
 	out["tenancy.tc_classes"] = pyfmt.ToInt(qos["tc_classes"])
 	out["tenancy.dscp_map_present"] = pyfmt.PyBool(qos["dscp_tc_map_present"])
 	out["tenancy.pfc_configured"] = pyfmt.PyBool(qos["pfc_configured"])
 	out["tenancy.check_fail_count"] = fail
-	out["_substrate"] = map[string]any{"tenancy": len(anyList(tenancy["vrfs"])) > 0 || len(anyList(tenancy["vnis"])) > 0}
+	out["_substrate"] = map[string]any{"tenancy": len(jsonx.List(tenancy["vrfs"])) > 0 || len(jsonx.List(tenancy["vnis"])) > 0}
 	return out
 }
 
@@ -540,8 +540,8 @@ func SwMetrics(model map[string]any) map[string]any {
 	if model == nil {
 		return out
 	}
-	targets := anyMap(model["targets"])
-	components := textList(model["components"])
+	targets := jsonx.Map(model["targets"])
+	components := jsonx.Texts(model["components"])
 	rowOf := func(target any, component string) map[string]any {
 		tm, _ := target.(map[string]any)
 		comp, _ := tm["components"].(map[string]any)
@@ -595,8 +595,8 @@ func SwMetrics(model map[string]any) map[string]any {
 			}
 		}
 	}
-	skew := anyList(model["skew"])
-	stackset := anyList(model["stackset"])
+	skew := jsonx.List(model["skew"])
+	stackset := jsonx.List(model["stackset"])
 	stacksetSkew := 0
 	for _, row := range stackset {
 		rm, _ := row.(map[string]any)
@@ -605,7 +605,7 @@ func SwMetrics(model map[string]any) map[string]any {
 		}
 	}
 	fail := 0
-	for _, c := range anyList(model["checks"]) {
+	for _, c := range jsonx.List(model["checks"]) {
 		cm, _ := c.(map[string]any)
 		if cm != nil && cm["verdict"] == "fail" {
 			fail++
@@ -615,7 +615,7 @@ func SwMetrics(model map[string]any) map[string]any {
 	out["sw.targets_reporting"] = reporting
 	out["sw.component_count"] = reported
 	out["sw.skew_count"] = len(skew)
-	out["sw.missing_count"] = len(anyList(model["missing"]))
+	out["sw.missing_count"] = len(jsonx.List(model["missing"]))
 	out["sw.nccl_present"] = presentEverywhere
 	out["sw.driver_present"] = driverEverywhere
 	out["sw.nccl_version_count"] = len(ncclVersions)
@@ -636,7 +636,7 @@ func DomainMetrics(model map[string]any) map[string]any {
 	if model == nil {
 		return out
 	}
-	targets := anyMap(model["targets"])
+	targets := jsonx.Map(model["targets"])
 	degraded, unmeasured, measured := 0, 0, 0
 	for _, target := range targets {
 		tm, _ := target.(map[string]any)
@@ -661,7 +661,7 @@ func DomainMetrics(model map[string]any) map[string]any {
 	out["domain.degraded_count"] = degraded
 	out["domain.unmeasured_count"] = unmeasured
 	out["domain.domains_measured"] = measured
-	for _, domainID := range textList(model["domains"]) {
+	for _, domainID := range jsonx.Texts(model["domains"]) {
 		var rows []map[string]any
 		for _, target := range targets {
 			tm, _ := target.(map[string]any)
@@ -708,7 +708,7 @@ func RebarMetrics(model map[string]any) map[string]any {
 	if len(model) == 0 {
 		return out
 	}
-	machines := anyMap(model["machines"])
+	machines := jsonx.Map(model["machines"])
 	counts := map[string]int{}
 	for _, v := range RebarVerdicts {
 		counts[v] = 0
@@ -726,9 +726,9 @@ func RebarMetrics(model map[string]any) map[string]any {
 		}
 	}
 	versions := map[string]bool{}
-	workflows := anyMap(model["workflows"])
+	workflows := jsonx.Map(model["workflows"])
 	for _, vs := range workflows {
-		for _, v := range anyList(vs) {
+		for _, v := range jsonx.List(vs) {
 			versions[pyfmt.Text(v)] = true
 		}
 	}
@@ -802,9 +802,9 @@ func BenchMetrics(bench map[string]any) map[string]any {
 	if bench == nil {
 		return out
 	}
-	collectives := anyList(bench["collectives"])
-	rows := anyList(bench["rows"])
-	peak := anyList(bench["peak"])
+	collectives := jsonx.List(bench["collectives"])
+	rows := jsonx.List(bench["rows"])
+	peak := jsonx.List(bench["peak"])
 	coverage, _ := bench["coverage"].(map[string]any)
 	var busbw []float64
 	for _, row := range collectives {
@@ -840,8 +840,8 @@ func BenchMetrics(bench map[string]any) map[string]any {
 		out["bench.min_latency_us"] = minF(latencies)
 	}
 	if len(coverage) > 0 {
-		out["bench.ops_measured"] = len(anyList(coverage["ops_measured"]))
-		out["bench.ops_skipped"] = len(anyList(coverage["ops_skipped"]))
+		out["bench.ops_measured"] = len(jsonx.List(coverage["ops_measured"]))
+		out["bench.ops_skipped"] = len(jsonx.List(coverage["ops_skipped"]))
 	}
 	if len(rows) > 0 {
 		out["bench.rows_measured"] = len(rows)
@@ -857,7 +857,7 @@ func BenchMetrics(bench map[string]any) map[string]any {
 		out["bench.allreduce_busbw_gbps"] = maxF(peaks)
 	}
 	if bench["matrix"] != nil {
-		out["bench.matrix_combos"] = len(anyList(bench["matrix"]))
+		out["bench.matrix_combos"] = len(jsonx.List(bench["matrix"]))
 	}
 	for key, metric := range map[string]string{
 		"h2d_gbps": "bench.pcie_h2d_gbps", "d2h_gbps": "bench.pcie_d2h_gbps", "d2d_gbps": "bench.pcie_d2d_gbps",
@@ -1035,50 +1035,6 @@ func isDigitsDots(s string) bool {
 	return true
 }
 
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	if m != nil {
-		return m
-	}
-	// A derivation may hand a typed map (map[string]string, map[string]any built
-	// in memory); canonicalise it through reflection so the metrics see one shape.
-	rv := reflect.ValueOf(v)
-	if rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String {
-		out := map[string]any{}
-		for _, k := range rv.MapKeys() {
-			out[k.String()] = rv.MapIndex(k).Interface()
-		}
-		return out
-	}
-	return nil
-}
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	if l != nil {
-		return l
-	}
-	// A derivation may hand a typed slice ([]map[string]any, []string); canonicalise
-	// it through reflection so the metrics see one shape.
-	rv := reflect.ValueOf(v)
-	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
-		out := make([]any, rv.Len())
-		for i := 0; i < rv.Len(); i++ {
-			out[i] = rv.Index(i).Interface()
-		}
-		return out
-	}
-	return nil
-}
-
-func textList(v any) []string {
-	var out []string
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
-}
-
 func orAny(vals ...any) any {
 	for _, v := range vals {
 		if pyfmt.PyBool(v) {
@@ -1086,14 +1042,6 @@ func orAny(vals ...any) any {
 		}
 	}
 	return nil
-}
-
-func toAny(strs []string) []any {
-	out := make([]any, len(strs))
-	for i, s := range strs {
-		out[i] = s
-	}
-	return out
 }
 
 func sortedBool(set map[string]bool) []string {

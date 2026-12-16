@@ -9,6 +9,7 @@ import (
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
@@ -112,7 +113,7 @@ func TestProfilesSelectGatesAndStarProfileIsEverything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gatesDefs := anyList(raw["gates"])
+	gatesDefs := jsonx.List(raw["gates"])
 	if len(all) != len(gatesDefs) {
 		t.Fatalf("fabric profile %d gates, file has %d", len(all), len(gatesDefs))
 	}
@@ -139,11 +140,11 @@ func TestUnknownProfileIsHardError(t *testing.T) {
 func TestOCIFrontendProfileIsAllowlistOverRealGates(t *testing.T) {
 	raw := gatesRaw(t)
 	defined := map[string]bool{}
-	for _, g := range anyList(raw["gates"]) {
-		defined[anyMap(g)["id"].(string)] = true
+	for _, g := range jsonx.List(raw["gates"]) {
+		defined[jsonx.Map(g)["id"].(string)] = true
 	}
-	profiles := anyMap(raw["profiles"])
-	profile := anyList(profiles["oci-frontend"])
+	profiles := jsonx.Map(raw["profiles"])
+	profile := jsonx.List(profiles["oci-frontend"])
 	if len(profile) == 0 {
 		t.Fatal("empty allowlist")
 	}
@@ -455,11 +456,6 @@ func strictSubset(a, b map[string]bool) bool {
 		return false
 	}
 	return subset(a, b)
-}
-
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
 }
 
 func pyfmtBool(v any) bool {

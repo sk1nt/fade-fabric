@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/collect"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 )
 
 // Domain is one failure domain of the pod: who owns it, what dies when it fails, and
@@ -78,40 +79,32 @@ func section(facts map[string]any, name string) map[string]any {
 // reading them off the wrapper would make every judge report `unmeasured`.
 func data(facts map[string]any, name string) map[string]any {
 	sec := section(facts, name)
-	if sec == nil || str(sec, "status") != "ok" {
+	if sec == nil || jsonx.Str(sec, "status") != "ok" {
 		return nil
 	}
 	d, _ := sec["data"].(map[string]any)
 	return d
 }
 
-func str(m map[string]any, key string) string {
-	if m == nil {
-		return ""
-	}
-	s, _ := m[key].(string)
-	return s
-}
-
 func salina(facts map[string]any) (string, string) {
 	dpu := section(facts, "dpu")
 	dpuData := data(facts, "dpu")
-	devices := str(dpuData, "lspci_offload_devices")
-	if str(dpu, "status") == "ok" && strings.TrimSpace(devices) != "" {
-		eswitch := strings.TrimSpace(str(dpuData, "eswitch_mode"))
-		reps := strings.TrimSpace(str(dpuData, "representors"))
+	devices := jsonx.Str(dpuData, "lspci_offload_devices")
+	if jsonx.Str(dpu, "status") == "ok" && strings.TrimSpace(devices) != "" {
+		eswitch := strings.TrimSpace(jsonx.Str(dpuData, "eswitch_mode"))
+		reps := strings.TrimSpace(jsonx.Str(dpuData, "representors"))
 		if eswitch == "" || reps == "" {
 			return "degraded", "dpu present; eswitch_mode/representors not read: front-end offload unverified"
 		}
 		first := strings.TrimSpace(strings.SplitN(devices, "\n", 2)[0])
 		return "ok", "dpu lspci: " + first
 	}
-	drivers := strings.ToLower(str(data(facts, "net"), "ethtool_driver"))
+	drivers := strings.ToLower(jsonx.Str(data(facts, "net"), "ethtool_driver"))
 	if strings.Contains(drivers, "ionic") || strings.Contains(drivers, "pensando") {
 		return "ok", "net ethtool: ionic/pensando driver bound"
 	}
-	if str(dpu, "status") == "skip" {
-		reason := str(dpu, "reason")
+	if jsonx.Str(dpu, "status") == "skip" {
+		reason := jsonx.Str(dpu, "reason")
 		if reason == "" {
 			reason = "no dpu census"
 		}
@@ -122,7 +115,7 @@ func salina(facts map[string]any) (string, string) {
 
 func vulcano(facts map[string]any) (string, string) {
 	net := section(facts, "net")
-	sysfs := str(data(facts, "net"), "netdev_sysfs")
+	sysfs := jsonx.Str(data(facts, "net"), "netdev_sysfs")
 	speeds := []int{}
 	for _, line := range strings.Split(sysfs, "\n") {
 		if !strings.HasPrefix(line, "speed=") {
@@ -150,8 +143,8 @@ func vulcano(facts map[string]any) (string, string) {
 		}
 	}
 	if len(speeds) == 0 {
-		if str(net, "status") == "skip" {
-			reason := str(net, "reason")
+		if jsonx.Str(net, "status") == "skip" {
+			reason := jsonx.Str(net, "reason")
 			if reason == "" {
 				reason = "no net census"
 			}
@@ -180,7 +173,7 @@ func ualoe(facts map[string]any, swTarget map[string]any) (string, string) {
 	components, _ := swTarget["components"].(map[string]any)
 	fm, _ := components["fabric_manager"].(map[string]any)
 	if present, _ := fm["present"].(bool); present {
-		version := strings.TrimSpace(str(fm, "version"))
+		version := strings.TrimSpace(jsonx.Str(fm, "version"))
 		if version == "" {
 			return "degraded", "fabric_manager present, version unread: scale-up domain unverified"
 		}
@@ -194,14 +187,14 @@ func ualoe(facts map[string]any, swTarget map[string]any) (string, string) {
 
 func hostGPU(facts map[string]any) (string, string) {
 	gpu := section(facts, "gpu")
-	if str(gpu, "status") != "ok" {
-		reason := str(gpu, "reason")
+	if jsonx.Str(gpu, "status") != "ok" {
+		reason := jsonx.Str(gpu, "reason")
 		if reason == "" {
 			reason = "no gpu census"
 		}
 		return "unmeasured", reason
 	}
-	dmesg := strings.ToLower(str(data(facts, "kernel"), "dmesg_errs"))
+	dmesg := strings.ToLower(jsonx.Str(data(facts, "kernel"), "dmesg_errs"))
 	if strings.Contains(dmesg, "throttl") || strings.Contains(dmesg, "xid") {
 		return "degraded", "gpu census ok; dmesg shows throttle/Xid lines"
 	}
@@ -213,7 +206,7 @@ func planes(facts map[string]any, swTarget map[string]any) (string, string) {
 		return "ok", "this target is a switch"
 	}
 	net := section(facts, "net")
-	if str(net, "status") == "ok" {
+	if jsonx.Str(net, "status") == "ok" {
 		return "ok", "node hangs off the planes; plane health is judged at the switches"
 	}
 	return "unmeasured", "no net census: plane adjacency unknown"

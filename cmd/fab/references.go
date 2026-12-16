@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/references"
 )
@@ -35,7 +36,7 @@ func runReferences(opts *options) int {
 	if opts.check {
 		model = references.Check(model, nil, opts.timeout, opts.offline)
 	}
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 
 	switch {
 	case opts.json && opts.search != "":
@@ -47,7 +48,7 @@ func runReferences(opts *options) int {
 		fmt.Printf("%d of %d authorities match %q\n", len(hits), pyfmt.ToInt(totals["entries"]), opts.search)
 		for _, row := range hits {
 			fmt.Printf("  %s  [%s]  %s\n", pyfmt.Text(row["id"]),
-				strings.Join(textSlice(row["subsystems"]), ", "), pyfmt.Text(row["verdict"]))
+				strings.Join(jsonx.Texts(row["subsystems"]), ", "), pyfmt.Text(row["verdict"]))
 			fmt.Printf("    %s (%s, %s)  %s\n", pyfmt.Text(row["title"]), pyfmt.Text(row["publisher"]),
 				pyfmt.Text(row["kind"]), pyfmt.Text(row["url"]))
 			pinned := pyfmt.Text(row["version_seen"])
@@ -56,14 +57,14 @@ func runReferences(opts *options) int {
 			}
 			fmt.Printf("    pinned %s; %s\n", pinned, pyfmt.Text(row["verdict_detail"]))
 			fmt.Printf("    claim: %s\n", pyfmt.Text(row["claim"]))
-			resolution := anyMap(row["resolution"])
+			resolution := jsonx.Map(row["resolution"])
 			for _, key := range references.InternalKeys {
-				if names := textSlice(anyMap(resolution["present"])[key]); len(names) > 0 {
+				if names := jsonx.Texts(jsonx.Map(resolution["present"])[key]); len(names) > 0 {
 					fmt.Printf("    %s: %s\n", key, strings.Join(names, ", "))
 				}
 			}
 			for _, key := range references.InternalKeys {
-				if names := textSlice(anyMap(resolution["missing"])[key]); len(names) > 0 {
+				if names := jsonx.Texts(jsonx.Map(resolution["missing"])[key]); len(names) > 0 {
 					fmt.Printf("    MISSING %s: %s\n", key, strings.Join(names, ", "))
 				}
 			}
@@ -77,15 +78,15 @@ func runReferences(opts *options) int {
 	default:
 		fmt.Println(references.Describe(model))
 		if opts.verbose {
-			for _, row := range anyList(model["entries"]) {
-				entry := anyMap(row)
+			for _, row := range jsonx.List(model["entries"]) {
+				entry := jsonx.Map(row)
 				fmt.Printf("  %s: %s %s\n", pyfmt.Text(entry["id"]), pyfmt.Text(entry["verdict"]),
 					pyfmt.Text(entry["verdict_detail"]))
 			}
 		}
 	}
 
-	verdicts := anyMap(totals["verdicts"])
+	verdicts := jsonx.Map(totals["verdicts"])
 	worst := exitOK
 	if pyfmt.ToInt(totals["gaps"]) > 0 {
 		worst = exitIncomplete
@@ -114,12 +115,4 @@ func printJSON(v any) {
 		os.Exit(exitError)
 	}
 	os.Stdout.Write(b)
-}
-
-func textSlice(v any) []string {
-	out := []string{}
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
 }

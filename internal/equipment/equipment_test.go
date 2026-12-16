@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -135,8 +136,8 @@ func shippedModel(t *testing.T) (map[string]any, []string) {
 
 func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
-	for _, check := range anyList(model["checks"]) {
-		checkMap := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		checkMap := jsonx.Map(check)
 		if pyfmt.PyStr(checkMap["id"]) == id {
 			return checkMap
 		}
@@ -147,8 +148,8 @@ func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 
 func gapKinds(model map[string]any) map[string]bool {
 	out := map[string]bool{}
-	for _, gap := range anyList(model["gaps"]) {
-		gapMap := anyMap(gap)
+	for _, gap := range jsonx.List(model["gaps"]) {
+		gapMap := jsonx.Map(gap)
 		out[pyfmt.PyStr(gapMap["id"])+"|"+pyfmt.PyStr(gapMap["kind"])] = true
 	}
 	return out
@@ -158,22 +159,22 @@ func gapKinds(model map[string]any) map[string]bool {
 
 func TestShippedCensusJoinsAndFailsItsOwnClaims(t *testing.T) {
 	model, _ := shippedModel(t)
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 	if pyfmt.ToInt(totals["rows"]) < 30 {
 		t.Fatalf("a census this size is a documented claim: %d rows", pyfmt.ToInt(totals["rows"]))
 	}
 	if pyfmt.ToInt(totals["gaps"]) != 0 {
-		t.Fatalf("gaps: %v", anyList(model["gaps"]))
+		t.Fatalf("gaps: %v", jsonx.List(model["gaps"]))
 	}
 	if pyfmt.ToInt(totals["checks_failed"]) != 0 {
-		t.Fatalf("%v", stringList(totals["failed_ids"]))
+		t.Fatalf("%v", jsonx.Texts(totals["failed_ids"]))
 	}
-	for _, check := range anyList(model["checks"]) {
-		if anyMap(check)["ok"] != true {
+	for _, check := range jsonx.List(model["checks"]) {
+		if jsonx.Map(check)["ok"] != true {
 			t.Fatalf("%v", check)
 		}
 	}
-	byConfidence := anyMap(totals["by_confidence"])
+	byConfidence := jsonx.Map(totals["by_confidence"])
 	if pyfmt.ToInt(byConfidence["stated"]) < 15 {
 		t.Fatal("the census must be mostly the record")
 	}
@@ -184,22 +185,22 @@ func TestShippedCensusJoinsAndFailsItsOwnClaims(t *testing.T) {
 
 func TestEveryRowResolvesToAPublicRecord(t *testing.T) {
 	model, _ := shippedModel(t)
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
-		resolution := anyMap(rowMap["resolution"])
-		if len(anyList(resolution["missing"])) != 0 {
-			t.Fatalf("%s: %v", pyfmt.PyStr(rowMap["id"]), anyList(resolution["missing"]))
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
+		resolution := jsonx.Map(rowMap["resolution"])
+		if len(jsonx.List(resolution["missing"])) != 0 {
+			t.Fatalf("%s: %v", pyfmt.PyStr(rowMap["id"]), jsonx.List(resolution["missing"]))
 		}
 		source := map[string]bool{}
-		for _, name := range stringList(rowMap["source"]) {
+		for _, name := range jsonx.Texts(rowMap["source"]) {
 			source[name] = true
 		}
-		for _, name := range stringList(resolution["source"]) {
+		for _, name := range jsonx.Texts(resolution["source"]) {
 			if !source[name] {
 				t.Fatalf("%s: %s cited but not resolved", pyfmt.PyStr(rowMap["id"]), name)
 			}
 		}
-		if len(stringList(resolution["source"])) != len(source) {
+		if len(jsonx.Texts(resolution["source"])) != len(source) {
 			t.Fatalf("%s: resolution lost a source", pyfmt.PyStr(rowMap["id"]))
 		}
 	}
@@ -211,13 +212,13 @@ func TestEveryCollectableBoxHasACaptureRecipe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("templates: %v", err)
 	}
-	for key := range anyMap(anyMap(artifactDecode(t, raw))["vendors"]) {
+	for key := range jsonx.Map(jsonx.Map(artifactDecode(t, raw))["vendors"]) {
 		templates[key] = true
 	}
 	model, _ := shippedModel(t)
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
-		fields := anyMap(rowMap["fields"])
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
+		fields := jsonx.Map(rowMap["fields"])
 		if pyfmt.PyStr(rowMap["family"]) == "switches" && fields["collectable"] != false {
 			if !templates[orStr(fields["vendor"], "")] {
 				t.Fatalf("%s: no recipe for %v", pyfmt.PyStr(rowMap["id"]), fields["vendor"])
@@ -241,9 +242,9 @@ func TestEveryCollectableBoxHasACaptureRecipe(t *testing.T) {
 func TestProviderOwnedBoxesAreRecordedAndNotCollected(t *testing.T) {
 	model, _ := shippedModel(t)
 	rows := map[string]map[string]any{}
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
-		if anyMap(rowMap["fields"])["collectable"] == false {
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
+		if jsonx.Map(rowMap["fields"])["collectable"] == false {
 			rows[pyfmt.PyStr(rowMap["id"])] = rowMap
 		}
 	}
@@ -253,10 +254,10 @@ func TestProviderOwnedBoxesAreRecordedAndNotCollected(t *testing.T) {
 		}
 	}
 	for id, row := range rows {
-		if truthy(anyMap(row["fields"])["vendor"]) {
+		if truthy(jsonx.Map(row["fields"])["vendor"]) {
 			t.Fatalf("%s: no vendor to capture", id)
 		}
-		if !truthy(anyMap(row["fields"])["collect_reason"]) {
+		if !truthy(jsonx.Map(row["fields"])["collect_reason"]) {
 			t.Fatalf("%s: and the reason is stated, not implied", id)
 		}
 	}
@@ -268,13 +269,13 @@ func TestEveryPlaneNamesGatesThatExist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("gates: %v", err)
 	}
-	for _, row := range anyList(anyMap(artifactDecode(t, raw))["gates"]) {
-		gates[pyfmt.PyStr(anyMap(row)["id"])] = true
+	for _, row := range jsonx.List(jsonx.Map(artifactDecode(t, raw))["gates"]) {
+		gates[pyfmt.PyStr(jsonx.Map(row)["id"])] = true
 	}
 	model, _ := shippedModel(t)
 	var planes []map[string]any
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
 		if pyfmt.PyStr(rowMap["family"]) == "planes" {
 			planes = append(planes, rowMap)
 		}
@@ -283,7 +284,7 @@ func TestEveryPlaneNamesGatesThatExist(t *testing.T) {
 		t.Fatal("the frontend, cluster, admin and peering planes are objects")
 	}
 	for _, row := range planes {
-		named := stringList(anyMap(row["fields"])["gates"])
+		named := jsonx.Texts(jsonx.Map(row["fields"])["gates"])
 		if len(named) == 0 {
 			t.Fatalf("%s", pyfmt.PyStr(row["id"]))
 		}
@@ -293,7 +294,7 @@ func TestEveryPlaneNamesGatesThatExist(t *testing.T) {
 			}
 		}
 		resolved := map[string]bool{}
-		for _, name := range stringList(anyMap(row["resolution"])["gates"]) {
+		for _, name := range jsonx.Texts(jsonx.Map(row["resolution"])["gates"]) {
 			resolved[name] = true
 		}
 		if len(resolved) != len(named) {
@@ -305,8 +306,8 @@ func TestEveryPlaneNamesGatesThatExist(t *testing.T) {
 func TestEveryShapeWithAClusterFabricCitesItsShapePage(t *testing.T) {
 	model, _ := shippedModel(t)
 	var shapes []map[string]any
-	for _, row := range anyList(model["rows"]) {
-		rowMap := anyMap(row)
+	for _, row := range jsonx.List(model["rows"]) {
+		rowMap := jsonx.Map(row)
 		if pyfmt.PyStr(rowMap["family"]) == "gpu_skus" {
 			shapes = append(shapes, rowMap)
 		}
@@ -315,11 +316,11 @@ func TestEveryShapeWithAClusterFabricCitesItsShapePage(t *testing.T) {
 		t.Fatal("the census names the GPU shapes the pod is built from")
 	}
 	for _, row := range shapes {
-		if pyfmt.PyStr(anyMap(row["fields"])["fabric"]) == "none" {
+		if pyfmt.PyStr(jsonx.Map(row["fields"])["fabric"]) == "none" {
 			continue
 		}
 		hasPage := false
-		for _, name := range stringList(anyMap(row["resolution"])["source"]) {
+		for _, name := range jsonx.Texts(jsonx.Map(row["resolution"])["source"]) {
 			if strings.HasPrefix(name, "oci-gpu-quickstart") {
 				hasPage = true
 			}
@@ -336,7 +337,7 @@ func TestEveryShapeWithAClusterFabricCitesItsShapePage(t *testing.T) {
 func TestEveryImprovementLandsOnATargetAndAFile(t *testing.T) {
 	model, _ := shippedModel(t)
 	declared := map[string]bool{}
-	for _, key := range stringList(model["declared_metrics"]) {
+	for _, key := range jsonx.Texts(model["declared_metrics"]) {
 		declared[key] = true
 	}
 	gates := map[string]bool{}
@@ -344,22 +345,22 @@ func TestEveryImprovementLandsOnATargetAndAFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("gates: %v", err)
 	}
-	for _, row := range anyList(anyMap(artifactDecode(t, raw))["gates"]) {
-		gates[pyfmt.PyStr(anyMap(row)["id"])] = true
+	for _, row := range jsonx.List(jsonx.Map(artifactDecode(t, raw))["gates"]) {
+		gates[pyfmt.PyStr(jsonx.Map(row)["id"])] = true
 	}
-	items := anyList(model["improvements"])
+	items := jsonx.List(model["improvements"])
 	if len(items) < 10 {
 		t.Fatal("a census with no self-improvement list is a photo")
 	}
 	for _, item := range items {
-		itemMap := anyMap(item)
+		itemMap := jsonx.Map(item)
 		if itemMap["actionable"] != true {
 			t.Fatalf("%s", pyfmt.PyStr(itemMap["id"]))
 		}
-		if len(anyList(anyMap(itemMap["resolution"])["files"])) == 0 {
+		if len(jsonx.List(jsonx.Map(itemMap["resolution"])["files"])) == 0 {
 			t.Fatalf("%s", pyfmt.PyStr(itemMap["id"]))
 		}
-		for _, name := range stringList(itemMap["files"]) {
+		for _, name := range jsonx.Texts(itemMap["files"]) {
 			if _, err := os.Stat(filepath.Join(rootDir, name)); err != nil {
 				t.Fatalf("%s: %s", pyfmt.PyStr(itemMap["id"]), name)
 			}
@@ -402,20 +403,20 @@ func TestUaelFamilyIsACensusFamily(t *testing.T) {
 	if !found {
 		t.Fatal("the census declares the uael family")
 	}
-	view := anyMap(anyMap(model["families"])["uael"])
-	if len(anyList(view["rows"])) != 1 {
-		t.Fatalf("the Helios scale-up tray is one row: %v", anyList(view["rows"]))
+	view := jsonx.Map(jsonx.Map(model["families"])["uael"])
+	if len(jsonx.List(view["rows"])) != 1 {
+		t.Fatalf("the Helios scale-up tray is one row: %v", jsonx.List(view["rows"]))
 	}
 	var row map[string]any
-	for _, r := range anyList(model["rows"]) {
-		if pyfmt.PyStr(anyMap(r)["family"]) == "uael" {
-			row = anyMap(r)
+	for _, r := range jsonx.List(model["rows"]) {
+		if pyfmt.PyStr(jsonx.Map(r)["family"]) == "uael" {
+			row = jsonx.Map(r)
 		}
 	}
 	if pyfmt.PyStr(row["id"]) != "uael-scaleup-helios" {
 		t.Fatalf("unexpected uael row %s", pyfmt.PyStr(row["id"]))
 	}
-	if len(anyList(anyMap(row["resolution"])["source"])) == 0 {
+	if len(jsonx.List(jsonx.Map(row["resolution"])["source"])) == 0 {
 		t.Fatal("the scale-up domain cites its published record")
 	}
 	if checkByID(t, model, "census.families")["ok"] != true {
@@ -437,7 +438,7 @@ func TestARowWhoseAuthorityWasRenamedIsAGap(t *testing.T) {
 	if checkByID(t, model, "join.sources")["ok"] == true {
 		t.Fatal("the census cannot report a row as evidenced without its record")
 	}
-	if pyfmt.ToInt(anyMap(model["totals"])["checks_failed"]) < 1 {
+	if pyfmt.ToInt(jsonx.Map(model["totals"])["checks_failed"]) < 1 {
 		t.Fatal("checks failed")
 	}
 }
@@ -456,8 +457,8 @@ func TestABoxWithNoCaptureRecipeIsAGap(t *testing.T) {
 func TestAProviderOwnedBoxWithNoVendorIsNotAGap(t *testing.T) {
 	dir := t.TempDir()
 	model, _ := buildAt(t, dir, map[string]any{"switches": []any{rowOver(map[string]any{"vendor": nil, "collectable": false})}})
-	if len(anyList(model["gaps"])) != 0 {
-		t.Fatalf("a box the customer cannot operate is recorded, not collected: %v", anyList(model["gaps"]))
+	if len(jsonx.List(model["gaps"])) != 0 {
+		t.Fatalf("a box the customer cannot operate is recorded, not collected: %v", jsonx.List(model["gaps"]))
 	}
 	if checkByID(t, model, "join.vendors")["ok"] != true {
 		t.Fatal("vendor check")
@@ -526,7 +527,7 @@ func TestACensusTooSmallToBeACensusFailsItsFloor(t *testing.T) {
 	if checkByID(t, model, "census.size")["ok"] == true {
 		t.Fatal("size floor")
 	}
-	if pyfmt.ToInt(anyMap(model["totals"])["checks_failed"]) < 1 {
+	if pyfmt.ToInt(jsonx.Map(model["totals"])["checks_failed"]) < 1 {
 		t.Fatal("checks failed")
 	}
 }

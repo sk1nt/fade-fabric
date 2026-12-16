@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -129,14 +130,14 @@ func NodeRadix(facts map[string]any) map[string]any {
 
 	return map[string]any{
 		"gpu_count":                 len(bdfs),
-		"gpu_bdfs":                  toAny(bdfs),
+		"gpu_bdfs":                  jsonx.ToAny(bdfs),
 		"vendor":                    vendor,
 		"gpus_per_root_complex":     gpusPerRoot,
 		"max_gpus_per_root_complex": maxPerRoot,
 		"min_pcie_width":            minWidth,
 		"max_pcie_width":            maxWidth,
 		"min_pcie_gen":              minGen(gen),
-		"numa_nodes":                toAny(numaSet),
+		"numa_nodes":                jsonx.ToAny(numaSet),
 		"aer":                       pci["aer_counters"],
 		"nvlink":                    nvlink,
 		"xgmi":                      amd,
@@ -434,7 +435,7 @@ func RailModel(pairs map[string]string, rdma map[string]string) map[string]any {
 		"reason":                  reason,
 		"gpus":                    len(gpus),
 		"rails":                   len(rails),
-		"rail_names":              toAny(rails),
+		"rail_names":              jsonx.ToAny(rails),
 		"local_nic_per_gpu":       local,
 		"gpu_to_nic":              affinity,
 		"every_gpu_has_local_nic": everyGPULocal,
@@ -466,7 +467,7 @@ func ClosPlan(design map[string]any, measuredRadix int) map[string]any {
 	spineRadix := pyfmt.ToInt(orAny(block["spine_radix"], leafRadix, 0))
 	superRadix := pyfmt.ToInt(orAny(block["super_spine_radix"], max(leafRadix, spineRadix), 0))
 	oversub := pyfmt.ToFloat(orAny(block["oversubscription"], 1))
-	options := anyList(orAny(design["radix_options"], block["radix_options"]))
+	options := jsonx.List(orAny(design["radix_options"], block["radix_options"]))
 	if target == 0 {
 		return map[string]any{"status": "skip", "reason": "design file names no target_nodes: nothing to size against"}
 	}
@@ -821,7 +822,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			"switch_uplink_min":             uplinkMin,
 			"switch_oversubscription_max":   pyMaxDefault(oversubMax, hasOversub),
 			"link_count":                    len(links),
-			"node_gpu_vendor":               toAny(vendors),
+			"node_gpu_vendor":               jsonx.ToAny(vendors),
 			"node_gpu_min_nvlink_fanout":    nilIfNoInt(hasNVLink, minNVLink),
 			"node_gpu_nvlink_full_mesh":     nilIfNoInt(hasNVMesh, nvMesh),
 			"node_gpu_min_xgmi_fanout":      nilIfNoInt(hasXGMI, minXGMI),
@@ -843,7 +844,7 @@ func Summarize(topo map[string]any) string {
 		radix = map[string]any{}
 	}
 	overlayR, _ := radix["overlay"].(map[string]any)
-	vendors := textList(radix["node_gpu_vendor"])
+	vendors := jsonx.Texts(radix["node_gpu_vendor"])
 	var linkParts []string
 	for _, name := range []string{"nvlink", "xgmi"} {
 		fan := radix["node_gpu_min_"+name+"_fanout"]
@@ -912,7 +913,7 @@ func Summarize(topo map[string]any) string {
 	}
 	return fmt.Sprintf(
 		"topo: %d nodes, %d switches, %d LLDP links | gpu vendor %s, max GPUs/root %d, min PCIe x%d gen%d | %s | %s | leaf downlinks %d, oversub %s | %s | overlay VTEPs/VNI %d, BUM fan-out %d",
-		len(anyMap(topo["nodes"])), len(anyMap(topo["switches"])), pyfmt.ToInt(radix["link_count"]),
+		len(jsonx.Map(topo["nodes"])), len(jsonx.Map(topo["switches"])), pyfmt.ToInt(radix["link_count"]),
 		empty(strings.Join(vendors, "/"), "none"), pyfmt.ToInt(radix["node_gpu_max_per_root_complex"]),
 		pyfmt.ToInt(radix["node_gpu_min_pcie_width"]), pyfmt.ToInt(radix["node_gpu_min_pcie_gen"]),
 		// The f-string renders the raw value: an int 0 is "0", a float 0.0 is
@@ -923,11 +924,6 @@ func Summarize(topo map[string]any) string {
 	)
 }
 
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
-}
-
 // oversubMax is radix.get("switch_oversubscription_max", 0): the raw value for
 // the summary line, defaulting to 0 only when the key is absent.
 func oversubMax(radix map[string]any) any {
@@ -935,14 +931,6 @@ func oversubMax(radix map[string]any) any {
 		return v
 	}
 	return 0
-}
-
-func toAny(strs []string) []any {
-	out := make([]any, len(strs))
-	for i, s := range strs {
-		out[i] = s
-	}
-	return out
 }
 
 func nilIfNoInt(ok bool, n int) any {
@@ -968,19 +956,6 @@ func orStr(vals ...string) string {
 		}
 	}
 	return ""
-}
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func textList(v any) []string {
-	var out []string
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
 }
 
 func isDigits(s string) bool {

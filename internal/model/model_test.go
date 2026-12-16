@@ -8,6 +8,7 @@ import (
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
@@ -111,8 +112,8 @@ func fleet() ([]spec.Target, map[string]map[string]any) {
 
 func checksByID(model map[string]any) map[string]map[string]any {
 	out := map[string]map[string]any{}
-	for _, row := range anyList(model["checks"]) {
-		c := anyMap(row)
+	for _, row := range jsonx.List(model["checks"]) {
+		c := jsonx.Map(row)
 		out[pyfmt.Text(c["id"])] = c
 	}
 	return out
@@ -120,7 +121,7 @@ func checksByID(model map[string]any) map[string]map[string]any {
 
 func gapText(model map[string]any) string {
 	parts := []string{}
-	for _, gap := range anyList(model["gaps"]) {
+	for _, gap := range jsonx.List(model["gaps"]) {
 		parts = append(parts, pyfmt.Text(gap))
 	}
 	return strings.Join(parts, "\n")
@@ -129,7 +130,7 @@ func gapText(model map[string]any) string {
 func TestMergesTwoNodesIntoOneFabric(t *testing.T) {
 	targets, artifacts := fleet()
 	built := Build(targets, artifacts)
-	totals := anyMap(built["totals"])
+	totals := jsonx.Map(built["totals"])
 	if pyfmt.ToInt(totals["targets"]) != 2 || pyfmt.ToInt(totals["nodes"]) != 2 || pyfmt.ToInt(totals["gpus"]) != 4 {
 		t.Fatalf("totals wrong: %v", totals)
 	}
@@ -138,22 +139,22 @@ func TestMergesTwoNodesIntoOneFabric(t *testing.T) {
 	}
 	fabrics := map[string]bool{}
 	gpus := []int{}
-	for _, group := range anyList(built["fabrics"]) {
-		g := anyMap(group)
+	for _, group := range jsonx.List(built["fabrics"]) {
+		g := jsonx.Map(group)
 		fabrics[pyfmt.Text(g["fabric"])] = true
 		gpus = append(gpus, pyfmt.ToInt(g["gpus"]))
 	}
 	if !fabrics["rack-a"] || !fabrics["rack-b"] || len(gpus) != 2 {
 		t.Fatalf("fabrics: %v", built["fabrics"])
 	}
-	stagesModel := anyMap(built["stages"])
-	if pyfmt.ToInt(anyMap(stagesModel["node"])["max_gpus_per_root_complex"]) != 2 {
+	stagesModel := jsonx.Map(built["stages"])
+	if pyfmt.ToInt(jsonx.Map(stagesModel["node"])["max_gpus_per_root_complex"]) != 2 {
 		t.Fatal("node stage wrong")
 	}
-	if pyfmt.ToInt(anyMap(stagesModel["leaf"])["max_downlinks"]) != 32 {
+	if pyfmt.ToInt(jsonx.Map(stagesModel["leaf"])["max_downlinks"]) != 32 {
 		t.Fatal("leaf stage wrong")
 	}
-	if pyfmt.ToInt(anyMap(stagesModel["clos"])["tiers_needed"]) != 2 {
+	if pyfmt.ToInt(jsonx.Map(stagesModel["clos"])["tiers_needed"]) != 2 {
 		t.Fatal("clos stage wrong")
 	}
 }
@@ -161,26 +162,26 @@ func TestMergesTwoNodesIntoOneFabric(t *testing.T) {
 func TestOneSwitchCaptureIsMergedNotDuplicated(t *testing.T) {
 	targets, artifacts := fleet()
 	built := Build(targets, artifacts)
-	sw := anyMap(built["switches"])
+	sw := jsonx.Map(built["switches"])
 	if len(sw) != 1 {
 		t.Fatalf("switches: %v", sw)
 	}
-	leaf := anyMap(sw["leaf-1"])
+	leaf := jsonx.Map(sw["leaf-1"])
 	if pyfmt.ToInt(leaf["radix"]) != 48 || pyfmt.ToInt(leaf["downlinks"]) != 32 {
 		t.Fatalf("leaf: %v", leaf)
 	}
-	if pyfmt.ToInt(anyMap(built["totals"])["links"]) != 2 {
+	if pyfmt.ToInt(jsonx.Map(built["totals"])["links"]) != 2 {
 		t.Fatalf("links: %v", built["links"])
 	}
-	nodeRow := anyMap(anyMap(built["nodes"])["gpu-01"])
-	ports := anyList(nodeRow["switch_ports"])
-	if len(ports) != 1 || pyfmt.Text(anyMap(ports[0])["switch"]) != "leaf-1" || pyfmt.Text(anyMap(ports[0])["port"]) != "Ethernet32" {
+	nodeRow := jsonx.Map(jsonx.Map(built["nodes"])["gpu-01"])
+	ports := jsonx.List(nodeRow["switch_ports"])
+	if len(ports) != 1 || pyfmt.Text(jsonx.Map(ports[0])["switch"]) != "leaf-1" || pyfmt.Text(jsonx.Map(ports[0])["port"]) != "Ethernet32" {
 		t.Fatalf("switch_ports: %v", ports)
 	}
 	// One link captured by both ends is one link.
-	anyMap(artifacts["gpu-02"]["topo"])["links"] = anyMap(artifacts["gpu-01"]["topo"])["links"]
+	jsonx.Map(artifacts["gpu-02"]["topo"])["links"] = jsonx.Map(artifacts["gpu-01"]["topo"])["links"]
 	deduped := Build(targets, artifacts)
-	if pyfmt.ToInt(anyMap(deduped["totals"])["links"]) != 1 {
+	if pyfmt.ToInt(jsonx.Map(deduped["totals"])["links"]) != 1 {
 		t.Fatalf("deduped links: %v", deduped["links"])
 	}
 }
@@ -216,7 +217,7 @@ func TestNoGPUsIsAGapNotAZero(t *testing.T) {
 	if !strings.Contains(gapText(built), "gpu-02: role gpu-node, 0 GPUs reported") {
 		t.Fatalf("gaps: %v", built["gaps"])
 	}
-	if pyfmt.ToInt(anyMap(built["totals"])["gpus"]) != 2 {
+	if pyfmt.ToInt(jsonx.Map(built["totals"])["gpus"]) != 2 {
 		t.Fatalf("gpus: %v", built["totals"])
 	}
 }
@@ -237,7 +238,7 @@ func TestVersionSkewSurvivesIntoDescription(t *testing.T) {
 		"missing": []any{},
 	}
 	built := Build(targets, artifacts)
-	if pyfmt.ToInt(anyMap(built["totals"])["software_skew"]) != 1 {
+	if pyfmt.ToInt(jsonx.Map(built["totals"])["software_skew"]) != 1 {
 		t.Fatalf("skew: %v", built["totals"])
 	}
 	if !strings.Contains(gapText(built), "software skew: nccl") {
@@ -252,7 +253,7 @@ func TestRefusesToInventAnUnderlay(t *testing.T) {
 	targets, artifacts := fleet()
 	for _, row := range artifacts {
 		row["topo"] = map[string]any{
-			"nodes": anyMap(row["topo"])["nodes"], "switches": map[string]any{}, "links": []any{},
+			"nodes": jsonx.Map(row["topo"])["nodes"], "switches": map[string]any{}, "links": []any{},
 			"nics": map[string]any{}, "radix": map[string]any{},
 		}
 		delete(row, "overlay")
@@ -266,7 +267,7 @@ func TestRefusesToInventAnUnderlay(t *testing.T) {
 	if !strings.Contains(text, "no collective has been measured") {
 		t.Fatal("collective missing")
 	}
-	totals := anyMap(built["totals"])
+	totals := jsonx.Map(built["totals"])
 	if pyfmt.ToInt(totals["links"]) != 0 || pyfmt.ToInt(totals["vnis"]) != 0 {
 		t.Fatalf("totals: %v", totals)
 	}
@@ -287,13 +288,13 @@ func TestRealCaptureDescribesOnlyOneNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode facts: %v", err)
 	}
-	facts := map[string]map[string]any{"gpu-node-01": anyMap(normalize(anyMap(factsVal)))}
+	facts := map[string]map[string]any{"gpu-node-01": jsonx.Map(normalize(jsonx.Map(factsVal)))}
 	expRaw, err := os.ReadFile("../../config/overlay_expectations.json")
 	if err != nil {
 		t.Fatalf("expectations: %v", err)
 	}
 	expVal, _ := artifact.Decode(expRaw)
-	expectations := anyMap(normalize(anyMap(expVal)))
+	expectations := jsonx.Map(normalize(jsonx.Map(expVal)))
 
 	ov := roundTrip(overlay.Build(facts, nil, expectations))
 	topo := roundTrip(radix.Build(facts, nil, ov, nil))
@@ -306,11 +307,11 @@ func TestRealCaptureDescribesOnlyOneNode(t *testing.T) {
 		},
 	}
 	built := Build(targets, artifacts)
-	nodeRow := anyMap(anyMap(built["nodes"])[name])
+	nodeRow := jsonx.Map(jsonx.Map(built["nodes"])[name])
 	if pyfmt.ToInt(nodeRow["gpus"]) != 2 || pyfmt.Text(nodeRow["vendor"]) != "nvidia" {
 		t.Fatalf("node: %v", nodeRow)
 	}
-	pcie := anyMap(nodeRow["pcie"])
+	pcie := jsonx.Map(nodeRow["pcie"])
 	if pyfmt.ToInt(pcie["width"]) != 16 || pyfmt.ToInt(pcie["gen"]) != 5 {
 		t.Fatalf("pcie: %v", pcie)
 	}
@@ -320,7 +321,7 @@ func TestRealCaptureDescribesOnlyOneNode(t *testing.T) {
 	if pyfmt.ToFloat(nodeRow["interface_gbps"]) <= 0 {
 		t.Fatalf("interface_gbps: %v", nodeRow["interface_gbps"])
 	}
-	totals := anyMap(built["totals"])
+	totals := jsonx.Map(built["totals"])
 	if pyfmt.ToInt(totals["links"]) != 0 || pyfmt.ToInt(totals["switches"]) != 0 {
 		t.Fatalf("totals: %v", totals)
 	}
@@ -343,7 +344,7 @@ func TestNoArtifactsTargetNamedInGaps(t *testing.T) {
 	targets, artifacts := fleet()
 	delete(artifacts, "gpu-02")
 	built := Build(targets, artifacts)
-	if pyfmt.ToInt(anyMap(built["totals"])["captured"]) != 1 {
+	if pyfmt.ToInt(jsonx.Map(built["totals"])["captured"]) != 1 {
 		t.Fatalf("captured: %v", built["totals"])
 	}
 	if !strings.Contains(gapText(built), "gpu-02: no artifacts in this run") {
@@ -389,5 +390,5 @@ func roundTrip(v map[string]any) map[string]any {
 	if err != nil {
 		panic(err)
 	}
-	return anyMap(dec)
+	return jsonx.Map(dec)
 }

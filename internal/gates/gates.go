@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -80,8 +81,8 @@ func FromDict(raw map[string]any) Gate {
 		g.Severity = sev
 	}
 	g.Why = pyfmt.Text(raw["why"])
-	g.Requires = textList(raw["requires"])
-	g.Context = textList(raw["context"])
+	g.Requires = jsonx.Texts(raw["requires"])
+	g.Context = jsonx.Texts(raw["context"])
 	return g
 }
 
@@ -197,7 +198,7 @@ func LoadGates(path string) (map[string]any, error) {
 	if doc["schema"] != "fade-fabric.gates.v1" {
 		return nil, fmt.Errorf("%s: schema must be 'fade-fabric.gates.v1'", path)
 	}
-	for _, g := range anyList(doc["gates"]) {
+	for _, g := range jsonx.List(doc["gates"]) {
 		gm, _ := g.(map[string]any)
 		if gm == nil {
 			continue
@@ -237,7 +238,7 @@ func GatesFor(raw map[string]any, profile string) ([]Gate, error) {
 		return nil, fmt.Errorf("no gate profile %q; known: %v", profile, known)
 	}
 	var gates []Gate
-	for _, row := range anyList(raw["gates"]) {
+	for _, row := range jsonx.List(raw["gates"]) {
 		gm, _ := row.(map[string]any)
 		if gm != nil {
 			gates = append(gates, FromDict(gm))
@@ -247,7 +248,7 @@ func GatesFor(raw map[string]any, profile string) ([]Gate, error) {
 		return gates, nil
 	}
 	wanted := map[string]bool{}
-	for _, n := range textList(names) {
+	for _, n := range jsonx.Texts(names) {
 		wanted[n] = true
 	}
 	ids := map[string]bool{}
@@ -327,7 +328,7 @@ func pyType(v any) string {
 }
 
 func contains(threshold, observed any) bool {
-	for _, item := range anyList(threshold) {
+	for _, item := range jsonx.List(threshold) {
 		if equalJSON(item, observed) {
 			return true
 		}
@@ -503,19 +504,6 @@ func pyStrAny(v any) string {
 		return pyfmt.PyRepr(l)
 	}
 	return pyfmt.PyStr(v)
-}
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func textList(v any) []string {
-	var out []string
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
 }
 
 func nilIfEmpty(s string) any {

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -129,7 +130,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			if rd := pyfmt.Text(route["rd"]); rd != "" {
 				vni.rds = sortedUniqueStrings(vni.rds, rd)
 			}
-			if rts := anyList(route["rts"]); len(rts) > 0 {
+			if rts := jsonx.List(route["rts"]); len(rts) > 0 {
 				strs := make([]string, 0, len(rts))
 				for _, r := range rts {
 					strs = append(strs, pyfmt.Text(r))
@@ -225,12 +226,12 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 func (v *vniAcc) toMap() map[string]any {
 	m := map[string]any{
 		"vni":      v.vni,
-		"vteps":    toAny(v.vteps),
-		"bridges":  toAny(v.bridges),
-		"sources":  toAny(v.sources),
+		"vteps":    jsonx.ToAny(v.vteps),
+		"bridges":  jsonx.ToAny(v.bridges),
+		"sources":  jsonx.ToAny(v.sources),
 		"dstports": toAnyInt(v.dstports),
-		"BUM":      toAny(v.bum),
-		"flags":    toAny(v.flags),
+		"BUM":      jsonx.ToAny(v.bum),
+		"flags":    jsonx.ToAny(v.flags),
 	}
 	if v.routes > 0 {
 		m["routes"] = v.routes
@@ -245,10 +246,10 @@ func (v *vniAcc) toMap() map[string]any {
 		m["gw_routes"] = v.gwRoutes
 	}
 	if len(v.rds) > 0 {
-		m["rds"] = toAny(v.rds)
+		m["rds"] = jsonx.ToAny(v.rds)
 	}
 	if len(v.rts) > 0 {
-		m["rts"] = toAny(v.rts)
+		m["rts"] = jsonx.ToAny(v.rts)
 	}
 	return m
 }
@@ -266,10 +267,10 @@ func (t *vtepAcc) toMap() map[string]any {
 		"bum_groups":      t.bumGroups,
 	}
 	if t.vrfs != nil {
-		m["vrfs"] = toAny(t.vrfs)
+		m["vrfs"] = jsonx.ToAny(t.vrfs)
 	}
 	if t.nosCaptures != nil {
-		m["nos_captures"] = toAny(t.nosCaptures)
+		m["nos_captures"] = jsonx.ToAny(t.nosCaptures)
 	}
 	return m
 }
@@ -312,13 +313,13 @@ func mergeVNI(vni *vniAcc, dev map[string]any, target string, source any) {
 
 func buildTenants(vnis map[int]*vniAcc, expectations map[string]any) []map[string]any {
 	var out []map[string]any
-	for _, tenant := range anyList(orAny(expectations["tenants"], nil)) {
+	for _, tenant := range jsonx.List(orAny(expectations["tenants"], nil)) {
 		tm, _ := tenant.(map[string]any)
 		if tm == nil {
 			continue
 		}
 		var vniIDs []any
-		for _, v := range anyList(tm["vnis"]) {
+		for _, v := range jsonx.List(tm["vnis"]) {
 			vm, _ := v.(map[string]any)
 			if vm != nil && vm["vni"] != nil {
 				vniIDs = append(vniIDs, vm["vni"])
@@ -341,9 +342,9 @@ func buildTenants(vnis map[int]*vniAcc, expectations map[string]any) []map[strin
 			"vnis":           vniIDs,
 			"expected_vteps": tm["expected_vteps"],
 			"rt":             tm["rt"],
-			"observed_vteps": toAny(sortedUniqueStrings(obsVteps)),
-			"observed_rts":   toAny(sortedUniqueStrings(obsRts)),
-			"observed_rds":   toAny(sortedUniqueStrings(obsRds)),
+			"observed_vteps": jsonx.ToAny(sortedUniqueStrings(obsVteps)),
+			"observed_rts":   jsonx.ToAny(sortedUniqueStrings(obsRts)),
+			"observed_rds":   jsonx.ToAny(sortedUniqueStrings(obsRds)),
 			"type5":          tm["type5"],
 			"subnets":        orAny(tm["subnets"], []any{}),
 		})
@@ -444,14 +445,14 @@ func Checks(vnis map[int]*vniAcc, vteps map[string]*vtepAcc, tenants []map[strin
 		}
 		if len(vni.vteps) < 2 {
 			out = append(out, check("overlay.vni_has_peers", "warn", id,
-				map[string]any{"vteps": toAny(vni.vteps)},
+				map[string]any{"vteps": jsonx.ToAny(vni.vteps)},
 				"a single-member VNI is usually a provisioning gap"))
 		}
 	}
 
 	for _, tenant := range tenants {
 		expected := tenant["expected_vteps"]
-		observed := anyList(tenant["observed_vteps"])
+		observed := jsonx.List(tenant["observed_vteps"])
 		if expected != nil && len(observed) < pyfmt.ToInt(expected) {
 			out = append(out, check("overlay.tenant_vtep_membership", "fail", tenant["name"],
 				map[string]any{"expected": expected, "observed": observed},
@@ -468,16 +469,16 @@ func Checks(vnis map[int]*vniAcc, vteps map[string]*vtepAcc, tenants []map[strin
 		union := unionSets(imports, exports, l2)
 		if len(union) > 0 && len(intersect(obsRts, union)) == 0 {
 			out = append(out, check("overlay.rt_advertised", "fail", tenant["name"],
-				map[string]any{"expected_rts": toAny(sortedSlice(union)), "observed": toAny(sortedSlice(obsRts))},
+				map[string]any{"expected_rts": jsonx.ToAny(sortedSlice(union)), "observed": jsonx.ToAny(sortedSlice(obsRts))},
 				"no EVPN route carries the tenant RTs: nothing leaks"))
 		}
 		if len(imports) > 0 && len(exports) > 0 && !setsEqual(imports, exports) &&
 			!pyfmt.PyBool(rt["rt_import_only"]) && !pyfmt.PyBool(rt["one_way"]) {
 			out = append(out, check("overlay.rt_symmetry", "warn", tenant["name"],
-				map[string]any{"import": toAny(sortedSlice(imports)), "export": toAny(sortedSlice(exports))},
+				map[string]any{"import": jsonx.ToAny(sortedSlice(imports)), "export": jsonx.ToAny(sortedSlice(exports))},
 				"asymmetric RTs are deliberate in hub-and-spoke and a black hole in any-to-any"))
 		}
-		rds := anyList(tenant["observed_rds"])
+		rds := jsonx.List(tenant["observed_rds"])
 		if len(rds) > 1 {
 			out = append(out, check("overlay.rd_unique_per_site", "pass", tenant["name"],
 				map[string]any{"rds": rds},
@@ -494,7 +495,7 @@ func Checks(vnis map[int]*vniAcc, vteps map[string]*vtepAcc, tenants []map[strin
 	for _, subnet := range sortedStringKeys(macs) {
 		if len(macs[subnet]) > 1 {
 			out = append(out, check("overlay.anycast_gateway_mac", "fail", subnet,
-				map[string]any{"macs": toAny(sortedSlice(macs[subnet]))},
+				map[string]any{"macs": jsonx.ToAny(sortedSlice(macs[subnet]))},
 				"an IRB/anycast gateway MAC must be identical on every VTEP, or roaming hosts black-hole"))
 		}
 	}
@@ -556,7 +557,7 @@ func Summarize(overlay map[string]any) string {
 		pyfmt.ToInt(orAny(radix["vni_count"], 0)), pyfmt.ToInt(orAny(radix["vtep_count"], 0)),
 		pyfmt.ToInt(orAny(radix["max_vni_vtep_radix"], 0)), pyfmt.ToInt(orAny(radix["max_bum_fanout"], 0)))}
 	var bad []map[string]any
-	for _, c := range anyList(overlay["checks"]) {
+	for _, c := range jsonx.List(overlay["checks"]) {
 		cm, _ := c.(map[string]any)
 		if cm != nil && (cm["verdict"] == "fail" || cm["verdict"] == "warn") {
 			bad = append(bad, cm)
@@ -627,14 +628,6 @@ func sortedUniqueInts(existing []int, add ...int) []int {
 	return out
 }
 
-func toAny(strs []string) []any {
-	out := make([]any, len(strs))
-	for i, s := range strs {
-		out[i] = s
-	}
-	return out
-}
-
 func toAnyInt(ints []int) []any {
 	out := make([]any, len(ints))
 	for i, n := range ints {
@@ -666,7 +659,7 @@ func isDigits(s string) bool {
 
 func strSet(v any) map[string]bool {
 	set := map[string]bool{}
-	for _, item := range anyList(v) {
+	for _, item := range jsonx.List(v) {
 		set[pyfmt.Text(item)] = true
 	}
 	return set

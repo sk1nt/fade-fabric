@@ -14,6 +14,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/domains"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/gates"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
@@ -311,8 +312,8 @@ func execImport(opts *options) int {
 // line, then one line per check with its detail truncated to 150.
 func verificationLines(payload map[string]any) []string {
 	lines := []string{fmt.Sprintf("verify[%s]: %s", pyfmt.Text(payload["site"]), strings.ToUpper(pyfmt.Text(payload["verdict"])))}
-	for _, raw := range anyList(payload["checks"]) {
-		row := anyMap(raw)
+	for _, raw := range jsonx.List(payload["checks"]) {
+		row := jsonx.Map(raw)
 		// Python renders the detail through json.dumps, so a string detail
 		// arrives quoted; the terminal line is not the raw reason.
 		b, err := artifact.Dumps(row["detail"])
@@ -388,7 +389,7 @@ func liveCollector(opts *options, scoped []spec.Target, vendors map[string]any, 
 				substrate = map[string]any{}
 			}
 			substrate["nos"] = nos["commands"] != nil
-			substrate["overlay"] = len(anyList(overlayModel["vnis"])) > 0
+			substrate["overlay"] = len(jsonx.List(overlayModel["vnis"])) > 0
 			flat["_substrate"] = substrate
 			collect.WriteJSON(filepath.Join(dir, "metrics.json"), flat)
 			report := gates.Evaluate(flat, gateList, profile, true, name)
@@ -398,12 +399,12 @@ func liveCollector(opts *options, scoped []spec.Target, vendors map[string]any, 
 				metricsOut[name] = m
 			}
 			var fails []string
-			for _, raw := range anyList(overlayModel["checks"]) {
-				if pyfmt.Text(anyMap(raw)["verdict"]) == "fail" {
-					fails = append(fails, pyfmt.Text(anyMap(raw)["check"]))
+			for _, raw := range jsonx.List(overlayModel["checks"]) {
+				if pyfmt.Text(jsonx.Map(raw)["verdict"]) == "fail" {
+					fails = append(fails, pyfmt.Text(jsonx.Map(raw)["check"]))
 				}
 			}
-			overlayFails[name] = anyOf(fails)
+			overlayFails[name] = jsonx.ToAny(fails)
 			runs[name] = layout.Day + "/" + layout.RunID
 			if burnin == nil {
 				if soak := loadJSONFile(filepath.Join(dir, "burnin", "soak.json")); soak != nil {
@@ -446,8 +447,8 @@ func witnessBench(targets []spec.Target, opts *options) commission.BenchRunner {
 				opts.timeout, opts.ctlDir)
 			parsed := collect.ParseBench(row.Text)
 			var busbws []float64
-			for _, raw := range anyList(parsed["collectives"]) {
-				rowMap := anyMap(raw)
+			for _, raw := range jsonx.List(parsed["collectives"]) {
+				rowMap := jsonx.Map(raw)
 				if rowMap["busbw_gbps"] != nil {
 					busbws = append(busbws, pyfmt.ToFloat(rowMap["busbw_gbps"]))
 				}
@@ -599,18 +600,10 @@ func orMap(v any) map[string]any {
 
 func textSet(v any) map[string]bool {
 	out := map[string]bool{}
-	for _, item := range anyList(v) {
+	for _, item := range jsonx.List(v) {
 		if s, ok := item.(string); ok {
 			out[s] = true
 		}
-	}
-	return out
-}
-
-func anyOf(items []string) []any {
-	out := make([]any, len(items))
-	for i, item := range items {
-		out[i] = item
 	}
 	return out
 }

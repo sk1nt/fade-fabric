@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/fleet"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -33,8 +34,8 @@ func runFleet(opts *options) int {
 		fmt.Println(fleet.Describe(model))
 	}
 	var fails []string
-	for _, check := range anyList(model["checks"]) {
-		row := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		row := jsonx.Map(check)
 		if ok, _ := row["ok"].(bool); !ok {
 			fails = append(fails, pyfmt.Text(row["id"]))
 		}

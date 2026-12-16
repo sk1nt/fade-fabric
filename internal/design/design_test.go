@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -58,8 +59,8 @@ func ociShipped(t *testing.T) map[string]any {
 
 func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
-	for _, check := range anyList(model["checks"]) {
-		row := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		row := jsonx.Map(check)
 		if pyfmt.Text(row["id"]) == id {
 			return row
 		}
@@ -70,8 +71,8 @@ func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 
 func allChecksOK(t *testing.T, model map[string]any) {
 	t.Helper()
-	for _, check := range anyList(model["checks"]) {
-		row := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		row := jsonx.Map(check)
 		if ok, _ := row["ok"].(bool); !ok {
 			t.Fatalf("check %s failed: %v", pyfmt.Text(row["id"]), row["detail"])
 		}
@@ -95,7 +96,7 @@ func writeRequest(t *testing.T, dir string, payload map[string]any) string {
 
 func Test9000GPUsInvertsToTheRailAwareBillOfMaterials(t *testing.T) {
 	model := shipped(t)
-	bom := anyMap(model["bom"])
+	bom := jsonx.Map(model["bom"])
 	if pyfmt.ToInt(model["nodes"]) != 1125 {
 		t.Fatalf("nodes = %v, want 1125", model["nodes"])
 	}
@@ -116,7 +117,7 @@ func Test9000GPUsInvertsToTheRailAwareBillOfMaterials(t *testing.T) {
 
 func TestTheGateViewCrossChecksAgainstClosPlan(t *testing.T) {
 	model := shipped(t)
-	view := anyMap(model["gate_view"])
+	view := jsonx.Map(model["gate_view"])
 	if pyfmt.Text(view["status"]) != "ok" {
 		t.Fatalf("status = %v", view["status"])
 	}
@@ -138,8 +139,8 @@ func TestAlternativesReportTheRadixDecision(t *testing.T) {
 	model := shipped(t)
 	rows := map[int]map[string]any{}
 	var ladder []int
-	for _, row := range anyList(model["alternatives"]) {
-		alt := anyMap(row)
+	for _, row := range jsonx.List(model["alternatives"]) {
+		alt := jsonx.Map(row)
 		radix := pyfmt.ToInt(alt["radix"])
 		rows[radix] = alt
 		ladder = append(ladder, radix)
@@ -172,7 +173,7 @@ func TestAlternativesReportTheRadixDecision(t *testing.T) {
 
 func TestBisectionIsNonblockingAndTheSheetSaysSo(t *testing.T) {
 	model := shipped(t)
-	bis := anyMap(model["bisection"])
+	bis := jsonx.Map(model["bisection"])
 	if !pyfmtBool(bis["nonblocking"]) {
 		t.Fatalf("the sheet claims non-blocking")
 	}
@@ -197,7 +198,7 @@ func TestTheSheetStatesTheMeshItActuallyBuilds(t *testing.T) {
 			t.Fatalf("build: %v", err)
 		}
 		where := pyfmt.Text(model["id"])
-		mesh := Mesh(anyMap(model["bom"]))
+		mesh := Mesh(jsonx.Map(model["bom"]))
 		if pyfmt.ToInt(mesh["reach"]) > pyfmt.ToInt(mesh["spines"]) {
 			t.Fatalf("%s: reach %v over spines %v", where, mesh["reach"], mesh["spines"])
 		}
@@ -236,7 +237,7 @@ func TestABlockingFabricFailsTheSheet(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	underlay := map[string]any{}
-	for key, value := range anyMap(request["underlay"]) {
+	for key, value := range jsonx.Map(request["underlay"]) {
 		underlay[key] = value
 	}
 	underlay["uplink_gbps"] = 100
@@ -259,7 +260,7 @@ func TestADesignWithoutAssumptionsIsRefused(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	asm := map[string]any{}
-	for key, value := range anyMap(request["assumptions"]) {
+	for key, value := range jsonx.Map(request["assumptions"]) {
 		asm[key] = value
 	}
 	delete(asm, "per_node_kw")
@@ -299,7 +300,7 @@ func TestLoadRefusesARequestItCannotSize(t *testing.T) {
 		}
 	}
 	underlay := map[string]any{}
-	for key, value := range anyMap(good["underlay"]) {
+	for key, value := range jsonx.Map(good["underlay"]) {
 		underlay[key] = value
 	}
 	delete(underlay, "leaf_radix")
@@ -313,7 +314,7 @@ func TestLoadRefusesARequestItCannotSize(t *testing.T) {
 		t.Fatalf("want leaf_radix refusal, got %v", err)
 	}
 	node := map[string]any{}
-	for key, value := range anyMap(good["node"]) {
+	for key, value := range jsonx.Map(good["node"]) {
 		node[key] = value
 	}
 	delete(node, "gpus")
@@ -328,7 +329,7 @@ func TestLoadRefusesARequestItCannotSize(t *testing.T) {
 }
 
 func TestCoolingFollowsKWPerRackNotTheMarketingSlide(t *testing.T) {
-	if pyfmt.Text(anyMap(shipped(t)["bom"])["cooling"]) != "dlc" {
+	if pyfmt.Text(jsonx.Map(shipped(t)["bom"])["cooling"]) != "dlc" {
 		t.Fatalf("4 nodes x 12 kW is not an air-cooled rack")
 	}
 	base, err := Load(designPath)
@@ -336,25 +337,25 @@ func TestCoolingFollowsKWPerRackNotTheMarketingSlide(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	rack := map[string]any{}
-	for key, value := range anyMap(base["rack"]) {
+	for key, value := range jsonx.Map(base["rack"]) {
 		rack[key] = value
 	}
 	rack["nodes_per_rack"] = 1
 	air := modelAt(t, designPath, map[string]any{"rack": rack})
-	if pyfmt.Text(anyMap(air["bom"])["cooling"]) != "air" {
+	if pyfmt.Text(jsonx.Map(air["bom"])["cooling"]) != "air" {
 		t.Fatalf("1 node per rack must be air")
 	}
 	asm := map[string]any{}
-	for key, value := range anyMap(base["assumptions"]) {
+	for key, value := range jsonx.Map(base["assumptions"]) {
 		asm[key] = value
 	}
 	asm["per_node_kw"] = 6.0
 	rack["nodes_per_rack"] = 3
 	mixed := modelAt(t, designPath, map[string]any{"assumptions": asm, "rack": rack})
-	if pyfmt.Text(anyMap(mixed["bom"])["cooling"]) != "mixed" {
+	if pyfmt.Text(jsonx.Map(mixed["bom"])["cooling"]) != "mixed" {
 		t.Fatalf("3 x 6 kW must be mixed")
 	}
-	raw, err := json.Marshal(anyMap(shipped(t)["assumptions"]))
+	raw, err := json.Marshal(jsonx.Map(shipped(t)["assumptions"]))
 	if err != nil || !strings.Contains(string(raw), "gpu.power_limit_w") {
 		t.Fatalf("the assumption must name the census key: %v", raw)
 	}
@@ -363,22 +364,22 @@ func TestCoolingFollowsKWPerRackNotTheMarketingSlide(t *testing.T) {
 // --- tenants, services, stages, practices -------------------------------------
 
 func TestTenantPlanIsArithmeticNotNegotiated(t *testing.T) {
-	tenancy := anyMap(shipped(t)["tenancy"])
+	tenancy := jsonx.Map(shipped(t)["tenancy"])
 	if pyfmt.ToInt(tenancy["tenants"]) != 24 || pyfmt.ToInt(tenancy["vni_total"]) != 48 {
 		t.Fatalf("tenancy = %v/%v", tenancy["tenants"], tenancy["vni_total"])
 	}
 	if pyfmt.Text(tenancy["rt_range"]) != "65000-65023" {
 		t.Fatalf("rt_range = %v", tenancy["rt_range"])
 	}
-	plan := anyList(tenancy["vni_plan"])
+	plan := jsonx.List(tenancy["vni_plan"])
 	firstVNIs := []string{}
-	for _, vni := range anyList(anyMap(plan[0])["vnis"]) {
+	for _, vni := range jsonx.List(jsonx.Map(plan[0])["vnis"]) {
 		firstVNIs = append(firstVNIs, pyfmt.Text(vni))
 	}
 	if strings.Join(firstVNIs, ",") != "1010,1011" {
 		t.Fatalf("first tenant VNIs: %v", plan[0])
 	}
-	if pyfmt.Text(anyMap(plan[5])["vrf"]) != "vrf-t06" {
+	if pyfmt.Text(jsonx.Map(plan[5])["vrf"]) != "vrf-t06" {
 		t.Fatalf("sixth tenant VRF: %v", plan[5])
 	}
 	if ok, _ := checkByID(t, shipped(t), "tenants.plan")["ok"].(bool); !ok {
@@ -392,14 +393,14 @@ func TestAServiceGateThatDoesNotExistFailsTheSheet(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	services := []any{}
-	for _, service := range anyList(request["services"]) {
+	for _, service := range jsonx.List(request["services"]) {
 		row := map[string]any{}
-		for key, value := range anyMap(service) {
+		for key, value := range jsonx.Map(service) {
 			row[key] = value
 		}
 		services = append(services, row)
 	}
-	anyMap(services[0])["gates"] = []any{"gpu.not_a_gate"}
+	jsonx.Map(services[0])["gates"] = []any{"gpu.not_a_gate"}
 	request["services"] = services
 	model, err := Build(9000, request, "", gatesPath, rootDir)
 	if err != nil {
@@ -417,20 +418,20 @@ func TestALayerCitingAPracticeThatDoesNotExistFailsTheSheet(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	layers := []any{}
-	for _, layer := range anyList(request["layers"]) {
+	for _, layer := range jsonx.List(request["layers"]) {
 		row := map[string]any{}
-		for key, value := range anyMap(layer) {
+		for key, value := range jsonx.Map(layer) {
 			row[key] = value
 		}
 		layers = append(layers, row)
 	}
-	anyMap(layers[0])["practices"] = []any{"not-a-practice"}
+	jsonx.Map(layers[0])["practices"] = []any{"not-a-practice"}
 	request["layers"] = layers
 	model, err := Build(9000, request, catalogPath, gatesPath, rootDir)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	missing := stringList(anyMap(anyList(model["layers"])[0])["missing"])
+	missing := jsonx.Texts(jsonx.Map(jsonx.List(model["layers"])[0])["missing"])
 	if strings.Join(missing, ",") != "not-a-practice" {
 		t.Fatalf("missing = %v", missing)
 	}
@@ -441,9 +442,9 @@ func TestALayerCitingAPracticeThatDoesNotExistFailsTheSheet(t *testing.T) {
 
 func TestTheStagesHaveToAddUp(t *testing.T) {
 	model := shipped(t)
-	stages := anyList(model["stages"])
-	if pyfmt.ToInt(anyMap(stages[len(stages)-1])["built"]) != 1125 {
-		t.Fatalf("cumulative = %v", anyMap(stages[len(stages)-1])["built"])
+	stages := jsonx.List(model["stages"])
+	if pyfmt.ToInt(jsonx.Map(stages[len(stages)-1])["built"]) != 1125 {
+		t.Fatalf("cumulative = %v", jsonx.Map(stages[len(stages)-1])["built"])
 	}
 	if ok, _ := checkByID(t, model, "stages.cover")["ok"].(bool); !ok {
 		t.Fatalf("stages.cover must pass")
@@ -453,14 +454,14 @@ func TestTheStagesHaveToAddUp(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	short := []any{}
-	for _, stage := range anyList(request["stages"]) {
+	for _, stage := range jsonx.List(request["stages"]) {
 		row := map[string]any{}
-		for key, value := range anyMap(stage) {
+		for key, value := range jsonx.Map(stage) {
 			row[key] = value
 		}
 		short = append(short, row)
 	}
-	anyMap(short[len(short)-1])["nodes"] = 10
+	jsonx.Map(short[len(short)-1])["nodes"] = 10
 	request["stages"] = short
 	model, err = Build(9000, request, "", gatesPath, rootDir)
 	if err != nil {
@@ -538,7 +539,7 @@ func TestPageReadsTopToBottomInIndustryTerms(t *testing.T) {
 
 func TestTheOCIFrontendSheetSizesTheNorthSouthPlane(t *testing.T) {
 	model := ociShipped(t)
-	bom := anyMap(model["bom"])
+	bom := jsonx.Map(model["bom"])
 	if pyfmt.ToInt(bom["rails"]) != 2 {
 		t.Fatalf("the frontend plane carries the shape's frontend NICs: %v", bom["rails"])
 	}
@@ -551,10 +552,10 @@ func TestTheOCIFrontendSheetSizesTheNorthSouthPlane(t *testing.T) {
 	if pyfmt.ToInt(bom["transceivers"]) != 2*(2250+2304) {
 		t.Fatalf("transceivers = %v", bom["transceivers"])
 	}
-	if pyfmt.ToInt(anyMap(model["node"])["nic_gbps"]) != 100 {
-		t.Fatalf("nic_gbps = %v", anyMap(model["node"])["nic_gbps"])
+	if pyfmt.ToInt(jsonx.Map(model["node"])["nic_gbps"]) != 100 {
+		t.Fatalf("nic_gbps = %v", jsonx.Map(model["node"])["nic_gbps"])
 	}
-	if !pyfmtBool(anyMap(model["bisection"])["nonblocking"]) {
+	if !pyfmtBool(jsonx.Map(model["bisection"])["nonblocking"]) {
 		t.Fatalf("the frontend plane must be non-blocking")
 	}
 	allChecksOK(t, model)

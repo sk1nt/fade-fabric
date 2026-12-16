@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/collect"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 )
 
 // SeverityByImpact maps a domain's admission impact to what a spraying incident of that
@@ -42,14 +43,6 @@ func targetDomains(domainsModel map[string]any, target string) map[string]any {
 	row, _ := targets[target].(map[string]any)
 	domains, _ := row["domains"].(map[string]any)
 	return domains
-}
-
-func str(m map[string]any, key string) string {
-	if m == nil {
-		return ""
-	}
-	s, _ := m[key].(string)
-	return s
 }
 
 func intOf(v any) int {
@@ -87,15 +80,6 @@ func strList(v any) []string {
 	return []string{}
 }
 
-// anyList reads a JSON array off a decoded document, nil when absent.
-func anyList(v any) []any {
-	if v == nil {
-		return nil
-	}
-	l, _ := v.([]any)
-	return l
-}
-
 // Attribute is the domains of one target a spraying incident is attributed to. Only
 // `degraded` domains are attributed: an `unmeasured` domain is a coverage gap, never a
 // finding, and an `ok` domain carried its share of the spray. It returns []any so the
@@ -105,17 +89,17 @@ func Attribute(target string, domainsModel map[string]any) []any {
 	domains := targetDomains(domainsModel, target)
 	for _, domainID := range SprayDomains {
 		row, _ := domains[domainID].(map[string]any)
-		if row == nil || str(row, "verdict") != "degraded" {
+		if row == nil || jsonx.Str(row, "verdict") != "degraded" {
 			continue
 		}
-		impact := str(row, "admission_impact")
+		impact := jsonx.Str(row, "admission_impact")
 		out = append(out, map[string]any{
 			"domain":           domainID,
-			"role":             str(row, "role"),
-			"blast_radius":     str(row, "blast_radius"),
+			"role":             jsonx.Str(row, "role"),
+			"blast_radius":     jsonx.Str(row, "blast_radius"),
 			"admission_impact": impact,
 			"severity":         SeverityOf(impact),
-			"evidence":         str(row, "evidence"),
+			"evidence":         jsonx.Str(row, "evidence"),
 			"owner_checks":     strList(row["owner_checks"]),
 		})
 	}
@@ -130,11 +114,11 @@ func Spraying(target string, domainsModel map[string]any, spray map[string]any) 
 	captured, _ := capturedTargets[target].(map[string]any)
 	rails := []any{}
 	planes := []any{}
-	for _, rail := range anyList(captured["rails"]) {
+	for _, rail := range jsonx.List(captured["rails"]) {
 		rm, _ := rail.(map[string]any)
-		name := str(rm, "rail")
+		name := jsonx.Str(rm, "rail")
 		if name == "" {
-			name = str(rm, "name")
+			name = jsonx.Str(rm, "name")
 		}
 		rails = append(rails, map[string]any{
 			"name":       name,
@@ -144,11 +128,11 @@ func Spraying(target string, domainsModel map[string]any, spray map[string]any) 
 			"speed_mbps": intOf(rm["speed_mbps"]),
 		})
 	}
-	for _, plane := range anyList(captured["planes"]) {
+	for _, plane := range jsonx.List(captured["planes"]) {
 		pm, _ := plane.(map[string]any)
-		name := str(pm, "plane")
+		name := jsonx.Str(pm, "plane")
 		if name == "" {
-			name = str(pm, "name")
+			name = jsonx.Str(pm, "name")
 		}
 		planes = append(planes, map[string]any{
 			"name":      name,
@@ -167,14 +151,14 @@ func Spraying(target string, domainsModel map[string]any, spray map[string]any) 
 	derivedPlanes := []any{}
 	for _, pair := range [][2]string{{"ainic-vulcano", "rail"}, {"fabric-planes", "plane"}} {
 		row, _ := domains[pair[0]].(map[string]any)
-		if row == nil || str(row, "verdict") != "degraded" {
+		if row == nil || jsonx.Str(row, "verdict") != "degraded" {
 			continue
 		}
 		entry := map[string]any{
 			"name":      pair[0],
 			"kind":      pair[1],
 			"congested": true,
-			"evidence":  str(row, "evidence"),
+			"evidence":  jsonx.Str(row, "evidence"),
 		}
 		if pair[1] == "rail" {
 			derivedRails = append(derivedRails, entry)
@@ -252,7 +236,7 @@ func Summarize(model map[string]any) string {
 	for _, name := range names {
 		row, _ := targets[name].(map[string]any)
 		fmt.Fprintf(&b, "--- %s (%v)\n", name, row["verdict"])
-		for _, att := range anyList(row["attributions"]) {
+		for _, att := range jsonx.List(row["attributions"]) {
 			am, _ := att.(map[string]any)
 			mark := "~"
 			if am["severity"] == "kill" {
@@ -262,15 +246,15 @@ func Summarize(model map[string]any) string {
 				mark, am["domain"], am["severity"], am["evidence"], am["admission_impact"])
 		}
 		spray, _ := row["spraying"].(map[string]any)
-		if str(spray, "source") == "spray-evidence" {
-			for _, rail := range anyList(spray["rails"]) {
+		if jsonx.Str(spray, "source") == "spray-evidence" {
+			for _, rail := range jsonx.List(spray["rails"]) {
 				rm, _ := rail.(map[string]any)
 				if intOf(rm["drops"]) > 0 || boolOf(rm["congested"]) {
 					fmt.Fprintf(&b, "     rail %v: %v drop(s), %s\n",
 						rm["name"], rm["drops"], congestedWord(rm["congested"]))
 				}
 			}
-			for _, plane := range anyList(spray["planes"]) {
+			for _, plane := range jsonx.List(spray["planes"]) {
 				pm, _ := plane.(map[string]any)
 				if intOf(pm["drops"]) > 0 || boolOf(pm["congested"]) {
 					fmt.Fprintf(&b, "     plane %v: %v drop(s), %s\n",
@@ -279,13 +263,13 @@ func Summarize(model map[string]any) string {
 			}
 		} else {
 			derived := []string{}
-			for _, rail := range anyList(spray["rails"]) {
+			for _, rail := range jsonx.List(spray["rails"]) {
 				rm, _ := rail.(map[string]any)
-				derived = append(derived, str(rm, "name"))
+				derived = append(derived, jsonx.Str(rm, "name"))
 			}
-			for _, plane := range anyList(spray["planes"]) {
+			for _, plane := range jsonx.List(spray["planes"]) {
 				pm, _ := plane.(map[string]any)
-				derived = append(derived, str(pm, "name"))
+				derived = append(derived, jsonx.Str(pm, "name"))
 			}
 			if len(derived) > 0 {
 				fmt.Fprintf(&b, "     derived from the domain model (no per-rail capture): %s\n",
@@ -318,14 +302,14 @@ func Correlate(model map[string]any) map[string]any {
 	sort.Strings(names)
 	for _, name := range names {
 		row, _ := targets[name].(map[string]any)
-		atts := anyList(row["attributions"])
+		atts := jsonx.List(row["attributions"])
 		if len(atts) == 0 {
 			continue
 		}
 		affected = append(affected, name)
 		for _, item := range atts {
 			att, _ := item.(map[string]any)
-			domain := str(att, "domain")
+			domain := jsonx.Str(att, "domain")
 			group, ok := byDomain[domain]
 			if !ok {
 				group = map[string]any{
@@ -337,17 +321,17 @@ func Correlate(model map[string]any) map[string]any {
 				byDomain[domain] = group
 			}
 			group["targets"] = append(group["targets"].([]string), name)
-			if str(att, "severity") == "kill" {
+			if jsonx.Str(att, "severity") == "kill" {
 				group["severity"] = "kill"
 			}
-			group["evidence"] = append(group["evidence"].([]string), str(att, "evidence"))
+			group["evidence"] = append(group["evidence"].([]string), jsonx.Str(att, "evidence"))
 		}
 	}
 	domains := make([]map[string]any, 0, len(byDomain))
 	for _, group := range byDomain {
 		domains = append(domains, group)
 	}
-	sort.Slice(domains, func(i, j int) bool { return str(domains[i], "domain") < str(domains[j], "domain") })
+	sort.Slice(domains, func(i, j int) bool { return jsonx.Str(domains[i], "domain") < jsonx.Str(domains[j], "domain") })
 	scope := "none"
 	if len(affected) > 1 {
 		scope = "pod-wide"
@@ -357,7 +341,7 @@ func Correlate(model map[string]any) map[string]any {
 	parts := []string{}
 	for _, group := range domains {
 		parts = append(parts, fmt.Sprintf("%s on %s (%s)",
-			str(group, "domain"), strings.Join(strList(group["targets"]), ", "), str(group, "severity")))
+			jsonx.Str(group, "domain"), strings.Join(strList(group["targets"]), ", "), jsonx.Str(group, "severity")))
 	}
 	narrative := "no spraying incident attributed"
 	if len(domains) > 0 {

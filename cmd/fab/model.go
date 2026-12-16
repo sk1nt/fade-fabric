@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/model"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
@@ -92,17 +93,17 @@ func runModel(opts *options) int {
 	case opts.walkthrough:
 		text = model.Walkthrough(built)
 	default:
-		totals := anyMap(built["totals"])
+		totals := jsonx.Map(built["totals"])
 		lines := []string{
 			fmt.Sprintf("run(s): %s", orJoined(runs, "none captured")),
 			model.Summarize(built),
 			fmt.Sprintf("gates: %d fail, %d skip", pyfmt.ToInt(totals["gate_fails"]), pyfmt.ToInt(totals["gate_skips"])),
 		}
-		for _, check := range anyList(built["checks"]) {
-			c := anyMap(check)
+		for _, check := range jsonx.List(built["checks"]) {
+			c := jsonx.Map(check)
 			lines = append(lines, fmt.Sprintf("  %-5s %s: %s", pyfmt.Text(c["verdict"]), pyfmt.Text(c["id"]), pyfmt.Text(c["detail"])))
 		}
-		for _, gap := range anyList(built["gaps"]) {
+		for _, gap := range jsonx.List(built["gaps"]) {
 			lines = append(lines, fmt.Sprintf("  gap   %s", pyfmt.Text(gap)))
 		}
 		text = strings.Join(lines, "\n")
@@ -119,9 +120,9 @@ func runModel(opts *options) int {
 	}
 
 	fails := []string{}
-	for _, check := range anyList(built["checks"]) {
-		if pyfmt.Text(anyMap(check)["verdict"]) == "fail" {
-			fails = append(fails, pyfmt.Text(anyMap(check)["id"]))
+	for _, check := range jsonx.List(built["checks"]) {
+		if pyfmt.Text(jsonx.Map(check)["verdict"]) == "fail" {
+			fails = append(fails, pyfmt.Text(jsonx.Map(check)["id"]))
 		}
 	}
 	if len(fails) > 0 {

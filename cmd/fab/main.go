@@ -27,6 +27,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/domains"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/probe"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/rebar"
@@ -703,8 +704,8 @@ func runBench(opts *options) int {
 		_ = state.Save(layout.Artifact(t.Name, "state.json"))
 		fmt.Printf("%s: bench %s %s%s\n", t.Name, opts.bench, verdict, suffix(pyfmt.Text(parsed["reason"])))
 		if coverage, ok := parsed["coverage"].(map[string]any); ok {
-			measured := strings.Join(textList(coverage["ops_measured"]), ", ")
-			skipped := textList(coverage["ops_skipped"])
+			measured := strings.Join(jsonx.Texts(coverage["ops_measured"]), ", ")
+			skipped := jsonx.Texts(coverage["ops_skipped"])
 			fmt.Printf("    collectives measured: %s; not run: %d\n", empty(measured, "none"), len(skipped))
 			for _, row := range skipped[:min(4, len(skipped))] {
 				fmt.Printf("      %s\n", row)
@@ -960,29 +961,6 @@ func splitList(text string) []string {
 	return out
 }
 
-func textList(v any) []string {
-	if v == nil {
-		return []string{}
-	}
-	list, ok := v.([]any)
-	if !ok {
-		return []string{}
-	}
-	out := make([]string, 0, len(list))
-	for _, item := range list {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
-}
-
-func anyList(v any) []any {
-	if v == nil {
-		return nil
-	}
-	l, _ := v.([]any)
-	return l
-}
-
 func suffix(reason string) string {
 	if reason == "" {
 		return ""
@@ -1124,7 +1102,7 @@ func runTriage(opts *options) int {
 		if targets, ok := model["targets"].(map[string]any); ok {
 			for tName, t := range targets {
 				row, _ := t.(map[string]any)
-				for _, att := range anyList(row["attributions"]) {
+				for _, att := range jsonx.List(row["attributions"]) {
 					am, _ := att.(map[string]any)
 					causes = append(causes, map[string]any{
 						"target": tName, "domain": am["domain"],
@@ -1422,7 +1400,7 @@ func runMasBrief(opts *options) int {
 		gatesDoc := readArtifact(filepath.Join(dir, "gates.json"))
 		events := stackup.ReadEvents(filepath.Join(dir, "stackup.jsonl"))
 		stackSet := []any{}
-		for _, row := range anyList(swModel["stackset"]) {
+		for _, row := range jsonx.List(swModel["stackset"]) {
 			m, _ := row.(map[string]any)
 			versions := []string{}
 			if vs, ok := m["versions"].(map[string]any); ok {
@@ -1451,7 +1429,7 @@ func runMasBrief(opts *options) int {
 			domVerdicts[tName] = row
 		}
 		failing := []any{}
-		for _, g := range anyList(gatesDoc["gates"]) {
+		for _, g := range jsonx.List(gatesDoc["gates"]) {
 			gm, _ := g.(map[string]any)
 			if gm["verdict"] == "fail" {
 				failing = append(failing, gm["id"])

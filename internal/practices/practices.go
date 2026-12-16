@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/references"
 	"github.com/sk1nt/fade-fabric/internal/spec"
@@ -86,7 +87,7 @@ func Meta(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)}
 	}
-	doc := anyMap(raw)
+	doc := jsonx.Map(raw)
 	schema := doc["schema"]
 	if pyfmt.Text(schema) != Schema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %q", path, pyfmt.PyRepr(schema), Schema)}
@@ -98,7 +99,7 @@ func Meta(path string) (map[string]any, error) {
 	}
 	return map[string]any{
 		"schema": schema, "revision": doc["revision"],
-		"areas": toAny(stringList(list)),
+		"areas": jsonx.ToAny(jsonx.Texts(list)),
 	}, nil
 }
 
@@ -113,19 +114,19 @@ func Load(path string) ([]*Practice, error) {
 	if err != nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)}
 	}
-	doc := anyMap(raw)
+	doc := jsonx.Map(raw)
 	rows, ok := doc["entries"].([]any)
 	if !ok || len(rows) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: no entries", path)}
 	}
 	declared := map[string]bool{}
-	for _, name := range stringList(header["areas"]) {
+	for _, name := range jsonx.Texts(header["areas"]) {
 		declared[name] = true
 	}
 	var entries []*Practice
 	seen := map[string]bool{}
 	for _, row := range rows {
-		entry, err := entry(anyMap(row), declared)
+		entry, err := entry(jsonx.Map(row), declared)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +164,7 @@ func entry(raw map[string]any, declared map[string]bool) (*Practice, error) {
 	if !contains(Tiers, tier) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("practice %q: tier %q is not one of %s", where, tier, strings.Join(Tiers, ", "))}
 	}
-	lingo := stringList(raw["lingo"])
+	lingo := jsonx.Texts(raw["lingo"])
 	if len(lingo) == 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("practice %q: no lingo, a practice must name its terms", where)}
 	}
@@ -183,7 +184,7 @@ func entry(raw map[string]any, declared map[string]bool) (*Practice, error) {
 		if !ok {
 			return nil, &spec.Error{Msg: fmt.Sprintf("practice %q: \"enforce.%s\" must be a list", where, key)}
 		}
-		bound[key] = stringList(list)
+		bound[key] = jsonx.Texts(list)
 	}
 	anyBound := false
 	for _, key := range EnforceKeys {
@@ -220,14 +221,14 @@ func gateIDs(path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)}
 	}
-	doc := anyMap(raw)
+	doc := jsonx.Map(raw)
 	rows, ok := doc["gates"].([]any)
 	if !ok {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: no gates", path)}
 	}
 	out := map[string]bool{}
 	for _, row := range rows {
-		id := pyfmt.Text(anyMap(row)["id"])
+		id := pyfmt.Text(jsonx.Map(row)["id"])
 		if id != "" {
 			out[id] = true
 		}
@@ -280,11 +281,11 @@ func Build(entries []*Practice, referencesPath, gatesPath, root string) (map[str
 			})
 		}
 		row := entry.AsDict()
-		res := map[string]any{"present": toAny(present), "missing": toAny(missing)}
+		res := map[string]any{"present": jsonx.ToAny(present), "missing": jsonx.ToAny(missing)}
 		for _, key := range EnforceKeys {
 			res[key] = map[string]any{
-				"present": toAny(resolved[key]["present"]),
-				"missing": toAny(resolved[key]["missing"]),
+				"present": jsonx.ToAny(resolved[key]["present"]),
+				"missing": jsonx.ToAny(resolved[key]["missing"]),
 			}
 		}
 		row["resolution"] = res
@@ -408,18 +409,18 @@ func areasOf(rows []map[string]any) map[string]map[string]any {
 			}
 			out[area] = view
 		}
-		view["entries"] = append(anyList(view["entries"]), row["id"])
-		res := anyMap(row["resolution"])
+		view["entries"] = append(jsonx.List(view["entries"]), row["id"])
+		res := jsonx.Map(row["resolution"])
 		for _, key := range EnforceKeys {
-			for _, name := range textSlice(anyMap(res[key])["present"]) {
-				if !containsStr(anyList(view[key]), name) {
-					view[key] = append(anyList(view[key]), name)
+			for _, name := range jsonx.Texts(jsonx.Map(res[key])["present"]) {
+				if !containsStr(jsonx.List(view[key]), name) {
+					view[key] = append(jsonx.List(view[key]), name)
 				}
 			}
 		}
-		for _, word := range textSlice(row["lingo"]) {
-			if !containsStr(anyList(view["lingo"]), word) {
-				view["lingo"] = append(anyList(view["lingo"]), word)
+		for _, word := range jsonx.Texts(row["lingo"]) {
+			if !containsStr(jsonx.List(view["lingo"]), word) {
+				view["lingo"] = append(jsonx.List(view["lingo"]), word)
 			}
 		}
 	}
@@ -531,11 +532,11 @@ func totalsOf(rows []map[string]any, areas map[string]map[string]any, gaps []map
 	gatesCited := map[string]bool{}
 	benchesCited := map[string]bool{}
 	for _, row := range rows {
-		res := anyMap(row["resolution"])
-		for _, name := range textSlice(anyMap(res["gates"])["present"]) {
+		res := jsonx.Map(row["resolution"])
+		for _, name := range jsonx.Texts(jsonx.Map(res["gates"])["present"]) {
 			gatesCited[name] = true
 		}
-		for _, name := range textSlice(anyMap(res["benches"])["present"]) {
+		for _, name := range jsonx.Texts(jsonx.Map(res["benches"])["present"]) {
 			benchesCited[name] = true
 		}
 	}
@@ -551,16 +552,16 @@ func totalsOf(rows []map[string]any, areas map[string]map[string]any, gaps []map
 func Search(model map[string]any, term string) []map[string]any {
 	needle := strings.ToLower(term)
 	var hits []map[string]any
-	for _, row := range anyList(model["entries"]) {
-		r := anyMap(row)
-		res := anyMap(r["resolution"])
+	for _, row := range jsonx.List(model["entries"]) {
+		r := jsonx.Map(row)
+		res := jsonx.Map(r["resolution"])
 		hay := strings.ToLower(strings.Join([]string{
 			pyfmt.Text(r["id"]), pyfmt.Text(r["area"]), pyfmt.Text(r["tier"]),
 			pyfmt.Text(r["statement"]), pyfmt.Text(r["authority"]),
 			pyfmt.Text(r["authority_title"]),
-			strings.Join(textSlice(r["lingo"]), " "),
-			strings.Join(textSlice(anyMap(res["gates"])["present"]), " "),
-			strings.Join(textSlice(anyMap(res["benches"])["present"]), " "),
+			strings.Join(jsonx.Texts(r["lingo"]), " "),
+			strings.Join(jsonx.Texts(jsonx.Map(res["gates"])["present"]), " "),
+			strings.Join(jsonx.Texts(jsonx.Map(res["benches"])["present"]), " "),
 		}, " "))
 		if strings.Contains(hay, needle) {
 			hits = append(hits, r)
@@ -571,19 +572,19 @@ func Search(model map[string]any, term string) []map[string]any {
 
 // Summarize is the one-line coverage claim plus the first gaps.
 func Summarize(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	byStatus := anyMap(totals["by_status"])
+	totals := jsonx.Map(model["totals"])
+	byStatus := jsonx.Map(totals["by_status"])
 	line := fmt.Sprintf("%d practices over %d areas; %d enforced by a gate, %d by a bench only, %d documented only, %d unenforced; %d gaps",
 		pyfmt.ToInt(totals["practices"]), pyfmt.ToInt(totals["areas"]),
 		pyfmt.ToInt(byStatus["enforced"]), pyfmt.ToInt(byStatus["bench-only"]),
 		pyfmt.ToInt(byStatus["documented"]), pyfmt.ToInt(byStatus["unenforced"]),
 		pyfmt.ToInt(totals["gaps"]))
-	gaps := anyList(model["gaps"])
+	gaps := jsonx.List(model["gaps"])
 	if len(gaps) > 6 {
 		gaps = gaps[:6]
 	}
 	for _, gap := range gaps {
-		g := anyMap(gap)
+		g := jsonx.Map(gap)
 		line += fmt.Sprintf("\n  gap %s [%s]: %s", pyfmt.Text(g["id"]), pyfmt.Text(g["area"]), pyfmt.Text(g["reason"]))
 	}
 	return line
@@ -592,35 +593,35 @@ func Summarize(model map[string]any) string {
 // Describe is the terminal view: per area, each practice with what can fail
 // it.
 func Describe(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	byTier := anyMap(totals["by_tier"])
+	totals := jsonx.Map(model["totals"])
+	byTier := jsonx.Map(totals["by_tier"])
 	lines := []string{
 		fmt.Sprintf("%d practices, %d areas, %d gaps (tiers: baseline %d, recommended %d, advanced %d)",
 			pyfmt.ToInt(totals["practices"]), pyfmt.ToInt(totals["areas"]), pyfmt.ToInt(totals["gaps"]),
 			pyfmt.ToInt(byTier["baseline"]), pyfmt.ToInt(byTier["recommended"]), pyfmt.ToInt(byTier["advanced"])),
 	}
-	areas := anyMap(model["areas"])
+	areas := jsonx.Map(model["areas"])
 	names := make([]string, 0, len(areas))
 	for name := range areas {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, area := range names {
-		view := anyMap(areas[area])
-		lines = append(lines, fmt.Sprintf("## %s  (%d)", area, len(anyList(view["entries"]))))
-		for _, row := range anyList(model["entries"]) {
-			r := anyMap(row)
+		view := jsonx.Map(areas[area])
+		lines = append(lines, fmt.Sprintf("## %s  (%d)", area, len(jsonx.List(view["entries"]))))
+		for _, row := range jsonx.List(model["entries"]) {
+			r := jsonx.Map(row)
 			if pyfmt.Text(r["area"]) != area {
 				continue
 			}
 			lines = append(lines, fmt.Sprintf("  %s [%s/%s]: %s", pyfmt.Text(r["id"]), pyfmt.Text(r["tier"]), pyfmt.Text(r["status"]), pyfmt.Text(r["statement"])))
-			lines = append(lines, "    judged by: "+strings.Join(textSlice(r["lingo"]), ", "))
+			lines = append(lines, "    judged by: "+strings.Join(jsonx.Texts(r["lingo"]), ", "))
 			lines = append(lines, "    authority: "+pyfmt.Text(r["authority"]))
 			lines = append(lines, "    fails on: "+failsCell(r))
 		}
 	}
-	for _, gap := range anyList(model["gaps"]) {
-		g := anyMap(gap)
+	for _, gap := range jsonx.List(model["gaps"]) {
+		g := jsonx.Map(gap)
 		lines = append(lines, fmt.Sprintf("gap %s [%s]: %s", pyfmt.Text(g["id"]), pyfmt.Text(g["area"]), pyfmt.Text(g["reason"])))
 	}
 	return strings.Join(lines, "\n")
@@ -629,11 +630,11 @@ func Describe(model map[string]any) string {
 // failsCell is what can fail this practice, per bucket, in EnforceKeys order.
 func failsCell(row map[string]any) string {
 	var parts []string
-	res := anyMap(row["resolution"])
+	res := jsonx.Map(row["resolution"])
 	for _, key := range EnforceKeys {
-		bucket := anyMap(res[key])
-		present := textSlice(bucket["present"])
-		missing := textSlice(bucket["missing"])
+		bucket := jsonx.Map(res[key])
+		present := jsonx.Texts(bucket["present"])
+		missing := jsonx.Texts(bucket["missing"])
 		if len(present) > 0 {
 			sorted := append([]string(nil), present...)
 			sort.Strings(sorted)
@@ -654,8 +655,8 @@ func failsCell(row map[string]any) string {
 // RenderMarkdown is `docs/best-practices.md`: the catalog as the operator
 // reads it.
 func RenderMarkdown(model map[string]any) string {
-	totals := anyMap(model["totals"])
-	byStatus := anyMap(totals["by_status"])
+	totals := jsonx.Map(model["totals"])
+	byStatus := jsonx.Map(totals["by_status"])
 	lines := []string{
 		"# Best practices, and what can fail them",
 		"",
@@ -673,24 +674,24 @@ func RenderMarkdown(model map[string]any) string {
 		"nothing does. A gap is a sentence naming the binding that stopped existing.",
 		"",
 	}
-	areas := anyMap(model["areas"])
+	areas := jsonx.Map(model["areas"])
 	names := make([]string, 0, len(areas))
 	for name := range areas {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, area := range names {
-		view := anyMap(areas[area])
+		view := jsonx.Map(areas[area])
 		lines = append(lines,
 			"## "+area,
 			"",
-			"Judged by: "+strings.Join(textSlice(view["lingo"]), ", ")+".",
+			"Judged by: "+strings.Join(jsonx.Texts(view["lingo"]), ", ")+".",
 			"",
 			"| practice | tier | status | statement | authority | fails on |",
 			"| --- | --- | --- | --- | --- | --- |",
 		)
-		for _, row := range anyList(model["entries"]) {
-			r := anyMap(row)
+		for _, row := range jsonx.List(model["entries"]) {
+			r := jsonx.Map(row)
 			if pyfmt.Text(r["area"]) != area {
 				continue
 			}
@@ -709,17 +710,17 @@ func RenderMarkdown(model map[string]any) string {
 		lines = append(lines, "")
 	}
 	lines = append(lines, "## Gaps", "")
-	if len(anyList(model["gaps"])) > 0 {
-		for _, gap := range anyList(model["gaps"]) {
-			g := anyMap(gap)
+	if len(jsonx.List(model["gaps"])) > 0 {
+		for _, gap := range jsonx.List(model["gaps"]) {
+			g := jsonx.Map(gap)
 			lines = append(lines, fmt.Sprintf("- `%s` [%s]: %s", pyfmt.Text(g["id"]), pyfmt.Text(g["area"]), pyfmt.Text(g["reason"])))
 		}
 	} else {
 		lines = append(lines, "- none: every practice resolves to an authority and to a process that can fail it")
 	}
 	lines = append(lines, "", "## Checks", "", "| check | result |", "| --- | --- |")
-	for _, check := range anyList(model["checks"]) {
-		c := anyMap(check)
+	for _, check := range jsonx.List(model["checks"]) {
+		c := jsonx.Map(check)
 		mark := "ok"
 		if !pyfmt.PyBool(c["ok"]) {
 			mark = "FAIL"
@@ -744,49 +745,12 @@ func readFile(path string) []byte {
 	return data
 }
 
-func anyMap(v any) map[string]any {
-	if m, ok := v.(map[string]any); ok {
-		return m
-	}
-	return map[string]any{}
-}
-
-func anyList(v any) []any {
-	if l, ok := v.([]any); ok {
-		return l
-	}
-	return nil
-}
-
-func stringList(v any) []string {
-	out := []string{}
-	for _, item := range anyList(v) {
-		out = append(out, pyfmt.Text(item))
-	}
-	return out
-}
-
-func textSlice(v any) []string {
-	return stringList(v)
-}
-
-func toAny(strs []string) []any {
-	if strs == nil {
-		return []any{}
-	}
-	out := make([]any, len(strs))
-	for i, s := range strs {
-		out[i] = s
-	}
-	return out
-}
-
 func anySlice(strs []string) []any {
-	return toAny(strs)
+	return jsonx.ToAny(strs)
 }
 
 func contains(list []string, name string) bool {
-	return containsStr(toAny(list), name)
+	return containsStr(jsonx.ToAny(list), name)
 }
 
 func containsStr(list []any, name string) bool {

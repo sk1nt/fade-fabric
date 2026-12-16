@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -28,7 +29,7 @@ func loadDoc(t *testing.T, path string) map[string]any {
 	if err != nil {
 		t.Fatalf("decode %s: %v", path, err)
 	}
-	return anyMap(doc)
+	return jsonx.Map(doc)
 }
 
 func buildHLDAt(t *testing.T, over map[string]any) (map[string]any, SSoT) {
@@ -161,7 +162,7 @@ func TestVersionHeaderNamesSchemaRevisionAndHash(t *testing.T) {
 			if pyfmt.Text(doc["schema"]) != tc.schema {
 				t.Fatalf("schema = %v, want %s", doc["schema"], tc.schema)
 			}
-			s := anyMap(doc["ssot"])
+			s := jsonx.Map(doc["ssot"])
 			if pyfmt.ToInt(s["revision"]) != 5 {
 				t.Fatalf("ssot revision = %v, want 5", s["revision"])
 			}
@@ -238,7 +239,7 @@ func TestHLDRefusesAMissingAssumption(t *testing.T) {
 			if err != nil {
 				t.Fatalf("load: %v", err)
 			}
-			asm := anyMap(request["assumptions"])
+			asm := jsonx.Map(request["assumptions"])
 			delete(asm, tc.key)
 			over["assumptions"] = asm
 			_, err = buildHLDNoRefusal(t, over)

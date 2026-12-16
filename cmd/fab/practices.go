@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/practices"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -25,7 +26,7 @@ func runPractices(opts *options) int {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
 		return exitError
 	}
-	totals := anyMap(model["totals"])
+	totals := jsonx.Map(model["totals"])
 	switch {
 	case opts.json && opts.search != "":
 		printJSON(practices.Search(model, opts.search))
@@ -42,15 +43,15 @@ func runPractices(opts *options) int {
 			fmt.Printf("  %s  [%s/%s]  %s\n", pyfmt.Text(row["id"]),
 				pyfmt.Text(row["area"]), pyfmt.Text(row["tier"]), pyfmt.Text(row["status"]))
 			fmt.Printf("    %s\n", pyfmt.Text(row["statement"]))
-			fmt.Printf("    judged by: %s\n", strings.Join(textSlice(row["lingo"]), ", "))
+			fmt.Printf("    judged by: %s\n", strings.Join(jsonx.Texts(row["lingo"]), ", "))
 			fmt.Printf("    authority: %s (%s)\n", pyfmt.Text(row["authority"]), title)
-			res := anyMap(row["resolution"])
+			res := jsonx.Map(row["resolution"])
 			for _, key := range practices.EnforceKeys {
-				bucket := anyMap(res[key])
-				if present := textSlice(bucket["present"]); len(present) > 0 {
+				bucket := jsonx.Map(res[key])
+				if present := jsonx.Texts(bucket["present"]); len(present) > 0 {
 					fmt.Printf("    %s: %s\n", key, strings.Join(present, ", "))
 				}
-				if missing := textSlice(bucket["missing"]); len(missing) > 0 {
+				if missing := jsonx.Texts(bucket["missing"]); len(missing) > 0 {
 					fmt.Printf("    MISSING %s: %s\n", key, strings.Join(missing, ", "))
 				}
 			}
@@ -64,9 +65,9 @@ func runPractices(opts *options) int {
 	default:
 		fmt.Println(practices.Describe(model))
 		if opts.verbose {
-			for _, row := range anyList(model["entries"]) {
-				r := anyMap(row)
-				lingo := textSlice(r["lingo"])
+			for _, row := range jsonx.List(model["entries"]) {
+				r := jsonx.Map(row)
+				lingo := jsonx.Texts(r["lingo"])
 				if len(lingo) > 4 {
 					lingo = lingo[:4]
 				}

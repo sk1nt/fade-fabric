@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -337,7 +338,7 @@ func Summarize(model map[string]any) string {
 	if gdr == nil {
 		gdr = map[string]any{}
 	}
-	devList := anyList(model["devices"])
+	devList := jsonx.List(model["devices"])
 	families := map[string]bool{}
 	for _, row := range devList {
 		if rm, ok := row.(map[string]any); ok {
@@ -348,7 +349,7 @@ func Summarize(model map[string]any) string {
 	if len(famList) == 0 {
 		famList = []string{"none"}
 	}
-	reps := anyList(mode["representors"])
+	reps := jsonx.List(mode["representors"])
 	armSide := strings.TrimSpace(pyfmt.Text(mode["arm_side_reachable"]))
 	if armSide == "" {
 		armSide = "not visible"
@@ -365,7 +366,7 @@ func Summarize(model map[string]any) string {
 			pyfmt.PyBoolStr(pyfmt.PyBool(gdr["nvme_fabrics"])), pyfmt.PyBoolStr(pyfmt.PyBool(gdr["gpu_mig_enabled"])),
 			pyfmt.PyBoolStr(pyfmt.PyBool(gdr["gpu_mps_running"]))),
 	}
-	for _, c := range anyList(model["checks"]) {
+	for _, c := range jsonx.List(model["checks"]) {
 		if cm, ok := c.(map[string]any); ok && cm["verdict"] != "pass" {
 			lines = append(lines, fmt.Sprintf("  %s: %s — %s", pyfmt.PyStr(cm["verdict"]), pyfmt.PyStr(cm["id"]), pyfmt.PyStr(cm["detail"])))
 		}
@@ -379,11 +380,6 @@ func gdsOrAbsent(v any) string {
 		return "absent"
 	}
 	return s
-}
-
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
 }
 
 func nilIfEmpty(s string) any {

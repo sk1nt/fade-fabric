@@ -34,6 +34,7 @@ import (
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
@@ -112,16 +113,6 @@ func readArtifact(path string) map[string]any {
 	return m
 }
 
-func anyList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func anyMap(v any) map[string]any {
-	m, _ := v.(map[string]any)
-	return m
-}
-
 // BringupBrief is the read-only brief a MAS agent gets during a bring-up. Everything in
 // it is an artifact `fab` wrote: the stack-set ledger, the per-node phases the judge
 // read from it, the failure-domain verdicts, and the failing gates. The brief carries
@@ -135,8 +126,8 @@ func BringupBrief(runDir string) map[string]any {
 	}
 	swModel := readArtifact(filepath.Join(runDir, "sw.json"))
 	stackSet := []any{}
-	for _, row := range anyList(swModel["stackset"]) {
-		m := anyMap(row)
+	for _, row := range jsonx.List(swModel["stackset"]) {
+		m := jsonx.Map(row)
 		versions := []string{}
 		if vs, ok := m["versions"].(map[string]any); ok {
 			for v := range vs {
@@ -163,9 +154,9 @@ func BringupBrief(runDir string) map[string]any {
 	if targets, ok := domModel["targets"].(map[string]any); ok {
 		for name, t := range targets {
 			row := map[string]any{}
-			if domains, ok := anyMap(t)["domains"].(map[string]any); ok {
+			if domains, ok := jsonx.Map(t)["domains"].(map[string]any); ok {
 				for domainID, d := range domains {
-					row[domainID] = anyMap(d)["verdict"]
+					row[domainID] = jsonx.Map(d)["verdict"]
 				}
 			}
 			domVerdicts[name] = row
@@ -187,7 +178,7 @@ func BringupBrief(runDir string) map[string]any {
 			}
 			sort.Strings(names)
 			for _, name := range names {
-				row := anyMap(mm[name])
+				row := jsonx.Map(mm[name])
 				machines[name] = map[string]any{
 					"phase":   row["phase"],
 					"verdict": row["verdict"],
@@ -206,9 +197,9 @@ func BringupBrief(runDir string) map[string]any {
 	gatesDoc := readArtifact(filepath.Join(runDir, "gates.json"))
 	brief["gates_verdict"] = gatesDoc["verdict"]
 	failing := []any{}
-	for _, row := range anyList(gatesDoc["gates"]) {
-		if pyfmt.Text(anyMap(row)["verdict"]) == "fail" {
-			failing = append(failing, anyMap(row)["id"])
+	for _, row := range jsonx.List(gatesDoc["gates"]) {
+		if pyfmt.Text(jsonx.Map(row)["verdict"]) == "fail" {
+			failing = append(failing, jsonx.Map(row)["id"])
 		}
 	}
 	brief["failing_gates"] = failing
@@ -226,7 +217,7 @@ func BringupBrief(runDir string) map[string]any {
 	for _, sub := range subs {
 		ledgers = append(ledgers, filepath.Join(runDir, sub, "stackup.jsonl"))
 	}
-	swTargets := anyMap(swModel["targets"])
+	swTargets := jsonx.Map(swModel["targets"])
 	for _, entry := range ledgers {
 		if _, err := os.Stat(entry); err != nil {
 			continue
@@ -257,7 +248,7 @@ func BringupBrief(runDir string) map[string]any {
 	quarantined := []string{}
 	admitted := []string{}
 	for name, row := range nodes {
-		switch anyMap(row)["phase"] {
+		switch jsonx.Map(row)["phase"] {
 		case "quarantined":
 			quarantined = append(quarantined, name)
 		case "admitted":
@@ -319,8 +310,8 @@ func TriageBriefMany(directories []string) map[string]any {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			for _, att := range anyList(anyMap(targets[name])["attributions"]) {
-				am := anyMap(att)
+			for _, att := range jsonx.List(jsonx.Map(targets[name])["attributions"]) {
+				am := jsonx.Map(att)
 				causes = append(causes, map[string]any{
 					"target":   name,
 					"domain":   am["domain"],
@@ -377,13 +368,13 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 		}
 	}
 	gatesDoc := readArtifact(filepath.Join(runDir, "gates.json"))
-	rows := anyList(gatesDoc["gates"])
+	rows := jsonx.List(gatesDoc["gates"])
 	failing := []any{}
 	for _, row := range rows {
-		if pyfmt.Text(anyMap(row)["verdict"]) != "fail" {
+		if pyfmt.Text(jsonx.Map(row)["verdict"]) != "fail" {
 			continue
 		}
-		m := anyMap(row)
+		m := jsonx.Map(row)
 		out := map[string]any{}
 		for _, key := range []string{"id", "metric", "observed", "op", "threshold", "severity", "reason", "why"} {
 			out[key] = m[key]
@@ -395,7 +386,7 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 	}
 	skipped := []any{}
 	for _, row := range rows {
-		m := anyMap(row)
+		m := jsonx.Map(row)
 		if pyfmt.Text(m["verdict"]) == "skip" && pyfmt.Text(m["severity"]) == "block" {
 			skipped = append(skipped, m["id"])
 		}
@@ -406,10 +397,10 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 		"failing":          failing,
 		"skipped_blocking": skipped,
 	}
-	overlayDoc := anyMap(summary["overlay"])
+	overlayDoc := jsonx.Map(summary["overlay"])
 	checks := []any{}
-	for _, check := range anyList(overlayDoc["checks"]) {
-		if v := pyfmt.Text(anyMap(check)["verdict"]); v == "fail" || v == "warn" {
+	for _, check := range jsonx.List(overlayDoc["checks"]) {
+		if v := pyfmt.Text(jsonx.Map(check)["verdict"]); v == "fail" || v == "warn" {
 			checks = append(checks, check)
 		}
 	}
@@ -418,7 +409,7 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 	}
 	summary["overlay_checks"] = checks
 	if topo := summary["topo"]; topo != nil {
-		summary["radix_line"] = radix.Summarize(anyMap(topo))
+		summary["radix_line"] = radix.Summarize(jsonx.Map(topo))
 	}
 	if len(overlayDoc) > 0 {
 		summary["overlay_line"] = overlay.Summarize(overlayDoc)
@@ -544,9 +535,9 @@ func SendBasalt(prompt, model, url string, timeout time.Duration) map[string]any
 	text := string(raw)
 	parsed := ParseJSON(text)
 	var content any
-	if m := anyMap(parsed); m != nil {
-		if choices := anyList(m["choices"]); len(choices) > 0 {
-			content = anyMap(anyMap(choices[0])["message"])["content"]
+	if m := jsonx.Map(parsed); m != nil {
+		if choices := jsonx.List(m["choices"]); len(choices) > 0 {
+			content = jsonx.Map(jsonx.Map(choices[0])["message"])["content"]
 		}
 	}
 	return map[string]any{

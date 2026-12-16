@@ -9,6 +9,7 @@ import (
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
+	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
@@ -120,7 +121,7 @@ func TestNodeLimitsCoverBothULimitFormats(t *testing.T) {
 
 func TestSubstrateFlagsComeFromCapture(t *testing.T) {
 	facts := factsFixture(t)
-	substrate := anyMap(NodeMetrics(facts["gpu-node-01"])["_substrate"])
+	substrate := jsonx.Map(NodeMetrics(facts["gpu-node-01"])["_substrate"])
 	if substrate["gpu"] != true {
 		t.Fatalf("gpu substrate %v", substrate["gpu"])
 	}
@@ -144,7 +145,7 @@ func TestNoInventedValues(t *testing.T) {
 
 func TestMergeConsolidatesSubstrateFlags(t *testing.T) {
 	flat := flatFixture(t)
-	substrate := anyMap(flat["_substrate"])
+	substrate := jsonx.Map(flat["_substrate"])
 	if substrate["gpu"] != true || substrate["dpu"] != false || substrate["tenancy"] != false {
 		t.Fatalf("substrate %v", substrate)
 	}
@@ -152,7 +153,7 @@ func TestMergeConsolidatesSubstrateFlags(t *testing.T) {
 		map[string]any{"a": 1, "_substrate": map[string]any{"gpu": true}},
 		map[string]any{"b": 2, "_substrate": map[string]any{"dpu": false}},
 	)
-	got := anyMap(merged["_substrate"])
+	got := jsonx.Map(merged["_substrate"])
 	if len(got) != 2 || got["gpu"] != true || got["dpu"] != false {
 		t.Fatalf("merged substrate %v", got)
 	}
@@ -176,7 +177,7 @@ func TestDPUCountIsNumberOnlyWhenDeployed(t *testing.T) {
 		"checks":  []any{},
 	}
 	absent := DpuMetrics(shape)
-	if anyMap(absent["_substrate"])["dpu"] != false {
+	if jsonx.Map(absent["_substrate"])["dpu"] != false {
 		t.Fatal("dpu substrate true")
 	}
 	for _, key := range []string{"dpu.switchdev", "dpu.representor_count", "dpu.offloaded_flows", "dpu.tc_flower_rules"} {
@@ -191,7 +192,7 @@ func TestDPUCountIsNumberOnlyWhenDeployed(t *testing.T) {
 		"gdr":     map[string]any{},
 		"checks":  []any{},
 	})
-	if anyMap(deployed["_substrate"])["dpu"] != true {
+	if jsonx.Map(deployed["_substrate"])["dpu"] != true {
 		t.Fatal("dpu substrate false")
 	}
 	if pyfmt.ToInt(deployed["dpu.representor_count"]) != 2 {
@@ -249,7 +250,7 @@ func TestPTPMetricReadsClockCensus(t *testing.T) {
 		"chrony_sources": "MS Name-to-time Scope Time-last(s) Stratum Activity Source IP\n" +
 			"   M == Master, S == Slave, P == Prefer\n^* 10.0.0.1 2 6 0 0x07",
 	}))
-	if anyMap(chrony["_substrate"])["ptp"] != true {
+	if jsonx.Map(chrony["_substrate"])["ptp"] != true {
 		t.Fatal("ptp substrate false")
 	}
 	if chrony["ptp.clock_source_present"] != true {
@@ -277,7 +278,7 @@ func TestPTPMetricReadsClockCensus(t *testing.T) {
 	if _, ok := skipped["ptp.clock_source_present"]; ok {
 		t.Fatal("clock_source_present present")
 	}
-	if anyMap(skipped["_substrate"])["ptp"] != false {
+	if jsonx.Map(skipped["_substrate"])["ptp"] != false {
 		t.Fatal("ptp substrate true")
 	}
 }
