@@ -59,6 +59,23 @@ that only says "improved" is not a changelog entry, it is marketing.
   nothing (fleet.go reads `domains`/`cadences`/`retention_*`); removed with
   its test fixture.
 
+- **The rest of the audit, in five more commits.** The lower-ranked findings
+  from the same two reports are now done too:
+  - new `internal/exitcode` owns the four exit codes and the `Reject` /
+    `Accumulate` idioms; all 172 ladder references in `cmd/fab` go through it.
+  - `cmd/fab/flags.go`: the exec verb scan and the import bundle-path scan
+    were the same loop written twice; both call `firstPositional`.
+  - new `internal/testutil` (`WriteJSON`/`MustRead`/`ReadJSON`/`Run`) replaces
+    the per-package fixture helpers in `agent`, `stackup` and `cli_local`.
+  - `ci/gen_nvidia.py` and `ci/gen_oracle.py` merge into `ci/gen_pack.py
+  <nvidia|oracle>`; both snapshots reproduce byte-for-byte and the manifests
+  re-pin.
+  - new `internal/fsx` (`Exists`/`DirExists`) and `jsonx.MapOr` take the four
+    `fileExists`, one `dirExists` and three `orMap` copies;
+    `tenancy.pyReprList` and `stackup.Quarantine` inline to `pyfmt.PyRepr`
+    and `stackup.Record`; the `swmatrix` test no longer asserts on
+    `config/gates.json`'s prose.
+
 ## [0.2.0] - 2026-12-16
 
 ### Fixed
