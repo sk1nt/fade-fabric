@@ -191,59 +191,15 @@ func main() {
 		// The subcommand is the first non-flag token, wherever the flags sit:
 		// reorderArgs may have moved flags in front of the verb, and a flag
 		// before the subcommand is still a flag, not the subcommand.
-		sub := ""
-		var rest []string
-		skipNext := false
-		for _, a := range args {
-			if skipNext {
-				skipNext = false
-				rest = append(rest, a)
-				continue
-			}
-			if strings.HasPrefix(a, "--") {
-				name, _, inline := strings.Cut(strings.TrimPrefix(a, "--"), "=")
-				if !inline {
-					if _, ok := valueFlags[name]; ok {
-						skipNext = true
-					}
-				}
-				rest = append(rest, a)
-				continue
-			}
-			if sub == "" {
-				sub = a
-				continue
-			}
-			rest = append(rest, a)
-		}
+		sub, rest := firstPositional(args, valueFlags)
 		if sub == "" {
 			usage()
 			os.Exit(exitcode.Rejected)
 		}
 		if sub == "import" {
-			var kept []string
-			skipNext := false
-			for _, a := range rest {
-				if skipNext {
-					skipNext = false
-					kept = append(kept, a)
-					continue
-				}
-				if strings.HasPrefix(a, "--") {
-					name, _, inline := strings.Cut(strings.TrimPrefix(a, "--"), "=")
-					if !inline {
-						if _, ok := valueFlags[name]; ok {
-							skipNext = true
-						}
-					}
-					kept = append(kept, a)
-					continue
-				}
-				if opts.bundlePath == "" {
-					opts.bundlePath = a
-					continue
-				}
-				kept = append(kept, a)
+			bundle, kept := firstPositional(rest, valueFlags)
+			if bundle != "" {
+				opts.bundlePath = bundle
 			}
 			rest = kept
 		}
