@@ -25,7 +25,7 @@ A run directory is immutable once written; re-gating reads the recorded numbers.
 Every bullet names the measurement, artifact or source that justified the change. A bullet
 that only says "improved" is not a changelog entry, it is marketing.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-16
 
 ### Fixed
 
