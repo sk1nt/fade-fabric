@@ -9,6 +9,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
+	"github.com/sk1nt/fade-fabric/internal/testutil"
 )
 
 // The agent hand-off: what the model is given, and how it is invoked. `fab agent`
@@ -19,31 +20,17 @@ import (
 // and the argv hands over the artifacts instead of a promise. The run directory
 // is a fixture run tree of the shape a local-transport probe of a CI box produces.
 
-func writeJSON(t *testing.T, path string, v any) {
-	t.Helper()
-	b, err := artifact.Encode(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // fixtureRun is the shape a local-transport probe of a CI box leaves: phases done,
 // gates failing (no GPU, no tenants), and the artifacts the brief reads.
 func fixtureRun(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	writeJSON(t, filepath.Join(dir, "state.json"), map[string]any{
+	testutil.WriteJSON(t, filepath.Join(dir, "state.json"), map[string]any{
 		"phases": map[string]any{"phases": map[string]any{
 			"inventory": map[string]any{"status": "done"},
 		}},
 	})
-	writeJSON(t, filepath.Join(dir, "gates.json"), map[string]any{
+	testutil.WriteJSON(t, filepath.Join(dir, "gates.json"), map[string]any{
 		"verdict": "fail",
 		"gates": []any{
 			map[string]any{"id": "gpu.count", "metric": "gpu.count", "observed": 0, "op": ">=", "threshold": 1, "severity": "block", "verdict": "fail", "reason": "no gpu"},

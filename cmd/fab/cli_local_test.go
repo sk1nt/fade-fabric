@@ -13,6 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
+	"github.com/sk1nt/fade-fabric/internal/testutil"
 )
 
 // repoRoot is two levels up from cmd/fab, where `go build ./cmd/fab` and the
@@ -30,21 +33,7 @@ func repoRoot(t *testing.T) string {
 // for every file argument, so the run is independent of where `go test` ran.
 func fab(t *testing.T, bin string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(bin, args...)
-	cmd.Dir = repoRoot(t)
-	var stdout, stderr strings.Builder
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	code := 0
-	if err != nil {
-		ee, ok := err.(*exec.ExitError)
-		if !ok {
-			t.Fatalf("fab %s: %v", strings.Join(args, " "), err)
-		}
-		code = ee.ExitCode()
-	}
-	return stdout.String(), stderr.String(), code
+	return testutil.Run(t, bin, repoRoot(t), args...)
 }
 
 func exitIn(code int, allowed ...int) bool {
@@ -54,19 +43,6 @@ func exitIn(code int, allowed ...int) bool {
 		}
 	}
 	return false
-}
-
-func readJSON(t *testing.T, path string) map[string]any {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("reading %s: %v", path, err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatalf("parsing %s: %v", path, err)
-	}
-	return doc
 }
 
 // findRunDir locates the single run directory the lifecycle wrote:
@@ -141,7 +117,7 @@ func TestCLILocal(t *testing.T) {
 	}
 
 	// facts.json: one complete census, and the host section answered.
-	facts := readJSON(t, filepath.Join(runDir, "facts.json"))
+	facts := testutil.ReadJSON(t, filepath.Join(runDir, "facts.json"))
 	sections, ok := facts["sections"].(map[string]any)
 	if !ok || len(sections) == 0 {
 		t.Fatalf("facts.json sections empty or absent: %v", facts["sections"])
@@ -153,13 +129,13 @@ func TestCLILocal(t *testing.T) {
 
 	// The derived models exist, carry their schema, and name the target.
 	for _, name := range []string{"overlay.json", "topo.json", "dpu.json", "tenancy.json", "sw.json", "domains.json", "triage.json"} {
-		doc := readJSON(t, filepath.Join(runDir, name))
+		doc := testutil.ReadJSON(t, filepath.Join(runDir, name))
 		schema, _ := doc["schema"].(string)
 		if !strings.HasPrefix(schema, "fade-fabric.") {
 			t.Errorf("%s: missing or invalid schema: %v", name, doc["schema"])
 		}
 	}
-	topo := readJSON(t, filepath.Join(runDir, "topo.json"))
+	topo := testutil.ReadJSON(t, filepath.Join(runDir, "topo.json"))
 	nodes, ok := topo["nodes"].(map[string]any)
 	if !ok {
 		t.Fatalf("topo.json nodes absent: %v", topo["nodes"])
@@ -170,7 +146,7 @@ func TestCLILocal(t *testing.T) {
 
 	// metrics.json carries the substrate accounting; gates.json is internally
 	// consistent and every skip says why.
-	metrics := readJSON(t, filepath.Join(runDir, "metrics.json"))
+	metrics := testutil.ReadJSON(t, filepath.Join(runDir, "metrics.json"))
 	substrate, ok := metrics["_substrate"].(map[string]any)
 	if !ok {
 		t.Fatalf("metrics.json _substrate absent: %v", metrics["_substrate"])
@@ -178,7 +154,7 @@ func TestCLILocal(t *testing.T) {
 	if _, ok := substrate["gpu"].(bool); !ok {
 		t.Errorf("metrics.json _substrate.gpu not a boolean: %v", substrate["gpu"])
 	}
-	gatesDoc := readJSON(t, filepath.Join(runDir, "gates.json"))
+	gatesDoc := testutil.ReadJSON(t, filepath.Join(runDir, "gates.json"))
 	gateRows, ok := gatesDoc["gates"].([]any)
 	if !ok {
 		t.Fatalf("gates.json gates absent: %v", gatesDoc["gates"])
@@ -187,7 +163,7 @@ func TestCLILocal(t *testing.T) {
 	if !ok {
 		t.Fatalf("gates.json summary absent: %v", gatesDoc["summary"])
 	}
-	if total, _ := summary["total"].(float64); int(total) != len(gateRows) {
+	if total := pyfmt.ToInt(summary["total"]); total != len(gateRows) {
 		t.Errorf("gates.json summary.total %v != len(gates) %d", summary["total"], len(gateRows))
 	}
 	for _, row := range gateRows {

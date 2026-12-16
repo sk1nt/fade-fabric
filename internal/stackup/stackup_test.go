@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sk1nt/fade-fabric/internal/testutil"
 )
 
 func TestRecordReadRoundTrip(t *testing.T) {
@@ -62,7 +64,7 @@ func TestTornLineSkipped(t *testing.T) {
 	dir := t.TempDir()
 	ledger := filepath.Join(dir, "stackup.jsonl")
 	Record(ledger, "n1", "kernel", "start", nil, "")
-	os.WriteFile(ledger, append(mustRead(t, ledger), []byte("{\"target\": \"n1\", \"comp")...), 0o644)
+	os.WriteFile(ledger, append(testutil.MustRead(t, ledger), []byte("{\"target\": \"n1\", \"comp")...), 0o644)
 	events := ReadEvents(ledger)
 	if len(events) != 1 || events[0].Component != "kernel" {
 		t.Fatalf("torn line not skipped: %v", events)
@@ -142,15 +144,6 @@ func TestSixtyMinuteUpdateJudgedByLiveness(t *testing.T) {
 	if row.Phase != "upgrading" || len(row.Stalled) != 1 {
 		t.Fatalf("stalled update moved phase: %+v", row)
 	}
-}
-
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }
 
 func TestQuarantinePullsNodeOut(t *testing.T) {
