@@ -25,6 +25,40 @@ A run directory is immutable once written; re-gating reads the recorded numbers.
 Every bullet names the measurement, artifact or source that justified the change. A bullet
 that only says "improved" is not a changelog entry, it is marketing.
 
+## [Unreleased]
+
+### Changed
+
+- **Deduplication pass over the derivation helpers.** The bloat and dedupe
+  audits of 2026-12-16 ranked the duplicated-helper clusters; the top ones
+  are consolidated with no behaviour change (full suite and golden
+  artifacts green throughout):
+  - `internal/pyfmt` gains `ToInt`/`ToFloat`/`Text`/`Clip`/`Tail`; the 23
+    numeric-coercion copies, 17 `anyText`/`str` copies and 7 rune-truncation
+    sites call them (−436 lines net).
+  - new `internal/jsonx` owns `Map`/`List`/`Texts`/`ToAny`/`Str`; the ~42
+    `anyMap`/`anyList`/`textList`/`toAny` copies collapse to one home,
+    keeping the reflection canonicalisation (−385 lines net).
+  - `internal/artifact` gains `Read`/`ReadMap`/`ReadMapOrNil`/`ReadOrNil`/
+    `Normalize`; the read/decode boilerplate and the three `normalize`
+    copies collapse beside `Decode` (−189 lines net).
+- **Dead code removed** (zero callers, verified per symbol):
+  `model.pyBoolStr`, `model.minFloat`, `probe.SHA`, `stackup.Phases`,
+  `references.toAny` (generic), plus the single-caller wrappers
+  `tenancy.sortedStringKeys`/`verdictOf`, `radix.gpuVendor`,
+  `transports.quoteJSON`.
+- **`gates`: one severity rule.** The non-numeric and measured branches of
+  `Evaluate` shared the warn/info severity branch verbatim; both now go
+  through `verdictFor`, so the next severity fix cannot hit one only.
+- **`radix`: one max-with-default.** `oversubOut` and `aggregateOut` were
+  byte-identical; both keys now call `pyMaxDefault`, keeping the int-0-vs-
+  0.0 artifact contract in one place.
+- **`benches/nccl.sh`:** the final `[ "$STATUS" = ok ] && exit 0 || exit 0`
+  had two identical arms; it is `exit 0`.
+- **`config/fleet_telemetry.json`:** `cadence_samples_per_day` was read by
+  nothing (fleet.go reads `domains`/`cadences`/`retention_*`); removed with
+  its test fixture.
+
 ## [0.2.0] - 2026-12-16
 
 ### Fixed
