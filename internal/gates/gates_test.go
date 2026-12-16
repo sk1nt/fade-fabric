@@ -1,7 +1,6 @@
 package gates
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,33 +16,6 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/tenancy"
 )
 
-// normalize turns json.Number back into int/float64, the way json.load does.
-func normalize(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, val := range t {
-			t[k] = normalize(val)
-		}
-		return t
-	case []any:
-		for i, val := range t {
-			t[i] = normalize(val)
-		}
-		return t
-	case json.Number:
-		f, err := t.Float64()
-		if err != nil {
-			return t.String()
-		}
-		if !strings.ContainsAny(t.String(), ".eE") {
-			return int(f)
-		}
-		return f
-	default:
-		return v
-	}
-}
-
 func loadJSON(t *testing.T, path string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -54,7 +26,7 @@ func loadJSON(t *testing.T, path string) map[string]any {
 	if err != nil {
 		t.Fatalf("decode %s: %v", path, err)
 	}
-	m, _ := normalize(v).(map[string]any)
+	m, _ := artifact.Normalize(v).(map[string]any)
 	return m
 }
 

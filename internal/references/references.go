@@ -283,7 +283,7 @@ func Meta(path string) (map[string]any, error) {
 func gateIDs(gates any) map[string]bool {
 	payload := jsonx.Map(gates)
 	if payload == nil {
-		payload = jsonx.Map(decodeFile(pyfmt.Text(gates)))
+		payload = jsonx.Map(artifact.ReadOrNil(pyfmt.Text(gates)))
 	}
 	out := map[string]bool{}
 	for _, row := range jsonx.List(payload["gates"]) {
@@ -1135,18 +1135,6 @@ func readFile(path string) []byte {
 	return raw
 }
 
-func decodeFile(path string) any {
-	raw := readFile(path)
-	if raw == nil {
-		return nil
-	}
-	v, err := artifact.Decode(raw)
-	if err != nil {
-		return nil
-	}
-	return v
-}
-
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
@@ -1157,14 +1145,6 @@ func joinPath(base, name string) string {
 		return name
 	}
 	return base + "/" + name
-}
-
-func toAny[V any](strs []V) []any {
-	out := make([]any, 0, len(strs))
-	for _, s := range strs {
-		out = append(out, s)
-	}
-	return out
 }
 
 // pyInt is Python's isinstance(x, int) and not isinstance(x, bool), for a

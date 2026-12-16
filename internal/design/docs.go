@@ -64,7 +64,7 @@ func SSoTStamp(revision int, inputs map[string][]byte) SSoT {
 // path. A missing input is a refusal, not a silent gap: a document may not be
 // rendered from a hole in the SSoT.
 func LoadSSoT(referencesPath string, inputPaths ...string) (SSoT, error) {
-	refs := jsonx.Map(decodeFile(referencesPath))
+	refs := jsonx.Map(artifact.ReadOrNil(referencesPath))
 	if refs == nil {
 		return SSoT{}, &spec.Error{Msg: fmt.Sprintf("missing file: %s", referencesPath)}
 	}
@@ -83,18 +83,6 @@ func LoadSSoT(referencesPath string, inputPaths ...string) (SSoT, error) {
 // ssotMap is the SSoT stamp as data, so a document map stays JSON-shaped.
 func ssotMap(s SSoT) map[string]any {
 	return map[string]any{"revision": s.Revision, "hash": s.Hash, "files": s.Files}
-}
-
-func decodeFile(path string) any {
-	raw := readFile(path)
-	if raw == nil {
-		return nil
-	}
-	doc, err := artifact.Decode(raw)
-	if err != nil {
-		return nil
-	}
-	return doc
 }
 
 // BuildHLD renders the high-level design: the top-down fabric from the build

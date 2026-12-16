@@ -207,7 +207,7 @@ func runView(opts *options, file string, summarize func(map[string]any) string) 
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		model := readArtifact(filepath.Join(runs[name], file))
+		model := artifact.ReadMapOrNil(filepath.Join(runs[name], file))
 		if model == nil {
 			continue
 		}

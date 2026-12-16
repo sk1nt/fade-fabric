@@ -98,21 +98,6 @@ var MASContract = map[string]any{
 		"not by agent confidence",
 }
 
-// readArtifact reads a JSON artifact, returning nil when absent or unreadable — the
-// same tolerant read state.read_json gets from the callers here.
-func readArtifact(path string) map[string]any {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	v, err := artifact.Decode(raw)
-	if err != nil {
-		return nil
-	}
-	m, _ := v.(map[string]any)
-	return m
-}
-
 // BringupBrief is the read-only brief a MAS agent gets during a bring-up. Everything in
 // it is an artifact `fab` wrote: the stack-set ledger, the per-node phases the judge
 // read from it, the failure-domain verdicts, and the failing gates. The brief carries
@@ -124,7 +109,7 @@ func BringupBrief(runDir string) map[string]any {
 		"run_dir":  runDir,
 		"contract": MASContract,
 	}
-	swModel := readArtifact(filepath.Join(runDir, "sw.json"))
+	swModel := artifact.ReadMapOrNil(filepath.Join(runDir, "sw.json"))
 	stackSet := []any{}
 	for _, row := range jsonx.List(swModel["stackset"]) {
 		m := jsonx.Map(row)
@@ -149,7 +134,7 @@ func BringupBrief(runDir string) map[string]any {
 	}
 	brief["stack_set"] = stackSet
 
-	domModel := readArtifact(filepath.Join(runDir, "domains.json"))
+	domModel := artifact.ReadMapOrNil(filepath.Join(runDir, "domains.json"))
 	domVerdicts := map[string]any{}
 	if targets, ok := domModel["targets"].(map[string]any); ok {
 		for name, t := range targets {
@@ -168,7 +153,7 @@ func BringupBrief(runDir string) map[string]any {
 	// place `fab rebar` and `stackup.json` live), two levels above the per-target dir.
 	// Absent it, the brief says so — never a silent empty section.
 	provisioning := any(nil)
-	rebModel := readArtifact(filepath.Join(filepath.Dir(filepath.Dir(runDir)), "rebar.json"))
+	rebModel := artifact.ReadMapOrNil(filepath.Join(filepath.Dir(filepath.Dir(runDir)), "rebar.json"))
 	if rebModel != nil {
 		machines := map[string]any{}
 		if mm, ok := rebModel["machines"].(map[string]any); ok {
@@ -194,7 +179,7 @@ func BringupBrief(runDir string) map[string]any {
 	}
 	brief["provisioning"] = provisioning
 
-	gatesDoc := readArtifact(filepath.Join(runDir, "gates.json"))
+	gatesDoc := artifact.ReadMapOrNil(filepath.Join(runDir, "gates.json"))
 	brief["gates_verdict"] = gatesDoc["verdict"]
 	failing := []any{}
 	for _, row := range jsonx.List(gatesDoc["gates"]) {
@@ -270,7 +255,7 @@ func mergeTriageInputs(directories []string) (map[string]any, map[string]any) {
 	mergedTargets := map[string]any{}
 	mergedSpray := map[string]any{}
 	for _, directory := range directories {
-		dom := readArtifact(filepath.Join(directory, "domains.json"))
+		dom := artifact.ReadMapOrNil(filepath.Join(directory, "domains.json"))
 		if dom == nil {
 			continue
 		}
@@ -279,7 +264,7 @@ func mergeTriageInputs(directories []string) (map[string]any, map[string]any) {
 				mergedTargets[name] = row
 			}
 		}
-		spray := readArtifact(filepath.Join(directory, "spray.json"))
+		spray := artifact.ReadMapOrNil(filepath.Join(directory, "spray.json"))
 		if spray == nil {
 			continue
 		}
@@ -362,12 +347,12 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 		"overlay.json": "overlay",
 		"topo.json":    "topo",
 	} {
-		doc := readArtifact(filepath.Join(runDir, name))
+		doc := artifact.ReadMapOrNil(filepath.Join(runDir, name))
 		if doc != nil {
 			summary[key] = doc
 		}
 	}
-	gatesDoc := readArtifact(filepath.Join(runDir, "gates.json"))
+	gatesDoc := artifact.ReadMapOrNil(filepath.Join(runDir, "gates.json"))
 	rows := jsonx.List(gatesDoc["gates"])
 	failing := []any{}
 	for _, row := range rows {

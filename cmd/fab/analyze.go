@@ -24,62 +24,23 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/triage"
 )
 
-// normalize turns the json.Number values artifact.Decode produces back into the
-// int/float64 the derivation packages expect: integral without a decimal point is
-// an int, anything else a float64. This is the boundary between the on-disk JSON
-// and the in-memory models.
-func normalize(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, val := range t {
-			t[k] = normalize(val)
-		}
-		return t
-	case []any:
-		for i, val := range t {
-			t[i] = normalize(val)
-		}
-		return t
-	case json.Number:
-		f, err := t.Float64()
-		if err != nil {
-			return t.String()
-		}
-		if !strings.Contains(t.String(), ".") && !strings.Contains(t.String(), "e") &&
-			!strings.Contains(t.String(), "E") {
-			return int(f)
-		}
-		return f
-	default:
-		return v
-	}
-}
-
 // readArtifactN reads and normalizes a JSON artifact.
 func readArtifactN(path string) map[string]any {
-	m := readArtifact(path)
+	m := artifact.ReadMapOrNil(path)
 	if m == nil {
 		return nil
 	}
-	return normalize(m).(map[string]any)
+	return artifact.Normalize(m).(map[string]any)
 }
 
 // loadJSONFile reads a JSON payload, returning nil when the file is absent — the
 // way cli._expectations/_design treat a missing intent file as empty intent.
 func loadJSONFile(path string) map[string]any {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	v, err := artifact.Decode(raw)
-	if err != nil {
-		return nil
-	}
-	m, _ := v.(map[string]any)
+	m := artifact.ReadMapOrNil(path)
 	if m == nil {
 		return nil
 	}
-	return normalize(m).(map[string]any)
+	return artifact.Normalize(m).(map[string]any)
 }
 
 // selectTargets loads the inventory and applies --targets, without the vendor
@@ -233,7 +194,7 @@ func runMap(opts *options) int {
 		fmt.Printf("%s: %d VNIs, %d VTEPs, max BUM fan-out %d\n", name,
 			len(jsonx.List(overlayModel["vnis"])), len(jsonx.List(overlayModel["vteps"])), pyfmt.ToInt(radixMap["max_bum_fanout"]))
 		if path := layout.Artifact(name, "topo.json"); fileExists(path) {
-			if m := readArtifact(path); m != nil {
+			if m := artifact.ReadMapOrNil(path); m != nil {
 				fmt.Printf("    %s\n", radix.Summarize(m))
 			}
 		}

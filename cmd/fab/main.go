@@ -1015,19 +1015,6 @@ func discoverRuns(root string) map[string]string {
 	return out
 }
 
-func readArtifact(path string) map[string]any {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	v, err := artifact.Decode(raw)
-	if err != nil {
-		return nil
-	}
-	m, _ := v.(map[string]any)
-	return m
-}
-
 // runDomains prints the derived failure-domain view of every run on disk.
 func runDomains(opts *options) int {
 	runs := discoverRuns(opts.results)
@@ -1042,7 +1029,7 @@ func runDomains(opts *options) int {
 	sort.Strings(names)
 	for _, name := range names {
 		dir := runs[name]
-		model := readArtifact(filepath.Join(dir, "domains.json"))
+		model := artifact.ReadMapOrNil(filepath.Join(dir, "domains.json"))
 		if model == nil {
 			continue
 		}
@@ -1074,7 +1061,7 @@ func runTriage(opts *options) int {
 		mergedSpray := map[string]any{}
 		for _, name := range names {
 			dir := runs[name]
-			domModel := readArtifact(filepath.Join(dir, "domains.json"))
+			domModel := artifact.ReadMapOrNil(filepath.Join(dir, "domains.json"))
 			if domModel == nil {
 				continue
 			}
@@ -1083,7 +1070,7 @@ func runTriage(opts *options) int {
 					mergedTargets[tName] = t
 				}
 			}
-			spray := readArtifact(filepath.Join(dir, "spray.json"))
+			spray := artifact.ReadMapOrNil(filepath.Join(dir, "spray.json"))
 			if spray == nil {
 				continue
 			}
@@ -1135,11 +1122,11 @@ func runTriage(opts *options) int {
 	}
 	for _, name := range names {
 		dir := runs[name]
-		domModel := readArtifact(filepath.Join(dir, "domains.json"))
+		domModel := artifact.ReadMapOrNil(filepath.Join(dir, "domains.json"))
 		if domModel == nil {
 			continue
 		}
-		spray := readArtifact(filepath.Join(dir, "spray.json"))
+		spray := artifact.ReadMapOrNil(filepath.Join(dir, "spray.json"))
 		model := triage.Build(domModel, spray)
 		day := filepath.Base(filepath.Dir(dir))
 		run := strings.TrimPrefix(filepath.Base(dir), name+"-")
@@ -1240,8 +1227,8 @@ func runStackup(opts *options, args []string) int {
 	for _, name := range names {
 		dir := runs[name]
 		events := stackup.ReadEvents(filepath.Join(dir, "stackup.jsonl"))
-		swModel := readArtifact(filepath.Join(dir, "sw.json"))
-		gatesDoc := readArtifact(filepath.Join(dir, "gates.json"))
+		swModel := artifact.ReadMapOrNil(filepath.Join(dir, "sw.json"))
+		gatesDoc := artifact.ReadMapOrNil(filepath.Join(dir, "gates.json"))
 		swTargets, _ := swModel["targets"].(map[string]any)
 		swTarget, _ := swTargets[name].(map[string]any)
 		offSet := stackup.OffSet(events, swTarget)
@@ -1368,7 +1355,7 @@ func runRebar(opts *options, args []string) int {
 		return exitOK
 	}
 	path := filepath.Join(runRoot, "rebar.json")
-	doc := readArtifact(path)
+	doc := artifact.ReadMapOrNil(path)
 	if doc == nil {
 		fmt.Fprintf(os.Stderr, "fab: no rebar.json under %s; build it with --snapshot\n", runRoot)
 		return exitIncomplete
@@ -1395,9 +1382,9 @@ func runMasBrief(opts *options) int {
 			continue
 		}
 		dir := runs[name]
-		swModel := readArtifact(filepath.Join(dir, "sw.json"))
-		domModel := readArtifact(filepath.Join(dir, "domains.json"))
-		gatesDoc := readArtifact(filepath.Join(dir, "gates.json"))
+		swModel := artifact.ReadMapOrNil(filepath.Join(dir, "sw.json"))
+		domModel := artifact.ReadMapOrNil(filepath.Join(dir, "domains.json"))
+		gatesDoc := artifact.ReadMapOrNil(filepath.Join(dir, "gates.json"))
 		events := stackup.ReadEvents(filepath.Join(dir, "stackup.jsonl"))
 		stackSet := []any{}
 		for _, row := range jsonx.List(swModel["stackset"]) {
@@ -1448,7 +1435,7 @@ func runMasBrief(opts *options) int {
 		// The provisioning view is rack-level: rebar.json sits at the run root, not in
 		// the per-target directory. Absent it, the brief says so — never a silent empty.
 		provisioning := any(nil)
-		rebModel := readArtifact(filepath.Join(filepath.Dir(filepath.Dir(dir)), "rebar.json"))
+		rebModel := artifact.ReadMapOrNil(filepath.Join(filepath.Dir(filepath.Dir(dir)), "rebar.json"))
 		if rebModel != nil {
 			machinesMap, _ := rebModel["machines"].(map[string]any)
 			machinesBrief := map[string]any{}

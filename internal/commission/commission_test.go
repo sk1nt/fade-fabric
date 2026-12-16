@@ -351,7 +351,7 @@ func TestVerifyOfflineSignedClaimDegradesToIncomplete(t *testing.T) {
 	pkg := newPackage(t)
 	t.Setenv("FABRIC_SIGNING_KEY", "secret")
 	scope, _ := LoadScope(pkg)
-	checklist, _ := readJSON(filepath.Join(pkg, "checklist.json"))
+	checklist, _ := artifact.ReadMap(filepath.Join(pkg, "checklist.json"))
 	if _, err := MakeClaim(pkg, "op", "done", "", checklist, scope, ""); err != nil {
 		t.Fatal(err)
 	}

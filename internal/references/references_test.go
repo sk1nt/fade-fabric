@@ -112,7 +112,7 @@ func TestTheShippedCorpusIsAJoin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gates := decodeFile(gatesPath(t))
+	gates := artifact.ReadOrNil(gatesPath(t))
 	model := Build(entries, gates, repoRoot(t), nil)
 	if len(jsonx.Texts(model["gaps"])) != 0 {
 		t.Fatalf("gaps: %v", model["gaps"])
@@ -140,7 +140,7 @@ func TestTheShippedCorpusIsAJoin(t *testing.T) {
 }
 
 func TestEveryDeclaredSubsystemHasAGate(t *testing.T) {
-	raw := jsonx.Map(decodeFile(corpusPath(t)))
+	raw := jsonx.Map(artifact.ReadOrNil(corpusPath(t)))
 	declared := map[string]bool{}
 	for _, name := range jsonx.Texts(raw["subsystems"]) {
 		declared[name] = true
@@ -149,7 +149,7 @@ func TestEveryDeclaredSubsystemHasAGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), nil)
 	coverage := jsonx.Map(model["coverage"])
 	if len(coverage) != len(declared) {
 		t.Fatalf("coverage %d != declared %d", len(coverage), len(declared))
@@ -235,7 +235,7 @@ func TestTheCorpusShowsWhichGatesNoAuthorityCites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), nil)
 	uncited := jsonx.Texts(model["uncited_gates"])
 	if len(uncited) == 0 {
 		t.Fatal("expected uncited gates")
@@ -394,7 +394,7 @@ func TestNothingFetchedIsUnknownNeverCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), nil)
 	for _, row := range jsonx.List(model["entries"]) {
 		if pyfmt.Text(jsonx.Map(row)["verdict"]) != "unknown" {
 			t.Fatalf("verdict = %s", jsonx.Map(row)["verdict"])
@@ -470,7 +470,7 @@ func TestOfflineReportsEverySourceUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), nil)
 	checked := Check(model, nil, 30, true)
 	for _, row := range jsonx.List(checked["entries"]) {
 		if pyfmt.Text(jsonx.Map(row)["verdict"]) != "unknown" {
@@ -530,7 +530,7 @@ func TestSearchFindsTheSubjectNotOnlyTheTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), nil)
 	hits := map[string]bool{}
 	for _, row := range Search(model, "vxlan") {
 		hits[pyfmt.Text(row["id"])] = true
@@ -548,7 +548,7 @@ func TestSearchMatchesEveryWordAndTheGateItEnforces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), nil)
 	ids := map[string]bool{}
 	for _, row := range Search(model, "tenant shaping") {
 		ids[pyfmt.Text(row["id"])] = true
@@ -583,7 +583,7 @@ func TestTheCommittedPageIsWhatTheCodeRenders(t *testing.T) {
 		t.Fatal(err)
 	}
 	rev, _ := header["revision"].(int)
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), &rev)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), &rev)
 	page, err := os.ReadFile(docsPath(t))
 	if err != nil {
 		t.Fatal(err)
@@ -601,7 +601,7 @@ func TestThePageReportsTheVerdictWordsItMeans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), nil)
 	page := RenderMarkdown(model)
 	for subsystem := range jsonx.Map(model["coverage"]) {
 		if !strings.Contains(page, "## "+subsystem) {
@@ -647,7 +647,7 @@ func TestTheCorpusIsUnderChangeControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), &rev)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), &rev)
 	if verdictOf(model, "corpus.revision") != "pass" {
 		t.Errorf("corpus.revision = %s", verdictOf(model, "corpus.revision"))
 	}
@@ -735,7 +735,7 @@ func TestThePageShowsTheRevisionAndThePinHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), &rev)
+	model := Build(entries, artifact.ReadOrNil(gatesPath(t)), repoRoot(t), &rev)
 	page := RenderMarkdown(model)
 	if !strings.Contains(page, "## Corpus revision and change log") {
 		t.Errorf("missing change-log section")

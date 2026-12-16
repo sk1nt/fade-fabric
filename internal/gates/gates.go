@@ -17,36 +17,6 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
-// normalizeJSON turns the json.Number values artifact.Decode produces back into
-// int / float64, the way json.load distinguishes 1 from 1.0: integral without a
-// decimal point or exponent is an int, anything else a float64.
-func normalizeJSON(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, val := range t {
-			t[k] = normalizeJSON(val)
-		}
-		return t
-	case []any:
-		for i, val := range t {
-			t[i] = normalizeJSON(val)
-		}
-		return t
-	case json.Number:
-		f, err := t.Float64()
-		if err != nil {
-			return t.String()
-		}
-		s := t.String()
-		if !strings.ContainsAny(s, ".eE") {
-			return int(f)
-		}
-		return f
-	default:
-		return v
-	}
-}
-
 // Severities is the ordered severity set a gate may carry.
 var Severities = []string{"block", "degrade", "warn", "info"}
 
@@ -191,7 +161,7 @@ func LoadGates(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	doc, _ := normalizeJSON(decoded).(map[string]any)
+	doc, _ := artifact.Normalize(decoded).(map[string]any)
 	if doc == nil {
 		return nil, fmt.Errorf("%s: not a JSON object", path)
 	}

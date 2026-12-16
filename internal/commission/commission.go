@@ -140,7 +140,7 @@ func (s Scope) ToDict() map[string]any {
 // LoadScope reads scope.json and refuses a package that is not one: the wrong
 // schema, or a scope missing site, targets or gates_profile.
 func LoadScope(packageDir string) (map[string]any, error) {
-	raw, err := readJSON(filepath.Join(packageDir, "scope.json"))
+	raw, err := artifact.ReadMap(filepath.Join(packageDir, "scope.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -674,11 +674,11 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 		return nil, err
 	}
 	scope["_sha256"] = scopeSHA
-	accept, err := readJSON(filepath.Join(packageDir, "acceptance.json"))
+	accept, err := artifact.ReadMap(filepath.Join(packageDir, "acceptance.json"))
 	if err != nil {
 		return nil, err
 	}
-	checklist, err := readJSON(filepath.Join(packageDir, "checklist.json"))
+	checklist, err := artifact.ReadMap(filepath.Join(packageDir, "checklist.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -689,7 +689,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 		v.Add("claim.exists", "incomplete", "no claim.json: nothing has been asserted, so there is nothing to accept")
 		return finish(v, packageDir)
 	}
-	claim, err := readJSON(claimPath)
+	claim, err := artifact.ReadMap(claimPath)
 	if err != nil {
 		return nil, err
 	}
@@ -1059,7 +1059,7 @@ func ClaimantSoak(evidenceRoot string) map[string]any {
 	if !fileExists(path) {
 		return nil
 	}
-	raw, err := readJSON(path)
+	raw, err := artifact.ReadMap(path)
 	if err != nil {
 		return nil
 	}
@@ -1247,14 +1247,14 @@ func Status(packageDir string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	checklist, err := readJSON(filepath.Join(packageDir, "checklist.json"))
+	checklist, err := artifact.ReadMap(filepath.Join(packageDir, "checklist.json"))
 	if err != nil {
 		return nil, err
 	}
 	progress := ChecklistProgress(checklist)
 	var claim any
 	if fileExists(filepath.Join(packageDir, "claim.json")) {
-		raw, err := readJSON(filepath.Join(packageDir, "claim.json"))
+		raw, err := artifact.ReadMap(filepath.Join(packageDir, "claim.json"))
 		if err != nil {
 			return nil, err
 		}
@@ -1267,7 +1267,7 @@ func Status(packageDir string) (map[string]any, error) {
 	}
 	var verification any
 	if fileExists(filepath.Join(packageDir, "verification.json")) {
-		raw, err := readJSON(filepath.Join(packageDir, "verification.json"))
+		raw, err := artifact.ReadMap(filepath.Join(packageDir, "verification.json"))
 		if err != nil {
 			return nil, err
 		}
@@ -1288,22 +1288,6 @@ func Status(packageDir string) (map[string]any, error) {
 }
 
 // ------------------------------------------------------------------- plumbing
-
-func readJSON(path string) (map[string]any, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	v, err := artifact.Decode(raw)
-	if err != nil {
-		return nil, err
-	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("%s: not a JSON object", path)
-	}
-	return m, nil
-}
 
 func fileExists(path string) bool {
 	_, err := os.Stat(path)

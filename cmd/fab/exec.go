@@ -153,7 +153,7 @@ func execStatus(packageDir string) int {
 }
 
 func execChecklist(opts *options, packageDir string) int {
-	checklist, err := readPackageJSON(filepath.Join(packageDir, "checklist.json"))
+	checklist, err := artifact.ReadMap(filepath.Join(packageDir, "checklist.json"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec checklist: %v\n", err)
 		return exitError
@@ -177,7 +177,7 @@ func execSign(opts *options, packageDir string) int {
 		fmt.Fprintf(os.Stderr, "fab exec sign: %v\n", err)
 		return exitRejected
 	}
-	checklist, err := readPackageJSON(filepath.Join(packageDir, "checklist.json"))
+	checklist, err := artifact.ReadMap(filepath.Join(packageDir, "checklist.json"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec sign: %v\n", err)
 		return exitError
@@ -212,7 +212,7 @@ func execSign(opts *options, packageDir string) int {
 func execVerify(opts *options, packageDir string) int {
 	var baseline map[string]any
 	if opts.baseline != "" {
-		raw, err := readPackageJSON(opts.baseline)
+		raw, err := artifact.ReadMap(opts.baseline)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab exec verify: %v\n", err)
 			return exitError
@@ -519,22 +519,6 @@ func newestRunForTarget(root, target string) (string, string) {
 		}
 	}
 	return "", ""
-}
-
-func readPackageJSON(path string) (map[string]any, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	v, err := artifact.Decode(raw)
-	if err != nil {
-		return nil, err
-	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("%s: not a JSON object", path)
-	}
-	return m, nil
 }
 
 // defaultChecklist is the ten-item checklist every package starts with, with
