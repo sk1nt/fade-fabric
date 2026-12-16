@@ -78,6 +78,8 @@ type options struct {
 	references  string
 	search      string
 	out         string
+	hld         bool
+	lld         bool
 	check       bool
 	offline     bool
 	json        bool
@@ -191,12 +193,58 @@ func main() {
 			usage()
 			os.Exit(exitRejected)
 		}
-		sub := args[0]
-		rest := args[1:]
+		// The subcommand is the first non-flag token, wherever the flags sit:
+		// reorderArgs may have moved flags in front of the verb, and a flag
+		// before the subcommand is still a flag, not the subcommand.
+		sub := ""
+		var rest []string
+		skipNext := false
+		for _, a := range args {
+			if skipNext {
+				skipNext = false
+				rest = append(rest, a)
+				continue
+			}
+			if strings.HasPrefix(a, "--") {
+				name, _, inline := strings.Cut(strings.TrimPrefix(a, "--"), "=")
+				if !inline {
+					if _, ok := valueFlags[name]; ok {
+						skipNext = true
+					}
+				}
+				rest = append(rest, a)
+				continue
+			}
+			if sub == "" {
+				sub = a
+				continue
+			}
+			rest = append(rest, a)
+		}
+		if sub == "" {
+			usage()
+			os.Exit(exitRejected)
+		}
 		if sub == "import" {
 			var kept []string
+			skipNext := false
 			for _, a := range rest {
-				if !strings.HasPrefix(a, "--") && opts.bundlePath == "" {
+				if skipNext {
+					skipNext = false
+					kept = append(kept, a)
+					continue
+				}
+				if strings.HasPrefix(a, "--") {
+					name, _, inline := strings.Cut(strings.TrimPrefix(a, "--"), "=")
+					if !inline {
+						if _, ok := valueFlags[name]; ok {
+							skipNext = true
+						}
+					}
+					kept = append(kept, a)
+					continue
+				}
+				if opts.bundlePath == "" {
 					opts.bundlePath = a
 					continue
 				}
@@ -287,6 +335,8 @@ shared flags:
   --telemetry FILE    signal contract (default config/fleet_telemetry.json)
   --request FILE      pod request (default config/designs/fleet-analytics.json)
   --gpus N            GPU count for the design sheet (default: the request's target_gpus)
+  --hld               design: render the versioned high-level design from the SSoT
+  --lld               design: render the versioned low-level design from the SSoT
   --references FILE   citation corpus (default config/references.json)
   --search TERM       the authorities whose subject matches every word of TERM
   --out FILE          write the generated page (docs/references.md) to a file
@@ -386,7 +436,8 @@ func parseFlags(opts *options, args []string) error {
 		"minutes": &opts.minutes, "sample-s": &opts.sampleS}
 	bools := map[string]*bool{"i-know-load-is-shared": &opts.sharedLoad, "brief": &opts.brief, "explain-skips": &opts.explainSkips,
 		"check": &opts.check, "offline": &opts.offline, "json": &opts.json, "verbose": &opts.verbose, "walkthrough": &opts.walkthrough,
-		"done": &opts.done, "no-bench": &opts.noBench, "no-vendors": &opts.noVendors}
+		"done": &opts.done, "no-bench": &opts.noBench, "no-vendors": &opts.noVendors,
+		"hld": &opts.hld, "lld": &opts.lld}
 	floats := map[string]*float64{"tolerance": &opts.tolerance}
 	defaults := map[string]string{
 		"hosts": "config/hosts.json", "templates": "config/nos_templates.json",
@@ -441,6 +492,14 @@ func parseFlags(opts *options, args []string) error {
 			continue
 		}
 		if target, ok := bools[name]; ok {
+			if inline {
+				b, err := strconv.ParseBool(value)
+				if err != nil {
+					return fmt.Errorf("--%s: %v", name, err)
+				}
+				*target = b
+				continue
+			}
 			*target = true
 			continue
 		}
@@ -977,7 +1036,11 @@ func discoverRuns(root string) map[string]string {
 			if i := strings.LastIndex(target, "-"); i > 0 {
 				target = target[:i]
 			}
-			out[target] = dir
+			// Keep the newest runid per target: a named run ("scratch") must not
+			// displace a timestamp runid that sorts earlier by name.
+			if prev, ok := out[target]; !ok || runIDNewer(runKey(run.Name()), runKey(filepath.Base(prev))) {
+				out[target] = dir
+			}
 		}
 	}
 	return out
@@ -1134,7 +1197,11 @@ func runStackup(opts *options, args []string) int {
 			return exitRejected
 		}
 		name, value, inline := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
-		if !inline && i+1 < len(args) {
+		if !inline {
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "fab: --%s needs a value\n", name)
+				return exitRejected
+			}
 			value = args[i+1]
 			i++
 		}
@@ -1251,7 +1318,11 @@ func runRebar(opts *options, args []string) int {
 			return exitRejected
 		}
 		name, value, inline := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
-		if !inline && i+1 < len(args) {
+		if !inline {
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "fab: --%s needs a value\n", name)
+				return exitRejected
+			}
 			value = args[i+1]
 			i++
 		}

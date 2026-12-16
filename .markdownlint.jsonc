@@ -5,5 +5,9 @@
   // fences/blanks, single title, trailing spaces) is kept on.
   "MD013": false,
   "MD060": false,
-  "MD033": false
+  "MD033": false,
+  // Keep a Changelog repeats "### Added"/"### Fixed" under every version
+  // heading; the duplicate is only a defect when it sits under the same
+  // parent, so the rule is scoped to siblings.
+  "MD024": { "siblings_only": true }
 }

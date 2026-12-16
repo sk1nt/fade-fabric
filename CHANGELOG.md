@@ -27,7 +27,63 @@ that only says "improved" is not a changelog entry, it is marketing.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **`gates`: numeric equality follows Python's `==`.** `equalJSON` compared the
+  Python rendering of both sides, so an int threshold (`1`) never equalled a
+  float observation (`1.0`) under `eq`/`ne`/`in`/`not_in`; two numbers of the
+  same value now compare equal whatever their Go type. Justified by
+  `gates.Compare("eq", 2, 2.0)` returning false before the fix.
+- **`gates`: a non-numeric observation obeys gate severity.** The `min`/`max`
+  "metric is not numeric" branch counted `fail` unconditionally, so a
+  `warn`/`info` gate could fail a report it is documented never to fail; it
+  now downgrades to `warn` like every other measured failure.
+- **`metrics`: `Merge` accumulates the `_substrate` ledger instead of
+  overwriting it.** A later document's `_substrate[name]=false` erased an
+  earlier `true`, turning a measured substrate into a skip; a substrate is
+  now true when any document reports it. Justified by
+  `metrics.Merge({_substrate:{gpu:true}}, {_substrate:{gpu:false}})`
+  returning `gpu:false` before the fix.
+- **`cmd/fab`: `exec import` and flag parsing no longer eat values.** The
+  positional-bundle extractor took the first non-`--` token, so
+  `fab exec import --into /tmp/imp pkg.tar.gz` read `/tmp/imp` as the bundle;
+  `fab --site foo exec status` read `foo` as the subcommand; bool flags ignored
+  `--flag=false`; `stackup`/`rebar` accepted valueless trailing flags. All four
+  now skip flag values and reject malformed/missing ones (exit 2).
+- **`overlay`: JSON numbers decode as the pipeline expects.** `jsonValue` used
+  plain `json.Unmarshal`, so every number was `float64`: no BGP peer ever
+  counted as established, and the fdb loop panicked on any remote VNI. It now
+  decodes with `UseNumber` and normalises integral tokens to `int`;
+  `BgpPeers` reads prefix counts through the same path, `evpn_routes` is no
+  longer a fabricated zero, `mergeVNI` adds one name per device, and a literal
+  `dstport 0` falls back to 4789 as the reference does.
+- **`radix`: uplink minimum and node aggregate keep the reference's zeros.**
+  `switch_uplink_min` no longer lets a later non-zero value overwrite a switch
+  with 0 uplinks, and `node_aggregate_gbps` prints int `0` (not `0.0`) when no
+  rail model is ok, matching the Python artifact byte-for-byte.
+- **`cmd/fab`: newest-run selection compares by runid, not directory name.**
+  A named run (`--run scratch`) sorts after a timestamp runid, so a leftover
+  scratch directory hijacked the run that `map`/`verify`/`report` continue and
+  the report lost its gates section. `newestRunDir`, `newestRunFor`,
+  `newestRunForTarget` and `discoverRuns` now prefer timestamp runids
+  (`runIDNewer`); justified by `cmd/fab/runselect_test.go`.
+
+### Added
+
+- **Versioned HLD/LLD documents in `internal/design`.** `BuildHLD`/`RenderHLD`
+  and `BuildLLD`/`RenderLLD` derive the high-level design (tiers via
+  `radix.ClosPlan`, overlay/tenancy intent from `config/overlay_expectations.json`,
+  software matrix from `config/nos_templates.json` + `config/references.json`,
+  gate profile summary from `config/gates.json`, assumptions block - refused when
+  missing) and the low-level design (per-rack BDF/PCIe placement, NIC/GPU rail
+  mapping, config snippets, bench/verify plan with gate ids) from the SSoT. Every
+  page carries a `fade-fabric.hld.v1` / `fade-fabric.lld.v1` version header with
+  the `config/references.json` revision and a sha256 of the SSoT inputs
+  (`LoadSSoT`/`SSoTStamp`); renders are byte-stable, the timestamp is opt-in.
+  `fab design --hld` / `--lld` render either page (with `--out`), exiting 2 on
+  a missing SSoT file or missing assumptions.
+  Justified by `go test ./internal/design` (table-driven: render, header,
+  byte-stability, refusal).
 
 ## [0.1.0] - 2026-12-15
 

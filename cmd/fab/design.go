@@ -35,6 +35,9 @@ func runDesign(opts *options) int {
 		fmt.Fprintf(os.Stderr, "fab: inventory: %v\n", err)
 		return exitError
 	}
+	if opts.hld || opts.lld {
+		return runDesignDocs(opts, model)
+	}
 	switch {
 	case opts.json:
 		printJSON(model)
@@ -58,5 +61,47 @@ func runDesign(opts *options) int {
 		fmt.Fprintf(os.Stderr, "check failed: %s\n", strings.Join(fails, ", "))
 		return exitIncomplete
 	}
+	return exitOK
+}
+
+// runDesignDocs renders the versioned HLD/LLD from the SSoT: the references
+// revision plus a content hash over the intent files. A missing file or a
+// sheet with no assumptions is a refusal (exit 2), per the 0/1/2/3 contract.
+func runDesignDocs(opts *options, model map[string]any) int {
+	s, err := design.LoadSSoT(opts.references,
+		opts.expectations, opts.templates, opts.gates, opts.references)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fab: ssot: %v\n", err)
+		return exitRejected
+	}
+	var page string
+	switch {
+	case opts.hld:
+		doc, err := design.BuildHLD(model, s,
+			loadJSONFile(opts.expectations), readArtifactN(opts.gates),
+			readArtifactN(opts.templates), readArtifactN(opts.references))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fab: hld: %v\n", err)
+			return exitRejected
+		}
+		page = design.RenderHLD(doc, "")
+	case opts.lld:
+		doc, err := design.BuildLLD(model, s,
+			loadJSONFile(opts.expectations), readArtifactN(opts.gates))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fab: lld: %v\n", err)
+			return exitRejected
+		}
+		page = design.RenderLLD(doc, "")
+	}
+	if opts.out != "" {
+		if err := os.WriteFile(opts.out, []byte(page), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
+			return exitError
+		}
+		fmt.Printf("wrote %s\n", opts.out)
+		return exitOK
+	}
+	fmt.Print(page)
 	return exitOK
 }

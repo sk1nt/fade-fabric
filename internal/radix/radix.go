@@ -620,6 +620,16 @@ func oversubOut(max float64, found bool) any {
 	return 0
 }
 
+// aggregateOut is the same rule for node_aggregate_gbps: Python's
+// max(..., default=0) yields the int 0 when no node has an ok rail model, and
+// the artifact must not print 0.0 in its place.
+func aggregateOut(max float64, found bool) any {
+	if found {
+		return max
+	}
+	return 0
+}
+
 func speedMbps(text string) float64 {
 	m := speedRe.FindStringSubmatch(text)
 	if m == nil {
@@ -703,11 +713,13 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 	railMin, hasRailMin := 0, false
 	eightWire, hasEight := 0, false
 	localAffinity, hasAffinity := 0, false
-	aggregate := 0.0
 	maxPerRoot, minWidth, minGen := 0, 0, 0
 	downlinkMax, uplinkMin := 0, 0
+	hasUplink := false
 	oversubMax := 0.0
 	hasOversub := false
+	hasAggregate := false
+	aggregate := 0.0
 	for _, node := range nodeMetrics {
 		if v := node["vendor"].(string); v != "none" {
 			vendorSet[v] = true
@@ -775,18 +787,20 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 				localAffinity = la
 			}
 			hasAffinity = true
-			if a := rl["aggregate_node_gbps"].(float64); a > aggregate {
+			if a := rl["aggregate_node_gbps"].(float64); !hasAggregate || a > aggregate {
 				aggregate = a
 			}
+			hasAggregate = true
 		}
 	}
 	for _, sw := range switchMetrics {
 		if r := toInt(sw["radix"]); r > downlinkMax {
 			downlinkMax = r
 		}
-		if u := toInt(sw["uplinks"]); uplinkMin == 0 || u < uplinkMin {
+		if u := toInt(sw["uplinks"]); !hasUplink || u < uplinkMin {
 			uplinkMin = u
 		}
+		hasUplink = true
 		if o := sw["oversubscription"]; o != nil && toFloat(o) != 0 {
 			hasOversub = true
 			if toFloat(o) > oversubMax {
@@ -826,7 +840,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			"rail_min":                      nilIfNoInt(hasRailMin, railMin),
 			"standard_eight_wire":           nilIfNoInt(hasEight, eightWire),
 			"gpu_nic_local_affinity":        nilIfNoInt(hasAffinity, localAffinity),
-			"node_aggregate_gbps":           aggregate,
+			"node_aggregate_gbps":           aggregateOut(aggregate, hasAggregate),
 			"clos":                          clos,
 			"overlay":                       overlayRadix,
 		},

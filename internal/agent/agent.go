@@ -517,11 +517,11 @@ func SendOmp(prompt, runDir, model, systemPromptFile string, timeout time.Durati
 			text = runErr.Error()
 		}
 		return map[string]any{
-			"backend": "omp", "rc": rc, "text": text, "parsed": nil, "argv": argv[:8],
+			"backend": "omp", "rc": rc, "text": text, "parsed": nil, "argv": argv[:len(argv)-1],
 		}
 	}
 	return map[string]any{
-		"backend": "omp", "rc": 0, "text": text, "parsed": ParseJSON(text), "argv": argv[:8],
+		"backend": "omp", "rc": 0, "text": text, "parsed": ParseJSON(text), "argv": argv[:len(argv)-1],
 	}
 }
 

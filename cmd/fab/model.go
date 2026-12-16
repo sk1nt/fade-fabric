@@ -182,7 +182,7 @@ func newestRunFor(root, target string) (string, string) {
 				continue
 			}
 			if bestDay == "" || day.Name() > bestDay ||
-				(day.Name() == bestDay && runid > bestRun) {
+				(day.Name() == bestDay && runIDNewer(runid, bestRun)) {
 				bestDay, bestRun = day.Name(), runid
 			}
 		}
@@ -244,6 +244,35 @@ func splitRunDir(name string) (string, string, string) {
 		}
 	}
 	return "", name, ""
+}
+
+// runIDNewer reports whether runid a is newer than b. Timestamp runids are
+// all digits (HHMMSS, fixed width) and compare lexicographically; a timestamp
+// runid always beats a named one, so a --run scratch directory cannot hijack
+// the newest-run pick that map/verify/report make. Named runids (empty a or b
+// from splitRunDir) fall back to name order among themselves.
+func runIDNewer(a, b string) bool {
+	aNum, bNum := a != "" && allDigits(a), b != "" && allDigits(b)
+	switch {
+	case aNum && bNum:
+		return a > b
+	case aNum:
+		return true
+	case bNum:
+		return false
+	default:
+		return a > b
+	}
+}
+
+// runKey is the comparable key of a run directory name: the runid when it is
+// a timestamp, otherwise the whole name.
+func runKey(runName string) string {
+	_, _, rid := splitRunDir(runName)
+	if rid == "" {
+		return runName
+	}
+	return rid
 }
 
 func allDigits(s string) bool {

@@ -109,7 +109,9 @@ func newestRunDir(root string) (string, string) {
 			if !run.IsDir() {
 				continue
 			}
-			if day.Name() > bestDay || (day.Name() == bestDay && run.Name() > bestRun) {
+			// Compare by runid, not the raw directory name: a named run
+			// ("runner-scratch") must not outrank a timestamp runid.
+			if day.Name() > bestDay || (day.Name() == bestDay && runIDNewer(runKey(run.Name()), runKey(bestRun))) {
 				bestDay, bestRun = day.Name(), run.Name()
 			}
 		}

@@ -305,6 +305,13 @@ func Compare(op string, observed, threshold any) (bool, string) {
 }
 
 func equalJSON(a, b any) bool {
+	// Python's == says 1 == 1.0: two numbers of the same value are equal
+	// whatever their Go type, so a threshold read as an int and an
+	// observation computed as a float64 (or vice versa) must not split an
+	// eq/ne/in comparison.
+	if a != nil && b != nil && pyType(a) == "num" && pyType(b) == "num" {
+		return toFloat(a) == toFloat(b)
+	}
 	return pyfmt.PyStr(a) == pyfmt.PyStr(b) && pyType(a) == pyType(b)
 }
 
@@ -376,8 +383,17 @@ func Evaluate(metrics map[string]any, gates []Gate, profile string, collected bo
 		}
 		needsNumber := gate.Op == "min" || gate.Op == "max"
 		if needsNumber && !numeric(observed) {
-			counts["fail"]++
-			report.Gates = append(report.Gates, row(gate, "fail", observed, fmt.Sprintf("metric %s is not numeric: %s", gate.Metric, pyfmt.PyRepr(observed))))
+			// A non-numeric observation fails the gate like any other
+			// measured failure, so severity governs the verdict here too:
+			// a warn/info gate must never count as a fail.
+			reason := fmt.Sprintf("metric %s is not numeric: %s", gate.Metric, pyfmt.PyRepr(observed))
+			if gate.Severity == "warn" || gate.Severity == "info" {
+				counts["warn"]++
+				report.Gates = append(report.Gates, row(gate, "warn", observed, reason))
+			} else {
+				counts["fail"]++
+				report.Gates = append(report.Gates, row(gate, "fail", observed, reason))
+			}
 			continue
 		}
 		ok, reason := Compare(gate.Op, observed, gate.Value)

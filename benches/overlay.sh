@@ -23,7 +23,7 @@
 #   ssh <vtep-b> 'iperf3 -s -D --one-off' &
 set -euo pipefail
 
-PEER=${1:-}
+PEER=""
 VRF=""
 IRB=""
 VNI=""
@@ -40,7 +40,8 @@ while [ $# -gt 0 ]; do
     --count) COUNT=$2; shift 2 ;;
     --iperf-seconds) IPERF_SECONDS=$2; shift 2 ;;
     --pmtu-sizes) PMTU_SIZES=$2; shift 2 ;;
-    *) shift ;;
+    -*) printf '{"schema":"fade-fabric.bench.v1","status":"skip","reason":"unknown argument %s","overlay":{}}\n' "$1"; exit 2 ;;
+    *) if [ -z "$PEER" ]; then PEER=$1; shift; else printf '{"schema":"fade-fabric.bench.v1","status":"skip","reason":"unknown argument %s","overlay":{}}\n' "$1"; exit 2; fi ;;
   esac
 done
 

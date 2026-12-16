@@ -888,8 +888,15 @@ func Merge(dicts ...map[string]any) map[string]any {
 	substrate := map[string]any{}
 	for _, row := range dicts {
 		if s, ok := row["_substrate"].(map[string]any); ok {
+			// Accumulate, do not overwrite: one document's _substrate[name]=false
+			// must not erase another's true, or a measured substrate turns into
+			// a skip and the gate never judges the number that exists.
 			for k, v := range s {
-				substrate[k] = v
+				if pyfmt.PyBool(v) {
+					substrate[k] = true
+				} else if _, ok := substrate[k]; !ok {
+					substrate[k] = false
+				}
 			}
 			delete(row, "_substrate")
 		}

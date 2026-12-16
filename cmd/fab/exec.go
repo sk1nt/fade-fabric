@@ -507,7 +507,7 @@ func newestRunForTarget(root, target string) (string, string) {
 			if !fileExists(filepath.Join(root, day, run, "state.json")) {
 				continue
 			}
-			if !found || day > bestDay || (day == bestDay && (runID > bestRun || (runID == bestRun && targetName > bestTarget))) {
+			if !found || day > bestDay || (day == bestDay && (runIDNewer(runID, bestRun) || (runID == bestRun && targetName > bestTarget))) {
 				bestDay, bestRun, bestTarget = day, runID, targetName
 				found = true
 			}

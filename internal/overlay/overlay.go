@@ -88,15 +88,23 @@ func FirstGroup(text, pattern string) (string, bool) {
 }
 
 // jsonValue parses the first JSON value in a capture, tolerating a shell
-// preamble, the way overlay._json does.
+// preamble, the way overlay._json does. Numbers come back as the int/float64
+// the pipeline convention uses (cmd/fab normalize), never float64-for-integers
+// and never json.Number: a VNI or pfxRcd read as float64 fails the int tests
+// downstream and the artifact writer would print 1010.0 where Python prints
+// 1010.
 func jsonValue(text string) any {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil
 	}
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.UseNumber()
 	var v any
-	if err := json.Unmarshal([]byte(text), &v); err == nil {
-		return v
+	if err := dec.Decode(&v); err == nil {
+		if !dec.More() {
+			return normalizeNumbers(v)
+		}
 	}
 	start := strings.IndexByte(text, '{')
 	openBracket := strings.IndexByte(text, '[')
@@ -106,13 +114,45 @@ func jsonValue(text string) any {
 	if start < 0 {
 		return nil
 	}
-	dec := json.NewDecoder(strings.NewReader(text[start:]))
+	dec = json.NewDecoder(strings.NewReader(text[start:]))
 	dec.UseNumber()
 	var out any
 	if err := dec.Decode(&out); err != nil {
 		return nil
 	}
-	return out
+	return normalizeNumbers(out)
+}
+
+// normalizeNumbers turns every json.Number in a decoded value into an int when
+// the token is integral and a float64 otherwise, the way cmd/fab normalize does
+// at the artifact boundary.
+func normalizeNumbers(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			t[k] = normalizeNumbers(val)
+		}
+		return t
+	case []any:
+		for i, val := range t {
+			t[i] = normalizeNumbers(val)
+		}
+		return t
+	case json.Number:
+		s := t.String()
+		if !strings.ContainsAny(s, ".eE") {
+			if n, err := strconv.Atoi(s); err == nil {
+				return n
+			}
+		}
+		f, err := t.Float64()
+		if err != nil {
+			return s
+		}
+		return f
+	default:
+		return v
+	}
 }
 
 // linkBlocks splits `ip -d link show` text into (header line, joined detail).
@@ -188,7 +228,8 @@ func VxlanDevices(linkTypeVXLAN string) []map[string]any {
 		remote, _ := token(detail, "remote")
 		group, _ := token(detail, "group")
 		dstport, hasDst := intToken(detail, "dstport")
-		if !hasDst {
+		// `dstport or DEFAULT_VXLAN_DSTPORT`: absent or zero both take the default.
+		if !hasDst || dstport == 0 {
 			dstport = DefaultVXLANDstport
 		}
 		source, okDev := token(detail, "dev")
@@ -460,8 +501,7 @@ func BgpPeers(vtyshBGPSummary string) []map[string]any {
 		established := pyfmt.IsInt(pfx)
 		pfxRCD := 0
 		if established {
-			n, _ := pfx.(json.Number).Int64()
-			pfxRCD = int(n)
+			pfxRCD = toInt(pfx)
 		}
 		state := any(nil)
 		if !established {

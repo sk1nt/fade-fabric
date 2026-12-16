@@ -62,7 +62,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 		source := vtepSource(devices)
 		vtep := vteps[name]
 		if vtep == nil {
-			vtep = &vtepAcc{target: name, kind: "linux", sourceLoopback: source, bgpPeers: peers}
+			vtep = &vtepAcc{target: name, kind: "linux", sourceLoopback: source, bgpPeers: peers, evpnRoutes: len(routes)}
 			vteps[name] = vtep
 		}
 		vtep.devices = append(vtep.devices, devices...)
@@ -284,10 +284,14 @@ func vtepSource(devices []map[string]any) any {
 }
 
 func mergeVNI(vni *vniAcc, dev map[string]any, target string, source any) {
-	for _, b := range []any{dev["bridge"], dev["ifname"]} {
-		if s := anyText(b); s != "" {
-			vni.bridges = sortedUniqueStrings(vni.bridges, s)
-		}
+	// The bridge is `dev['bridge'] or dev['ifname']`: one name per device, the
+	// master when it has one, never both.
+	bridge := anyText(dev["bridge"])
+	if bridge == "" {
+		bridge = anyText(dev["ifname"])
+	}
+	if bridge != "" {
+		vni.bridges = sortedUniqueStrings(vni.bridges, bridge)
 	}
 	if !slices.Contains(vni.vteps, target) {
 		vni.vteps = append(vni.vteps, target)
