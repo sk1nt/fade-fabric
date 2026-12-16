@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The agent hand-off: what the model is given, and how it is invoked. `fab agent`
@@ -58,7 +59,7 @@ func TestTheBriefNamesTheFailingGates(t *testing.T) {
 		t.Fatalf("run_dir = %v", summary["run_dir"])
 	}
 	gates := anyMap(summary["gates"])
-	verdict := anyText(gates["verdict"])
+	verdict := pyfmt.Text(gates["verdict"])
 	if verdict != "fail" && verdict != "warn" {
 		t.Fatalf("verdict = %q", verdict)
 	}
@@ -68,7 +69,7 @@ func TestTheBriefNamesTheFailingGates(t *testing.T) {
 	}
 	for _, raw := range failing {
 		row := anyMap(raw)
-		if anyText(row["id"]) == "" || anyText(row["metric"]) == "" {
+		if pyfmt.Text(row["id"]) == "" || pyfmt.Text(row["metric"]) == "" {
 			t.Fatalf("row missing id/metric: %v", row)
 		}
 		for _, key := range []string{"observed", "severity"} {
@@ -79,7 +80,7 @@ func TestTheBriefNamesTheFailingGates(t *testing.T) {
 	}
 	// The skip-with-block-severity gate is reported as skipped-blocking, never done.
 	skipped := anyList(gates["skipped_blocking"])
-	if len(skipped) != 1 || anyText(skipped[0]) != "gpu.nccl_present" {
+	if len(skipped) != 1 || pyfmt.Text(skipped[0]) != "gpu.nccl_present" {
 		t.Fatalf("skipped_blocking = %v", skipped)
 	}
 }
@@ -97,7 +98,7 @@ func TestThePromptAsksForAMachineReadableAnswer(t *testing.T) {
 		}
 	}
 	failing := anyList(anyMap(summary["gates"])["failing"])
-	if len(failing) == 0 || !strings.Contains(prompt, anyText(anyMap(failing[0])["id"])) {
+	if len(failing) == 0 || !strings.Contains(prompt, pyfmt.Text(anyMap(failing[0])["id"])) {
 		t.Fatal("the failing gate id must reach the prompt")
 	}
 	if !strings.Contains(strings.ToLower(prompt), "read-only") {
@@ -181,11 +182,11 @@ func TestAskRecordsTheExchange(t *testing.T) {
 	if record["schema"] != "fade-fabric.agent.v1" || record["backend"] != "omp" {
 		t.Fatalf("record shape: %v", record)
 	}
-	if anyText(anyMap(record["brief"])["run_dir"]) != "" {
+	if pyfmt.Text(anyMap(record["brief"])["run_dir"]) != "" {
 		t.Fatal("brief must not carry run_dir")
 	}
 	answer := anyList(record["answer"])
-	if len(answer) != 1 || anyText(anyMap(answer[0])["gate"]) != "gpu.count" {
+	if len(answer) != 1 || pyfmt.Text(anyMap(answer[0])["gate"]) != "gpu.count" {
 		t.Fatalf("answer not parsed: %v", record["answer"])
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "agent", "verify.json"))

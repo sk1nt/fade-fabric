@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The equipment census: a row is a join to a public record, and a claim about
@@ -136,7 +137,7 @@ func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
 	for _, check := range anyList(model["checks"]) {
 		checkMap := anyMap(check)
-		if str(checkMap["id"]) == id {
+		if pyfmt.PyStr(checkMap["id"]) == id {
 			return checkMap
 		}
 	}
@@ -148,7 +149,7 @@ func gapKinds(model map[string]any) map[string]bool {
 	out := map[string]bool{}
 	for _, gap := range anyList(model["gaps"]) {
 		gapMap := anyMap(gap)
-		out[str(gapMap["id"])+"|"+str(gapMap["kind"])] = true
+		out[pyfmt.PyStr(gapMap["id"])+"|"+pyfmt.PyStr(gapMap["kind"])] = true
 	}
 	return out
 }
@@ -158,13 +159,13 @@ func gapKinds(model map[string]any) map[string]bool {
 func TestShippedCensusJoinsAndFailsItsOwnClaims(t *testing.T) {
 	model, _ := shippedModel(t)
 	totals := anyMap(model["totals"])
-	if toInt(totals["rows"]) < 30 {
-		t.Fatalf("a census this size is a documented claim: %d rows", toInt(totals["rows"]))
+	if pyfmt.ToInt(totals["rows"]) < 30 {
+		t.Fatalf("a census this size is a documented claim: %d rows", pyfmt.ToInt(totals["rows"]))
 	}
-	if toInt(totals["gaps"]) != 0 {
+	if pyfmt.ToInt(totals["gaps"]) != 0 {
 		t.Fatalf("gaps: %v", anyList(model["gaps"]))
 	}
-	if toInt(totals["checks_failed"]) != 0 {
+	if pyfmt.ToInt(totals["checks_failed"]) != 0 {
 		t.Fatalf("%v", stringList(totals["failed_ids"]))
 	}
 	for _, check := range anyList(model["checks"]) {
@@ -173,10 +174,10 @@ func TestShippedCensusJoinsAndFailsItsOwnClaims(t *testing.T) {
 		}
 	}
 	byConfidence := anyMap(totals["by_confidence"])
-	if toInt(byConfidence["stated"]) < 15 {
+	if pyfmt.ToInt(byConfidence["stated"]) < 15 {
 		t.Fatal("the census must be mostly the record")
 	}
-	if toInt(byConfidence["inferred"]) < 5 {
+	if pyfmt.ToInt(byConfidence["inferred"]) < 5 {
 		t.Fatal("and must admit its inferences")
 	}
 }
@@ -187,7 +188,7 @@ func TestEveryRowResolvesToAPublicRecord(t *testing.T) {
 		rowMap := anyMap(row)
 		resolution := anyMap(rowMap["resolution"])
 		if len(anyList(resolution["missing"])) != 0 {
-			t.Fatalf("%s: %v", str(rowMap["id"]), anyList(resolution["missing"]))
+			t.Fatalf("%s: %v", pyfmt.PyStr(rowMap["id"]), anyList(resolution["missing"]))
 		}
 		source := map[string]bool{}
 		for _, name := range stringList(rowMap["source"]) {
@@ -195,11 +196,11 @@ func TestEveryRowResolvesToAPublicRecord(t *testing.T) {
 		}
 		for _, name := range stringList(resolution["source"]) {
 			if !source[name] {
-				t.Fatalf("%s: %s cited but not resolved", str(rowMap["id"]), name)
+				t.Fatalf("%s: %s cited but not resolved", pyfmt.PyStr(rowMap["id"]), name)
 			}
 		}
 		if len(stringList(resolution["source"])) != len(source) {
-			t.Fatalf("%s: resolution lost a source", str(rowMap["id"]))
+			t.Fatalf("%s: resolution lost a source", pyfmt.PyStr(rowMap["id"]))
 		}
 	}
 }
@@ -217,14 +218,14 @@ func TestEveryCollectableBoxHasACaptureRecipe(t *testing.T) {
 	for _, row := range anyList(model["rows"]) {
 		rowMap := anyMap(row)
 		fields := anyMap(rowMap["fields"])
-		if str(rowMap["family"]) == "switches" && fields["collectable"] != false {
+		if pyfmt.PyStr(rowMap["family"]) == "switches" && fields["collectable"] != false {
 			if !templates[orStr(fields["vendor"], "")] {
-				t.Fatalf("%s: no recipe for %v", str(rowMap["id"]), fields["vendor"])
+				t.Fatalf("%s: no recipe for %v", pyfmt.PyStr(rowMap["id"]), fields["vendor"])
 			}
 		}
-		if str(rowMap["family"]) == "cpe" && truthy(fields["template"]) {
-			if !templates[str(fields["template"])] {
-				t.Fatalf("%s: no recipe for %v", str(rowMap["id"]), fields["template"])
+		if pyfmt.PyStr(rowMap["family"]) == "cpe" && truthy(fields["template"]) {
+			if !templates[pyfmt.PyStr(fields["template"])] {
+				t.Fatalf("%s: no recipe for %v", pyfmt.PyStr(rowMap["id"]), fields["template"])
 			}
 		}
 	}
@@ -232,7 +233,7 @@ func TestEveryCollectableBoxHasACaptureRecipe(t *testing.T) {
 	if coverage["ok"] != true {
 		t.Fatal("at least one verified CPE family must be collectable today")
 	}
-	if !strings.Contains(str(coverage["detail"]), "of") {
+	if !strings.Contains(pyfmt.PyStr(coverage["detail"]), "of") {
 		t.Fatal("the CPE recipe coverage is stated as a fraction")
 	}
 }
@@ -243,7 +244,7 @@ func TestProviderOwnedBoxesAreRecordedAndNotCollected(t *testing.T) {
 	for _, row := range anyList(model["rows"]) {
 		rowMap := anyMap(row)
 		if anyMap(rowMap["fields"])["collectable"] == false {
-			rows[str(rowMap["id"])] = rowMap
+			rows[pyfmt.PyStr(rowMap["id"])] = rowMap
 		}
 	}
 	for _, id := range []string{"fastconnect-edge-400g", "cluster-spine-ib"} {
@@ -268,13 +269,13 @@ func TestEveryPlaneNamesGatesThatExist(t *testing.T) {
 		t.Fatalf("gates: %v", err)
 	}
 	for _, row := range anyList(anyMap(artifactDecode(t, raw))["gates"]) {
-		gates[str(anyMap(row)["id"])] = true
+		gates[pyfmt.PyStr(anyMap(row)["id"])] = true
 	}
 	model, _ := shippedModel(t)
 	var planes []map[string]any
 	for _, row := range anyList(model["rows"]) {
 		rowMap := anyMap(row)
-		if str(rowMap["family"]) == "planes" {
+		if pyfmt.PyStr(rowMap["family"]) == "planes" {
 			planes = append(planes, rowMap)
 		}
 	}
@@ -284,11 +285,11 @@ func TestEveryPlaneNamesGatesThatExist(t *testing.T) {
 	for _, row := range planes {
 		named := stringList(anyMap(row["fields"])["gates"])
 		if len(named) == 0 {
-			t.Fatalf("%s", str(row["id"]))
+			t.Fatalf("%s", pyfmt.PyStr(row["id"]))
 		}
 		for _, name := range named {
 			if !gates[name] {
-				t.Fatalf("%s: %s", str(row["id"]), name)
+				t.Fatalf("%s: %s", pyfmt.PyStr(row["id"]), name)
 			}
 		}
 		resolved := map[string]bool{}
@@ -296,7 +297,7 @@ func TestEveryPlaneNamesGatesThatExist(t *testing.T) {
 			resolved[name] = true
 		}
 		if len(resolved) != len(named) {
-			t.Fatalf("%s: resolution lost a gate", str(row["id"]))
+			t.Fatalf("%s: resolution lost a gate", pyfmt.PyStr(row["id"]))
 		}
 	}
 }
@@ -306,7 +307,7 @@ func TestEveryShapeWithAClusterFabricCitesItsShapePage(t *testing.T) {
 	var shapes []map[string]any
 	for _, row := range anyList(model["rows"]) {
 		rowMap := anyMap(row)
-		if str(rowMap["family"]) == "gpu_skus" {
+		if pyfmt.PyStr(rowMap["family"]) == "gpu_skus" {
 			shapes = append(shapes, rowMap)
 		}
 	}
@@ -314,7 +315,7 @@ func TestEveryShapeWithAClusterFabricCitesItsShapePage(t *testing.T) {
 		t.Fatal("the census names the GPU shapes the pod is built from")
 	}
 	for _, row := range shapes {
-		if str(anyMap(row["fields"])["fabric"]) == "none" {
+		if pyfmt.PyStr(anyMap(row["fields"])["fabric"]) == "none" {
 			continue
 		}
 		hasPage := false
@@ -324,7 +325,7 @@ func TestEveryShapeWithAClusterFabricCitesItsShapePage(t *testing.T) {
 			}
 		}
 		if !hasPage {
-			t.Fatalf("%s", str(row["id"]))
+			t.Fatalf("%s", pyfmt.PyStr(row["id"]))
 		}
 	}
 	if checkByID(t, model, "provenance.shape_pages")["ok"] != true {
@@ -344,7 +345,7 @@ func TestEveryImprovementLandsOnATargetAndAFile(t *testing.T) {
 		t.Fatalf("gates: %v", err)
 	}
 	for _, row := range anyList(anyMap(artifactDecode(t, raw))["gates"]) {
-		gates[str(anyMap(row)["id"])] = true
+		gates[pyfmt.PyStr(anyMap(row)["id"])] = true
 	}
 	items := anyList(model["improvements"])
 	if len(items) < 10 {
@@ -353,26 +354,26 @@ func TestEveryImprovementLandsOnATargetAndAFile(t *testing.T) {
 	for _, item := range items {
 		itemMap := anyMap(item)
 		if itemMap["actionable"] != true {
-			t.Fatalf("%s", str(itemMap["id"]))
+			t.Fatalf("%s", pyfmt.PyStr(itemMap["id"]))
 		}
 		if len(anyList(anyMap(itemMap["resolution"])["files"])) == 0 {
-			t.Fatalf("%s", str(itemMap["id"]))
+			t.Fatalf("%s", pyfmt.PyStr(itemMap["id"]))
 		}
 		for _, name := range stringList(itemMap["files"]) {
 			if _, err := os.Stat(filepath.Join(rootDir, name)); err != nil {
-				t.Fatalf("%s: %s", str(itemMap["id"]), name)
+				t.Fatalf("%s: %s", pyfmt.PyStr(itemMap["id"]), name)
 			}
 		}
-		if metric := str(itemMap["new_metric"]); metric != "" {
+		if metric := pyfmt.PyStr(itemMap["new_metric"]); metric != "" {
 			if !declared[metric] {
-				t.Fatalf("%s", str(itemMap["id"]))
+				t.Fatalf("%s", pyfmt.PyStr(itemMap["id"]))
 			}
 			if gates[metric] {
-				t.Fatalf("%s: collides with a gate id", str(itemMap["id"]))
+				t.Fatalf("%s: collides with a gate id", pyfmt.PyStr(itemMap["id"]))
 			}
 		}
-		if gate := str(itemMap["gate"]); gate != "" && !gates[gate] {
-			t.Fatalf("%s", str(itemMap["id"]))
+		if gate := pyfmt.PyStr(itemMap["gate"]); gate != "" && !gates[gate] {
+			t.Fatalf("%s", pyfmt.PyStr(itemMap["id"]))
 		}
 	}
 }
@@ -407,12 +408,12 @@ func TestUaelFamilyIsACensusFamily(t *testing.T) {
 	}
 	var row map[string]any
 	for _, r := range anyList(model["rows"]) {
-		if str(anyMap(r)["family"]) == "uael" {
+		if pyfmt.PyStr(anyMap(r)["family"]) == "uael" {
 			row = anyMap(r)
 		}
 	}
-	if str(row["id"]) != "uael-scaleup-helios" {
-		t.Fatalf("unexpected uael row %s", str(row["id"]))
+	if pyfmt.PyStr(row["id"]) != "uael-scaleup-helios" {
+		t.Fatalf("unexpected uael row %s", pyfmt.PyStr(row["id"]))
 	}
 	if len(anyList(anyMap(row["resolution"])["source"])) == 0 {
 		t.Fatal("the scale-up domain cites its published record")
@@ -436,7 +437,7 @@ func TestARowWhoseAuthorityWasRenamedIsAGap(t *testing.T) {
 	if checkByID(t, model, "join.sources")["ok"] == true {
 		t.Fatal("the census cannot report a row as evidenced without its record")
 	}
-	if toInt(anyMap(model["totals"])["checks_failed"]) < 1 {
+	if pyfmt.ToInt(anyMap(model["totals"])["checks_failed"]) < 1 {
 		t.Fatal("checks failed")
 	}
 }
@@ -525,7 +526,7 @@ func TestACensusTooSmallToBeACensusFailsItsFloor(t *testing.T) {
 	if checkByID(t, model, "census.size")["ok"] == true {
 		t.Fatal("size floor")
 	}
-	if toInt(anyMap(model["totals"])["checks_failed"]) < 1 {
+	if pyfmt.ToInt(anyMap(model["totals"])["checks_failed"]) < 1 {
 		t.Fatal("checks failed")
 	}
 }

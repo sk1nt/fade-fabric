@@ -12,6 +12,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/swmatrix"
 	"github.com/sk1nt/fade-fabric/internal/tenancy"
@@ -56,11 +57,11 @@ func phaseSummary(stateDoc map[string]any) map[string]string {
 		if !ok {
 			continue
 		}
-		verdict := anyText(phase["verdict"])
+		verdict := pyfmt.Text(phase["verdict"])
 		if verdict == "" {
 			verdict = "-"
 		}
-		out[name] = anyText(phase["status"]) + ":" + verdict
+		out[name] = pyfmt.Text(phase["status"]) + ":" + verdict
 	}
 	return out
 }
@@ -132,7 +133,7 @@ func renderReport(target, dir string) string {
 	if len(gatesDoc) > 0 {
 		profile := "?"
 		if v, ok := gatesDoc["profile"]; ok {
-			profile = anyText(v)
+			profile = pyfmt.Text(v)
 		}
 		var gateRows []map[string]any
 		for _, row := range anyList(gatesDoc["gates"]) {

@@ -67,8 +67,8 @@ type Gate struct {
 // FromDict reads a gate row, applying the same defaults the Python dataclass does.
 func FromDict(raw map[string]any) Gate {
 	g := Gate{
-		ID:       anyText(raw["id"]),
-		Metric:   anyText(raw["metric"]),
+		ID:       pyfmt.Text(raw["id"]),
+		Metric:   pyfmt.Text(raw["metric"]),
 		Op:       "min",
 		Value:    raw["value"],
 		Severity: "degrade",
@@ -79,7 +79,7 @@ func FromDict(raw map[string]any) Gate {
 	if sev, ok := raw["severity"].(string); ok && sev != "" {
 		g.Severity = sev
 	}
-	g.Why = anyText(raw["why"])
+	g.Why = pyfmt.Text(raw["why"])
 	g.Requires = textList(raw["requires"])
 	g.Context = textList(raw["context"])
 	return g
@@ -96,7 +96,7 @@ type GateReport struct {
 // Measured is true when at least one gate judged an observed number.
 func (r *GateReport) Measured() bool {
 	for _, key := range []string{"pass", "fail", "warn"} {
-		if toInt(r.Summary[key]) != 0 {
+		if pyfmt.ToInt(r.Summary[key]) != 0 {
 			return true
 		}
 	}
@@ -105,10 +105,10 @@ func (r *GateReport) Measured() bool {
 
 // Verdict is the report's verdict: fail, warn, unmeasured, or pass.
 func (r *GateReport) Verdict() string {
-	if toInt(r.Summary["fail"]) != 0 {
+	if pyfmt.ToInt(r.Summary["fail"]) != 0 {
 		return "fail"
 	}
-	if toInt(r.Summary["warn"]) != 0 {
+	if pyfmt.ToInt(r.Summary["warn"]) != 0 {
 		return "warn"
 	}
 	if !r.Measured() {
@@ -130,9 +130,9 @@ func (r *GateReport) Blocking() []map[string]any {
 
 // UnmeasuredNote says why an unmeasured report is unmeasured.
 func (r *GateReport) UnmeasuredNote() string {
-	total := toInt(r.Summary["total"])
-	notCollected := toInt(r.Summary["skip_not_collected"])
-	noSubstrate := toInt(r.Summary["skip_no_substrate"])
+	total := pyfmt.ToInt(r.Summary["total"])
+	notCollected := pyfmt.ToInt(r.Summary["skip_not_collected"])
+	noSubstrate := pyfmt.ToInt(r.Summary["skip_no_substrate"])
 	who := r.Target
 	if who == "" {
 		who = "this target"
@@ -162,19 +162,19 @@ func (r *GateReport) ToDict() map[string]any {
 func (r *GateReport) Lines() []string {
 	s := r.Summary
 	out := []string{fmt.Sprintf("gates[%s]: %s pass=%d fail=%d warn=%d skip=%d (not-collected=%d no-substrate=%d)",
-		r.Profile, strings.ToUpper(r.Verdict()), toInt(s["pass"]), toInt(s["fail"]), toInt(s["warn"]),
-		toInt(s["skip"]), toInt(s["skip_not_collected"]), toInt(s["skip_no_substrate"]))}
+		r.Profile, strings.ToUpper(r.Verdict()), pyfmt.ToInt(s["pass"]), pyfmt.ToInt(s["fail"]), pyfmt.ToInt(s["warn"]),
+		pyfmt.ToInt(s["skip"]), pyfmt.ToInt(s["skip_not_collected"]), pyfmt.ToInt(s["skip_no_substrate"]))}
 	if !r.Measured() {
 		out = append(out, "  "+r.UnmeasuredNote())
 	}
 	for _, row := range r.Gates {
-		verdict := anyText(row["verdict"])
+		verdict := pyfmt.Text(row["verdict"])
 		if verdict == "fail" || verdict == "warn" {
 			out = append(out, fmt.Sprintf("  %-4s %s (%s) observed=%s %s %s :: %s",
-				strings.ToUpper(verdict), anyText(row["id"]), anyText(row["severity"]),
-				pyStrAny(row["observed"]), anyText(row["op"]), pyStrAny(row["threshold"]), anyText(row["reason"])))
+				strings.ToUpper(verdict), pyfmt.Text(row["id"]), pyfmt.Text(row["severity"]),
+				pyStrAny(row["observed"]), pyfmt.Text(row["op"]), pyStrAny(row["threshold"]), pyfmt.Text(row["reason"])))
 		} else if verdict == "skip" && row["severity"] == "block" {
-			out = append(out, fmt.Sprintf("  SKIP %s (blocking) :: %s", anyText(row["id"]), anyText(row["reason"])))
+			out = append(out, fmt.Sprintf("  SKIP %s (blocking) :: %s", pyfmt.Text(row["id"]), pyfmt.Text(row["reason"])))
 		}
 	}
 	return out
@@ -204,13 +204,13 @@ func LoadGates(path string) (map[string]any, error) {
 		}
 		for _, key := range []string{"id", "metric", "op"} {
 			if _, ok := gm[key]; !ok {
-				return nil, fmt.Errorf("%s: gate %s missing %q", path, anyText(gm["id"]), key)
+				return nil, fmt.Errorf("%s: gate %s missing %q", path, pyfmt.Text(gm["id"]), key)
 			}
 		}
-		op := anyText(gm["op"])
+		op := pyfmt.Text(gm["op"])
 		if slices.Contains(valueOps, op) {
 			if _, ok := gm["value"]; !ok {
-				return nil, fmt.Errorf("%s: gate %s op %q needs a 'value'", path, anyText(gm["id"]), op)
+				return nil, fmt.Errorf("%s: gate %s op %q needs a 'value'", path, pyfmt.Text(gm["id"]), op)
 			}
 		}
 		sev := "degrade"
@@ -218,7 +218,7 @@ func LoadGates(path string) (map[string]any, error) {
 			sev = s
 		}
 		if !slices.Contains(Severities, sev) {
-			return nil, fmt.Errorf("%s: gate %s: severity must be one of %v", path, anyText(gm["id"]), Severities)
+			return nil, fmt.Errorf("%s: gate %s: severity must be one of %v", path, pyfmt.Text(gm["id"]), Severities)
 		}
 	}
 	return doc, nil
@@ -279,10 +279,10 @@ func Compare(op string, observed, threshold any) (bool, string) {
 	os := pyStrAny(observed)
 	switch op {
 	case "min":
-		ok := toFloat(observed) >= toFloat(threshold)
+		ok := pyfmt.ToFloat(observed) >= pyfmt.ToFloat(threshold)
 		return ok, fmt.Sprintf("observed %s %s %s", os, map[bool]string{true: ">=", false: "<"}[ok], pyStrAny(threshold))
 	case "max":
-		ok := toFloat(observed) <= toFloat(threshold)
+		ok := pyfmt.ToFloat(observed) <= pyfmt.ToFloat(threshold)
 		return ok, fmt.Sprintf("observed %s %s %s", os, map[bool]string{true: "<=", false: ">"}[ok], pyStrAny(threshold))
 	case "eq":
 		ok := equalJSON(observed, threshold)
@@ -310,7 +310,7 @@ func equalJSON(a, b any) bool {
 	// observation computed as a float64 (or vice versa) must not split an
 	// eq/ne/in comparison.
 	if a != nil && b != nil && pyType(a) == "num" && pyType(b) == "num" {
-		return toFloat(a) == toFloat(b)
+		return pyfmt.ToFloat(a) == pyfmt.ToFloat(b)
 	}
 	return pyfmt.PyStr(a) == pyfmt.PyStr(b) && pyType(a) == pyType(b)
 }
@@ -447,7 +447,7 @@ func CompareToBaseline(metrics, baseline map[string]any, tolerancePct float64) [
 		if prior == nil || !numeric(prior) || !numeric(value) {
 			continue
 		}
-		pf, vf := toFloat(prior), toFloat(value)
+		pf, vf := pyfmt.ToFloat(prior), pyfmt.ToFloat(value)
 		if pf == 0 && vf == 0 {
 			continue
 		}
@@ -466,7 +466,7 @@ func CompareToBaseline(metrics, baseline map[string]any, tolerancePct float64) [
 		}
 	}
 	slices.SortStableFunc(out, func(a, b map[string]any) int {
-		av, bv := toFloat(a["pct"]), toFloat(b["pct"])
+		av, bv := pyfmt.ToFloat(a["pct"]), pyfmt.ToFloat(b["pct"])
 		if abs(av) > abs(bv) {
 			return -1
 		}
@@ -492,7 +492,7 @@ func ExplainSkips(report *GateReport) []string {
 	var out []string
 	for _, row := range report.Gates {
 		if row["verdict"] == "skip" {
-			out = append(out, fmt.Sprintf("%s: %s", anyText(row["id"]), anyText(row["reason"])))
+			out = append(out, fmt.Sprintf("%s: %s", pyfmt.Text(row["id"]), pyfmt.Text(row["reason"])))
 		}
 	}
 	return out
@@ -505,44 +505,6 @@ func pyStrAny(v any) string {
 	return pyfmt.PyStr(v)
 }
 
-func toFloat(v any) float64 {
-	switch t := v.(type) {
-	case int:
-		return float64(t)
-	case float64:
-		return t
-	case json.Number:
-		f, _ := t.Float64()
-		return f
-	default:
-		return 0
-	}
-}
-
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	case json.Number:
-		n, _ := t.Int64()
-		return int(n)
-	default:
-		return 0
-	}
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
-}
-
 func anyList(v any) []any {
 	l, _ := v.([]any)
 	return l
@@ -551,7 +513,7 @@ func anyList(v any) []any {
 func textList(v any) []string {
 	var out []string
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }

@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 )
 
@@ -359,7 +360,7 @@ func capture(kind, name, cmd string, rc int, out []byte, start time.Time, opts R
 func take(raw string) (string, bool) {
 	text := toUTF8(raw)
 	if utf8.RuneCountInString(text) > captureLimit {
-		return string([]rune(text)[:captureLimit]), true
+		return pyfmt.Clip(text, captureLimit), true
 	}
 	return text, false
 }

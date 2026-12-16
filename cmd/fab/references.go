@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/references"
 )
 
@@ -43,18 +44,18 @@ func runReferences(opts *options) int {
 		printJSON(model)
 	case opts.search != "":
 		hits := references.Search(model, opts.search)
-		fmt.Printf("%d of %d authorities match %q\n", len(hits), toInt(totals["entries"]), opts.search)
+		fmt.Printf("%d of %d authorities match %q\n", len(hits), pyfmt.ToInt(totals["entries"]), opts.search)
 		for _, row := range hits {
-			fmt.Printf("  %s  [%s]  %s\n", anyText(row["id"]),
-				strings.Join(textSlice(row["subsystems"]), ", "), anyText(row["verdict"]))
-			fmt.Printf("    %s (%s, %s)  %s\n", anyText(row["title"]), anyText(row["publisher"]),
-				anyText(row["kind"]), anyText(row["url"]))
-			pinned := anyText(row["version_seen"])
+			fmt.Printf("  %s  [%s]  %s\n", pyfmt.Text(row["id"]),
+				strings.Join(textSlice(row["subsystems"]), ", "), pyfmt.Text(row["verdict"]))
+			fmt.Printf("    %s (%s, %s)  %s\n", pyfmt.Text(row["title"]), pyfmt.Text(row["publisher"]),
+				pyfmt.Text(row["kind"]), pyfmt.Text(row["url"]))
+			pinned := pyfmt.Text(row["version_seen"])
 			if pinned == "" {
 				pinned = "nothing"
 			}
-			fmt.Printf("    pinned %s; %s\n", pinned, anyText(row["verdict_detail"]))
-			fmt.Printf("    claim: %s\n", anyText(row["claim"]))
+			fmt.Printf("    pinned %s; %s\n", pinned, pyfmt.Text(row["verdict_detail"]))
+			fmt.Printf("    claim: %s\n", pyfmt.Text(row["claim"]))
 			resolution := anyMap(row["resolution"])
 			for _, key := range references.InternalKeys {
 				if names := textSlice(anyMap(resolution["present"])[key]); len(names) > 0 {
@@ -78,18 +79,18 @@ func runReferences(opts *options) int {
 		if opts.verbose {
 			for _, row := range anyList(model["entries"]) {
 				entry := anyMap(row)
-				fmt.Printf("  %s: %s %s\n", anyText(entry["id"]), anyText(entry["verdict"]),
-					anyText(entry["verdict_detail"]))
+				fmt.Printf("  %s: %s %s\n", pyfmt.Text(entry["id"]), pyfmt.Text(entry["verdict"]),
+					pyfmt.Text(entry["verdict_detail"]))
 			}
 		}
 	}
 
 	verdicts := anyMap(totals["verdicts"])
 	worst := exitOK
-	if toInt(totals["gaps"]) > 0 {
+	if pyfmt.ToInt(totals["gaps"]) > 0 {
 		worst = exitIncomplete
 	}
-	if opts.check && (toInt(verdicts["stale"]) > 0 || toInt(verdicts["unknown"]) > 0 || toInt(verdicts["unpinned"]) > 0) {
+	if opts.check && (pyfmt.ToInt(verdicts["stale"]) > 0 || pyfmt.ToInt(verdicts["unknown"]) > 0 || pyfmt.ToInt(verdicts["unpinned"]) > 0) {
 		worst = max(worst, exitIncomplete)
 	}
 	return worst
@@ -118,7 +119,7 @@ func printJSON(v any) {
 func textSlice(v any) []string {
 	out := []string{}
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }

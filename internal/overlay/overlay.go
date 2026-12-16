@@ -68,7 +68,7 @@ func Section(facts map[string]any, name string) map[string]string {
 	data, _ := sec["data"].(map[string]any)
 	out := map[string]string{}
 	for k, v := range data {
-		out[k] = anyText(v)
+		out[k] = pyfmt.Text(v)
 	}
 	return out
 }
@@ -308,7 +308,7 @@ func FdbEntries(bridgeJSONFDB string) []map[string]any {
 		}
 		remote := rm["vni"] != nil
 		dst := orAny(rm["dst"], rm["mac"], "")
-		raw := strings.ToLower(anyText(dst))
+		raw := strings.ToLower(pyfmt.Text(dst))
 		out = append(out, map[string]any{
 			"dev":       rm["dev"],
 			"bridge":    orAny(rm["master"], rm["bridge"]),
@@ -501,7 +501,7 @@ func BgpPeers(vtyshBGPSummary string) []map[string]any {
 		established := pyfmt.IsInt(pfx)
 		pfxRCD := 0
 		if established {
-			pfxRCD = toInt(pfx)
+			pfxRCD = pyfmt.ToInt(pfx)
 		}
 		state := any(nil)
 		if !established {
@@ -570,22 +570,12 @@ func NosValue(nos map[string]any, key string) map[string]any {
 	}
 	return map[string]any{
 		"ok":   pyfmt.PyBool(row["ok"]),
-		"text": anyText(orAny(row["text"], "")),
+		"text": pyfmt.Text(orAny(row["text"], "")),
 		"rc":   row["rc"],
 	}
 }
 
 // --------------------------------------------------------------------------- helpers
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
-}
 
 func anyList(v any) []any {
 	l, _ := v.([]any)

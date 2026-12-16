@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/design"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // runDesign is `fab design`: the top-to-bottom build sheet for a GPU
@@ -27,7 +28,7 @@ func runDesign(opts *options) int {
 			f, _ := n.Float64()
 			gpus = int(f)
 		} else {
-			gpus = toInt(cfg["target_gpus"])
+			gpus = pyfmt.ToInt(cfg["target_gpus"])
 		}
 	}
 	model, err := design.Build(gpus, cfg, opts.practices, opts.gates, ".")
@@ -54,7 +55,7 @@ func runDesign(opts *options) int {
 	for _, check := range anyList(model["checks"]) {
 		row := anyMap(check)
 		if ok, _ := row["ok"].(bool); !ok {
-			fails = append(fails, anyText(row["id"]))
+			fails = append(fails, pyfmt.Text(row["id"]))
 		}
 	}
 	if len(fails) > 0 {

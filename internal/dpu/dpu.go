@@ -232,7 +232,7 @@ func Checks(devices []map[string]any, modes []map[string]any, flags map[string]a
 
 	ovsPresent := pyfmt.PyBool(offload["ovs_present"])
 	doca := pyfmt.PyBool(offload["doca"])
-	flows := toInt(offload["offloaded_flows"])
+	flows := pyfmt.ToInt(offload["offloaded_flows"])
 	if ovsPresent && doca {
 		verdict := "fail"
 		if flows > 0 {
@@ -341,7 +341,7 @@ func Summarize(model map[string]any) string {
 	families := map[string]bool{}
 	for _, row := range devList {
 		if rm, ok := row.(map[string]any); ok {
-			families[anyText(rm["family"])] = true
+			families[pyfmt.Text(rm["family"])] = true
 		}
 	}
 	famList := sortedBool(families)
@@ -349,7 +349,7 @@ func Summarize(model map[string]any) string {
 		famList = []string{"none"}
 	}
 	reps := anyList(mode["representors"])
-	armSide := strings.TrimSpace(anyText(mode["arm_side_reachable"]))
+	armSide := strings.TrimSpace(pyfmt.Text(mode["arm_side_reachable"]))
 	if armSide == "" {
 		armSide = "not visible"
 	}
@@ -374,37 +374,16 @@ func Summarize(model map[string]any) string {
 }
 
 func gdsOrAbsent(v any) string {
-	s := anyText(v)
+	s := pyfmt.Text(v)
 	if s == "" {
 		return "absent"
 	}
 	return s
 }
 
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	default:
-		return 0
-	}
-}
-
 func anyList(v any) []any {
 	l, _ := v.([]any)
 	return l
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
 }
 
 func nilIfEmpty(s string) any {

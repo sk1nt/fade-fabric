@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The practice catalog: a practice is a join, and a practice nobody can fail
@@ -121,7 +122,7 @@ func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
 	for _, check := range anyList(model["checks"]) {
 		c := anyMap(check)
-		if anyText(c["id"]) == id {
+		if pyfmt.Text(c["id"]) == id {
 			return c
 		}
 	}
@@ -142,24 +143,24 @@ func toAnyRows(rows []map[string]any) []any {
 func TestShippedCatalogJoinsAndHasNoGaps(t *testing.T) {
 	model := shippedModel(t)
 	totals := anyMap(model["totals"])
-	if toInt(totals["practices"]) < MinPractices {
-		t.Errorf("the catalog floor is a documented claim: %d practices", toInt(totals["practices"]))
+	if pyfmt.ToInt(totals["practices"]) < MinPractices {
+		t.Errorf("the catalog floor is a documented claim: %d practices", pyfmt.ToInt(totals["practices"]))
 	}
-	if toInt(totals["gaps"]) != 0 {
+	if pyfmt.ToInt(totals["gaps"]) != 0 {
 		t.Errorf("gaps: %v", model["gaps"])
 	}
-	if toInt(totals["gates_cited"]) <= 20 {
-		t.Errorf("the catalog must reach most of the gate file: %d", toInt(totals["gates_cited"]))
+	if pyfmt.ToInt(totals["gates_cited"]) <= 20 {
+		t.Errorf("the catalog must reach most of the gate file: %d", pyfmt.ToInt(totals["gates_cited"]))
 	}
 	for _, check := range anyList(model["checks"]) {
 		c := anyMap(check)
 		if !pyBool(c["ok"]) {
-			t.Errorf("check %s failed: %s", anyText(c["id"]), anyText(c["detail"]))
+			t.Errorf("check %s failed: %s", pyfmt.Text(c["id"]), pyfmt.Text(c["detail"]))
 		}
 	}
 	coverage := checkByID(t, model, "authority.coverage")
-	if strings.Contains(anyText(coverage["detail"]), "uncited") {
-		t.Errorf("every authority must carry a practice: %s", anyText(coverage["detail"]))
+	if strings.Contains(pyfmt.Text(coverage["detail"]), "uncited") {
+		t.Errorf("every authority must carry a practice: %s", pyfmt.Text(coverage["detail"]))
 	}
 }
 
@@ -169,7 +170,7 @@ func TestEveryGateCitedByTheCatalogExists(t *testing.T) {
 		r := anyMap(row)
 		missing := textSlice(anyMap(anyMap(r["resolution"])["gates"])["missing"])
 		if len(missing) > 0 {
-			t.Errorf("%s: gates missing: %v", anyText(r["id"]), missing)
+			t.Errorf("%s: gates missing: %v", pyfmt.Text(r["id"]), missing)
 		}
 	}
 }
@@ -186,7 +187,7 @@ func TestStatusIsComputedFromTheBinding(t *testing.T) {
 	status := map[string]string{}
 	for _, row := range anyList(model["entries"]) {
 		r := anyMap(row)
-		status[anyText(r["id"])] = anyText(r["status"])
+		status[pyfmt.Text(r["id"])] = pyfmt.Text(r["status"])
 	}
 	want := map[string]string{
 		"by-gate": "enforced", "by-bench": "bench-only",
@@ -200,7 +201,7 @@ func TestStatusIsComputedFromTheBinding(t *testing.T) {
 	gaps := map[string]string{}
 	for _, gap := range anyList(model["gaps"]) {
 		g := anyMap(gap)
-		gaps[anyText(g["id"])] = anyText(g["kind"])
+		gaps[pyfmt.Text(g["id"])] = pyfmt.Text(g["kind"])
 	}
 	if len(gaps) != 1 || gaps["by-probe-only"] != "none" {
 		t.Errorf("a practice nothing can fail is a gap: %v", gaps)
@@ -215,7 +216,7 @@ func TestRenamedGateBecomesAGap(t *testing.T) {
 	kinds := map[string]bool{}
 	for _, gap := range anyList(model["gaps"]) {
 		g := anyMap(gap)
-		kinds[anyText(g["id"])+"/"+anyText(g["kind"])] = true
+		kinds[pyfmt.Text(g["id"])+"/"+pyfmt.Text(g["kind"])] = true
 	}
 	if !kinds["acme-rail/gates"] {
 		t.Error("the renamed gate is named")
@@ -234,7 +235,7 @@ func TestMovedDocBecomesAGap(t *testing.T) {
 		[]map[string]any{practiceOver(map[string]any{"enforce": map[string]any{"gates": []any{}, "docs": []any{"docs/deleted-page.md"}}})},
 		nil)
 	gaps := anyList(model["gaps"])
-	if len(gaps) == 0 || anyText(anyMap(gaps[0])["kind"]) != "docs" {
+	if len(gaps) == 0 || pyfmt.Text(anyMap(gaps[0])["kind"]) != "docs" {
 		t.Fatalf("the moved doc is the gap: %v", gaps)
 	}
 	if pyBool(checkByID(t, model, "join.paths")["ok"]) {
@@ -247,7 +248,7 @@ func TestDanglingAuthorityBecomesAGap(t *testing.T) {
 	model := buildAt(t, dir,
 		[]map[string]any{practiceOver(map[string]any{"authority": "rfc-9999-not-a-thing"})}, nil)
 	gaps := anyList(model["gaps"])
-	if len(gaps) == 0 || anyText(anyMap(gaps[0])["kind"]) != "authority" {
+	if len(gaps) == 0 || pyfmt.Text(anyMap(gaps[0])["kind"]) != "authority" {
 		t.Fatalf("the dangling authority is the gap: %v", gaps)
 	}
 	if pyBool(checkByID(t, model, "join.authorities")["ok"]) {
@@ -324,13 +325,13 @@ func TestSearchAnswersTheIndustryTermAndTheGate(t *testing.T) {
 		t.Fatal("rail-optimised must be findable")
 	}
 	for _, row := range rail {
-		if !strings.Contains(anyText(row["id"]), "rail") &&
-			!strings.Contains(strings.ToLower(anyText(row["statement"])), "rail") {
-			t.Errorf("%s: matched but carries no rail", anyText(row["id"]))
+		if !strings.Contains(pyfmt.Text(row["id"]), "rail") &&
+			!strings.Contains(strings.ToLower(pyfmt.Text(row["statement"])), "rail") {
+			t.Errorf("%s: matched but carries no rail", pyfmt.Text(row["id"]))
 		}
 	}
 	gates := Search(model, "gpu.occupant_zero")
-	if len(gates) != 1 || anyText(gates[0]["id"]) != "occupant-zero-bench" {
+	if len(gates) != 1 || pyfmt.Text(gates[0]["id"]) != "occupant-zero-bench" {
 		t.Errorf("the gate search names the practice: %v", gates)
 	}
 	if len(Search(model, "tenant")) < 4 {

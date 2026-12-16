@@ -146,48 +146,6 @@ func anyList(v any) []any {
 	return nil
 }
 
-func toInt(v any) int {
-	switch n := v.(type) {
-	case int:
-		return n
-	case int64:
-		return int(n)
-	case float64:
-		return int(n)
-	case json.Number:
-		f, _ := n.Float64()
-		return int(f)
-	case bool:
-		if n {
-			return 1
-		}
-		return 0
-	}
-	return 0
-}
-
-func toFloat(v any) float64 {
-	switch n := v.(type) {
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	case float64:
-		return n
-	case json.Number:
-		f, _ := n.Float64()
-		return f
-	}
-	return 0
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	return pyfmt.PyStr(v)
-}
-
 // revText is Python's str() on a contract revision: a JSON integer stays an
 // integer, not a float.
 func revText(v any) string {
@@ -197,13 +155,13 @@ func revText(v any) string {
 	if f, ok := v.(float64); ok && f == math.Trunc(f) {
 		return strconv.FormatInt(int64(f), 10)
 	}
-	return anyText(v)
+	return pyfmt.Text(v)
 }
 
 func stringList(v any) []string {
 	out := []string{}
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }
@@ -272,15 +230,15 @@ func TierFor(samplesPerDay float64, bands []any, tiers map[string]any) (int, err
 		ordered[i] = anyMap(row)
 	}
 	sort.SliceStable(ordered, func(i, j int) bool {
-		return toInt(ordered[i]["min_samples_per_day"]) > toInt(ordered[j]["min_samples_per_day"])
+		return pyfmt.ToInt(ordered[i]["min_samples_per_day"]) > pyfmt.ToInt(ordered[j]["min_samples_per_day"])
 	})
 	for _, band := range ordered {
-		if samplesPerDay >= toFloat(band["min_samples_per_day"]) {
-			tier := anyText(band["tier"])
+		if samplesPerDay >= pyfmt.ToFloat(band["min_samples_per_day"]) {
+			tier := pyfmt.Text(band["tier"])
 			if _, ok := tiers[tier]; !ok {
 				return 0, &spec.Error{Msg: fmt.Sprintf("retention band names tier %s, which is not declared", pyfmt.PyRepr(tier))}
 			}
-			return toInt(tiers[tier]), nil
+			return pyfmt.ToInt(tiers[tier]), nil
 		}
 	}
 	return 0, &spec.Error{Msg: fmt.Sprintf("no retention band covers %s samples/day", gFmt(samplesPerDay))}
@@ -298,7 +256,7 @@ func LoadTelemetry(path string) (map[string]any, error) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("missing file: %s", source)}
 	}
 	raw := anyMap(mustDecode(b))
-	if anyText(raw["schema"]) != TelemetrySchema {
+	if pyfmt.Text(raw["schema"]) != TelemetrySchema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %s", source, pyfmt.PyRepr(raw["schema"]), pyfmt.PyRepr(TelemetrySchema))}
 	}
 	for _, key := range []string{"domains", "cadences", "retention_tiers", "retention_bands", "sources", "models"} {
@@ -309,7 +267,7 @@ func LoadTelemetry(path string) (map[string]any, error) {
 	domains := stringList(raw["domains"])
 	cadenceSet := map[string]bool{}
 	for _, row := range anyList(raw["cadences"]) {
-		cadenceSet[anyText(row)] = true
+		cadenceSet[pyfmt.Text(row)] = true
 	}
 	cadences := []string{}
 	for name := range cadenceSet {
@@ -318,7 +276,7 @@ func LoadTelemetry(path string) (map[string]any, error) {
 	sort.Strings(cadences)
 	sourceSet := map[string]bool{}
 	for _, row := range anyList(raw["sources"]) {
-		sourceSet[anyText(row)] = true
+		sourceSet[pyfmt.Text(row)] = true
 	}
 	sources := []string{}
 	for name := range sourceSet {
@@ -328,7 +286,7 @@ func LoadTelemetry(path string) (map[string]any, error) {
 	models := stringList(raw["models"])
 	tiers := map[string]any{}
 	for k, v := range anyMap(raw["retention_tiers"]) {
-		tiers[k] = toInt(v)
+		tiers[k] = pyfmt.ToInt(v)
 	}
 	bands := anyList(raw["retention_bands"])
 	estate := anyMap(raw["estate"])
@@ -343,7 +301,7 @@ func LoadTelemetry(path string) (map[string]any, error) {
 	signals := []Signal{}
 	for _, row := range anyList(raw["signals"]) {
 		rec := anyMap(row)
-		where := anyText(rec["id"])
+		where := pyfmt.Text(rec["id"])
 		if where == "" {
 			where = "?"
 		}
@@ -355,14 +313,14 @@ func LoadTelemetry(path string) (map[string]any, error) {
 				return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: missing %s", pyfmt.PyRepr(where), pyfmt.PyRepr(key))}
 			}
 		}
-		if !contains(domains, anyText(rec["domain"])) {
-			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: domain %s is not a declared domain", pyfmt.PyRepr(where), pyfmt.PyRepr(anyText(rec["domain"])))}
+		if !contains(domains, pyfmt.Text(rec["domain"])) {
+			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: domain %s is not a declared domain", pyfmt.PyRepr(where), pyfmt.PyRepr(pyfmt.Text(rec["domain"])))}
 		}
-		if !cadenceSet[anyText(rec["cadence"])] {
-			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: cadence %s is not declared", pyfmt.PyRepr(where), pyfmt.PyRepr(anyText(rec["cadence"])))}
+		if !cadenceSet[pyfmt.Text(rec["cadence"])] {
+			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: cadence %s is not declared", pyfmt.PyRepr(where), pyfmt.PyRepr(pyfmt.Text(rec["cadence"])))}
 		}
-		if !sourceSet[anyText(rec["source"])] {
-			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: source %s is not declared", pyfmt.PyRepr(where), pyfmt.PyRepr(anyText(rec["source"])))}
+		if !sourceSet[pyfmt.Text(rec["source"])] {
+			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: source %s is not declared", pyfmt.PyRepr(where), pyfmt.PyRepr(pyfmt.Text(rec["source"])))}
 		}
 		feeds := stringList(rec["feeds"])
 		if len(feeds) == 0 {
@@ -387,25 +345,25 @@ func LoadTelemetry(path string) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		recorded := toInt(rec["retention_days"])
+		recorded := pyfmt.ToInt(rec["retention_days"])
 		if recorded != expected {
 			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: retention_days %d at %s samples/day, whose band is %d: retention does not follow the contract's own rule", pyfmt.PyRepr(where), recorded, gFmt(rate), expected)}
 		}
-		if anyText(rec["source"]) == "absent" && anyText(rec["cadence"]) != "ondemand" {
+		if pyfmt.Text(rec["source"]) == "absent" && pyfmt.Text(rec["cadence"]) != "ondemand" {
 			return nil, &spec.Error{Msg: fmt.Sprintf("signal %s: source \"absent\" must be cadence \"ondemand\": absence is declared, never implied by a rate", pyfmt.PyRepr(where))}
 		}
 		signals = append(signals, Signal{
-			ID:                   anyText(rec["id"]),
-			Domain:               anyText(rec["domain"]),
-			Name:                 anyText(rec["name"]),
-			Unit:                 anyText(rec["unit"]),
-			Cadence:              anyText(rec["cadence"]),
+			ID:                   pyfmt.Text(rec["id"]),
+			Domain:               pyfmt.Text(rec["domain"]),
+			Name:                 pyfmt.Text(rec["name"]),
+			Unit:                 pyfmt.Text(rec["unit"]),
+			Cadence:              pyfmt.Text(rec["cadence"]),
 			SamplesPerUnitPerDay: rate,
-			RetentionDays:        toInt(rec["retention_days"]),
-			Source:               anyText(rec["source"]),
+			RetentionDays:        pyfmt.ToInt(rec["retention_days"]),
+			Source:               pyfmt.Text(rec["source"]),
 			Feeds:                feeds,
-			Why:                  anyText(rec["why"]),
-			Quality:              anyText(rec["quality"]),
+			Why:                  pyfmt.Text(rec["why"]),
+			Quality:              pyfmt.Text(rec["quality"]),
 		})
 	}
 	if len(signals) < len(domains)*2 {
@@ -616,13 +574,13 @@ func VerdictFor(pricePerUnitYear, willingnessToPay, monitorBandPct float64) stri
 
 // population is the population a signal's rows are counted over, named.
 func population(signal Signal, estate, fleet map[string]any) (float64, string) {
-	base := toFloat(estate["installed_base"])
+	base := pyfmt.ToFloat(estate["installed_base"])
 	if contains(FieldDomains, signal.Domain) {
-		connected := base * toFloat(estate["connected_share"]) * toFloat(fleet["ping_multiplier"])
+		connected := base * pyfmt.ToFloat(estate["connected_share"]) * pyfmt.ToFloat(fleet["ping_multiplier"])
 		return connected, "connected units x gateway batch factor"
 	}
 	if signal.Domain == "inventory" {
-		positions := len(anyList(fleet["depots"])) * toInt(fleet["part_families"])
+		positions := len(anyList(fleet["depots"])) * pyfmt.ToInt(fleet["part_families"])
 		return float64(positions), "depot x part-family positions"
 	}
 	return base, "installed base (back-office rows)"
@@ -635,7 +593,7 @@ func tierNames(tiers map[string]any) []string {
 	for name := range tiers {
 		names = append(names, name)
 	}
-	sort.Slice(names, func(i, j int) bool { return toInt(tiers[names[i]]) < toInt(tiers[names[j]]) })
+	sort.Slice(names, func(i, j int) bool { return pyfmt.ToInt(tiers[names[i]]) < pyfmt.ToInt(tiers[names[j]]) })
 	return names
 }
 
@@ -646,11 +604,11 @@ func Ingest(telemetry, request map[string]any) map[string]any {
 	fleet := anyMap(request["fleet"])
 	payload := map[string]float64{}
 	for k, v := range anyMap(fleet["cadence_bytes"]) {
-		payload[k] = toFloat(v)
+		payload[k] = pyfmt.ToFloat(v)
 	}
 	tiers := map[string]any{}
 	for k, v := range anyMap(telemetry["retention_tiers"]) {
-		tiers[k] = toInt(v)
+		tiers[k] = pyfmt.ToInt(v)
 	}
 	rows := []any{}
 	perDomain := map[string]map[string]float64{}
@@ -679,7 +637,7 @@ func Ingest(telemetry, request map[string]any) map[string]any {
 		perDomainCount[signal.Domain]++
 		stored := bytesDay * float64(signal.RetentionDays)
 		for name, days := range tiers {
-			if toFloat(days) == float64(signal.RetentionDays) {
+			if pyfmt.ToFloat(days) == float64(signal.RetentionDays) {
 				retention[name] += stored
 			}
 		}
@@ -713,7 +671,7 @@ func Ingest(telemetry, request map[string]any) map[string]any {
 	for _, v := range retention {
 		retentionTotal += v
 	}
-	compression := toFloat(fleet["compression_ratio"])
+	compression := pyfmt.ToFloat(fleet["compression_ratio"])
 	return map[string]any{
 		"signals":             rows,
 		"per_domain":          perDomainOut,
@@ -750,24 +708,24 @@ func FeatureStore(telemetry, request map[string]any) map[string]any {
 	fleet := anyMap(request["fleet"])
 	feats := anyMap(fleet["feature_assumptions"])
 	estate := anyMap(telemetry["estate"])
-	units := toInt(estate["installed_base"])
+	units := pyfmt.ToInt(estate["installed_base"])
 	signals := len(telemetry["signals"].([]Signal))
-	features := signals * toInt(feats["feature_expansion"])
-	rowsPerDay := float64(units) * toFloat(feats["grain_rows_per_unit_day"])
-	bytesPerDay := rowsPerDay * float64(features) * toFloat(feats["feature_bytes"])
-	steps := 24.0 * 60.0 / toFloat(feats["sequence_stride_minutes"]) * toFloat(feats["sequence_window_days"])
-	sequenceBytesPerUnit := steps * toFloat(feats["sequence_features"]) * toFloat(feats["dtype_bytes"])
+	features := signals * pyfmt.ToInt(feats["feature_expansion"])
+	rowsPerDay := float64(units) * pyfmt.ToFloat(feats["grain_rows_per_unit_day"])
+	bytesPerDay := rowsPerDay * float64(features) * pyfmt.ToFloat(feats["feature_bytes"])
+	steps := 24.0 * 60.0 / pyfmt.ToFloat(feats["sequence_stride_minutes"]) * pyfmt.ToFloat(feats["sequence_window_days"])
+	sequenceBytesPerUnit := steps * pyfmt.ToFloat(feats["sequence_features"]) * pyfmt.ToFloat(feats["dtype_bytes"])
 	return map[string]any{
 		"grain":                    "unit-day",
 		"rows_per_day":             pyfmt.PyRound(rowsPerDay, 1),
 		"rows_per_year":            pyfmt.PyRound(rowsPerDay*365.0, 1),
 		"source_signals":           signals,
 		"features":                 features,
-		"feature_expansion":        toInt(feats["feature_expansion"]),
+		"feature_expansion":        pyfmt.ToInt(feats["feature_expansion"]),
 		"bytes_per_day":            pyfmt.PyRound(bytesPerDay, 1),
 		"bytes_per_year":           pyfmt.PyRound(bytesPerDay*365.0, 1),
 		"sequence_steps":           int(steps),
-		"sequence_features":        toInt(feats["sequence_features"]),
+		"sequence_features":        pyfmt.ToInt(feats["sequence_features"]),
 		"sequence_bytes_per_unit":  pyfmt.PyRound(sequenceBytesPerUnit, 1),
 		"sequence_bytes_all_units": pyfmt.PyRound(sequenceBytesPerUnit*float64(units), 1),
 		"human": map[string]any{
@@ -796,20 +754,20 @@ func GpuHoursPerRetrain(paramsBillions, tokens, peakTflops, mfuPct float64) (flo
 func Compute(telemetry, request map[string]any) (map[string]any, error) {
 	fleet := anyMap(request["fleet"])
 	model := anyMap(fleet["model_assumptions"])
-	units := toInt(fleet["installed_base"])
+	units := pyfmt.ToInt(fleet["installed_base"])
 	retrainHours, err := GpuHoursPerRetrain(
-		toFloat(model["params_billions"]),
-		toFloat(model["tokens_per_retrain"]),
-		toFloat(model["peak_tflops"]),
-		toFloat(model["mfu_pct"]),
+		pyfmt.ToFloat(model["params_billions"]),
+		pyfmt.ToFloat(model["tokens_per_retrain"]),
+		pyfmt.ToFloat(model["peak_tflops"]),
+		pyfmt.ToFloat(model["mfu_pct"]),
 	)
 	if err != nil {
 		return nil, err
 	}
-	runs := toFloat(model["retrain_runs_per_month"])
-	backtestTotal := toFloat(model["backtest_scenarios"]) * toFloat(model["backtest_cohorts"]) * toFloat(model["gpu_hours_per_backtest"])
-	embeddingHours := float64(units) * toFloat(model["embedding_minutes_per_unit"]) / 60.0 * toFloat(model["embedding_refreshes_per_month"])
-	inferenceHours := toFloat(model["inference_queries_per_day"]) * toFloat(model["inference_ms_per_query"]) / 1000.0 / 3600.0 * toFloat(model["days_per_month"])
+	runs := pyfmt.ToFloat(model["retrain_runs_per_month"])
+	backtestTotal := pyfmt.ToFloat(model["backtest_scenarios"]) * pyfmt.ToFloat(model["backtest_cohorts"]) * pyfmt.ToFloat(model["gpu_hours_per_backtest"])
+	embeddingHours := float64(units) * pyfmt.ToFloat(model["embedding_minutes_per_unit"]) / 60.0 * pyfmt.ToFloat(model["embedding_refreshes_per_month"])
+	inferenceHours := pyfmt.ToFloat(model["inference_queries_per_day"]) * pyfmt.ToFloat(model["inference_ms_per_query"]) / 1000.0 / 3600.0 * pyfmt.ToFloat(model["days_per_month"])
 	workloads := []any{
 		map[string]any{
 			"id":                  "retrain",
@@ -819,40 +777,40 @@ func Compute(telemetry, request map[string]any) (map[string]any, error) {
 		map[string]any{
 			"id": "quarterly_backtest",
 			"driver": fmt.Sprintf("%s scenarios x %s cohorts x %s GPU-h, spread over %s quarters",
-				anyText(model["backtest_scenarios"]), anyText(model["backtest_cohorts"]),
-				anyText(model["gpu_hours_per_backtest"]), anyText(model["backtest_quarters_per_year"])),
-			"gpu_hours_per_month": pyfmt.PyRound(backtestTotal*toFloat(model["backtest_quarters_per_year"])/12.0, 1),
+				pyfmt.Text(model["backtest_scenarios"]), pyfmt.Text(model["backtest_cohorts"]),
+				pyfmt.Text(model["gpu_hours_per_backtest"]), pyfmt.Text(model["backtest_quarters_per_year"])),
+			"gpu_hours_per_month": pyfmt.PyRound(backtestTotal*pyfmt.ToFloat(model["backtest_quarters_per_year"])/12.0, 1),
 		},
 		map[string]any{
 			"id": "embedding_refresh",
 			"driver": fmt.Sprintf("%s units x %s min x %s refreshes/month",
-				commaInt(units), anyText(model["embedding_minutes_per_unit"]), anyText(model["embedding_refreshes_per_month"])),
+				commaInt(units), pyfmt.Text(model["embedding_minutes_per_unit"]), pyfmt.Text(model["embedding_refreshes_per_month"])),
 			"gpu_hours_per_month": pyfmt.PyRound(embeddingHours, 1),
 		},
 		map[string]any{
 			"id": "inference_scoring",
 			"driver": fmt.Sprintf("%s queries/day x %s ms",
-				commaInt(toInt(model["inference_queries_per_day"])), anyText(model["inference_ms_per_query"])),
+				commaInt(pyfmt.ToInt(model["inference_queries_per_day"])), pyfmt.Text(model["inference_ms_per_query"])),
 			"gpu_hours_per_month": pyfmt.PyRound(inferenceHours, 1),
 		},
 	}
 	total := 0.0
 	for _, row := range workloads {
-		total += toFloat(anyMap(row)["gpu_hours_per_month"])
+		total += pyfmt.ToFloat(anyMap(row)["gpu_hours_per_month"])
 	}
-	available := toFloat(model["hours_per_month"]) * toFloat(model["utilisation_pct"]) / 100.0
+	available := pyfmt.ToFloat(model["hours_per_month"]) * pyfmt.ToFloat(model["utilisation_pct"]) / 100.0
 	raw := total / available
-	withHeadroom := raw * (1.0 + toFloat(model["headroom_pct"])/100.0)
-	gpus := RoundUpTo(withHeadroom, toInt(model["gpu_round_to"]))
+	withHeadroom := raw * (1.0 + pyfmt.ToFloat(model["headroom_pct"])/100.0)
+	gpus := RoundUpTo(withHeadroom, pyfmt.ToInt(model["gpu_round_to"]))
 	return map[string]any{
 		"model": map[string]any{
-			"params_billions":          toFloat(model["params_billions"]),
-			"tokens_per_retrain":       toFloat(model["tokens_per_retrain"]),
-			"flops_per_retrain":        pyfmt.PyRound(6.0*toFloat(model["params_billions"])*1e9*toFloat(model["tokens_per_retrain"]), 0),
-			"peak_tflops_per_gpu":      toFloat(model["peak_tflops"]),
-			"mfu_pct":                  toFloat(model["mfu_pct"]),
+			"params_billions":          pyfmt.ToFloat(model["params_billions"]),
+			"tokens_per_retrain":       pyfmt.ToFloat(model["tokens_per_retrain"]),
+			"flops_per_retrain":        pyfmt.PyRound(6.0*pyfmt.ToFloat(model["params_billions"])*1e9*pyfmt.ToFloat(model["tokens_per_retrain"]), 0),
+			"peak_tflops_per_gpu":      pyfmt.ToFloat(model["peak_tflops"]),
+			"mfu_pct":                  pyfmt.ToFloat(model["mfu_pct"]),
 			"gpu_hours_per_retrain":    pyfmt.PyRound(retrainHours, 1),
-			"tokens_per_retrain_human": commas(strconv.FormatFloat(toFloat(model["tokens_per_retrain"])/1e9, 'f', 0, 64)) + " B tokens",
+			"tokens_per_retrain_human": commas(strconv.FormatFloat(pyfmt.ToFloat(model["tokens_per_retrain"])/1e9, 'f', 0, 64)) + " B tokens",
 		},
 		"workloads":               workloads,
 		"gpu_hours_per_month":     pyfmt.PyRound(total, 1),
@@ -860,18 +818,18 @@ func Compute(telemetry, request map[string]any) (map[string]any, error) {
 		"hours_available_per_gpu": pyfmt.PyRound(available, 1),
 		"gpus_from_load":          pyfmt.PyRound(raw, 2),
 		"gpus_with_headroom":      pyfmt.PyRound(withHeadroom, 2),
-		"headroom_pct":            toFloat(model["headroom_pct"]),
-		"utilisation_pct":         toFloat(model["utilisation_pct"]),
+		"headroom_pct":            pyfmt.ToFloat(model["headroom_pct"]),
+		"utilisation_pct":         pyfmt.ToFloat(model["utilisation_pct"]),
 		"gpus":                    gpus,
 		"nodes":                   RoundUpTo(float64(gpus)/8.0, 1),
-		"gpu_round_to":            toInt(model["gpu_round_to"]),
+		"gpu_round_to":            pyfmt.ToInt(model["gpu_round_to"]),
 		"pod_range":               []int{PodGPUMin, PodGPUMax},
 	}, nil
 }
 
 // rateRow is the fleet-wide annual demand rate for one part family, in units.
 func rateRow(row map[string]any) float64 {
-	return toFloat(row["failures_per_unit_year"]) * toFloat(row["affinity"])
+	return pyfmt.ToFloat(row["failures_per_unit_year"]) * pyfmt.ToFloat(row["affinity"])
 }
 
 // Depots is the stocking plan per depot: demand from the installed base, the
@@ -880,48 +838,48 @@ func rateRow(row map[string]any) float64 {
 func Depots(request map[string]any) (map[string]any, error) {
 	fleet := anyMap(request["fleet"])
 	plan := anyMap(fleet["depot_assumptions"])
-	z := toFloat(plan["z_score"])
+	z := pyfmt.ToFloat(plan["z_score"])
 	families := anyList(plan["part_families"])
 	rate := 0.0
 	exposure := 0.0
 	for _, row := range families {
 		r := anyMap(row)
-		rate += toFloat(r["failures_per_unit_year"]) * toFloat(r["affinity"])
-		exposure += toFloat(r["failures_per_unit_year"]) * toFloat(r["affinity"]) * toFloat(r["unit_cost"])
+		rate += pyfmt.ToFloat(r["failures_per_unit_year"]) * pyfmt.ToFloat(r["affinity"])
+		exposure += pyfmt.ToFloat(r["failures_per_unit_year"]) * pyfmt.ToFloat(r["affinity"]) * pyfmt.ToFloat(r["unit_cost"])
 	}
 	weightedCost := 0.0
 	if rate != 0 {
 		weightedCost = exposure / rate
 	}
-	base := toInt(fleet["installed_base"])
+	base := pyfmt.ToInt(fleet["installed_base"])
 	familyRows := []any{}
 	for _, row := range families {
 		r := anyMap(row)
 		familyRows = append(familyRows, map[string]any{
-			"family":                 anyText(r["family"]),
-			"failures_per_unit_year": toFloat(r["failures_per_unit_year"]),
-			"affinity":               toFloat(r["affinity"]),
-			"unit_cost":              toFloat(r["unit_cost"]),
+			"family":                 pyfmt.Text(r["family"]),
+			"failures_per_unit_year": pyfmt.ToFloat(r["failures_per_unit_year"]),
+			"affinity":               pyfmt.ToFloat(r["affinity"]),
+			"unit_cost":              pyfmt.ToFloat(r["unit_cost"]),
 			"annual_units_fleet":     pyfmt.PyRound(float64(base)*rateRow(r), 1),
 		})
 	}
 	rows := []any{}
 	for _, item := range anyList(fleet["depots"]) {
 		depot := anyMap(item)
-		served := toInt(depot["served_units"])
-		lead := toFloat(depot["lead_time_days"])
-		factor := toFloat(orDefault(depot["demand_factor"], 1.0))
+		served := pyfmt.ToInt(depot["served_units"])
+		lead := pyfmt.ToFloat(depot["lead_time_days"])
+		factor := pyfmt.ToFloat(orDefault(depot["demand_factor"], 1.0))
 		annual := float64(served) * rate * factor
 		daily := annual / 365.0
 		sigma := math.Sqrt(math.Max(daily*lead, 0.0))
 		safety := SafetyStock(z, daily, lead)
 		point := ReorderPoint(daily, lead, safety)
-		quantity, err := EconomicOrderQuantity(annual, toFloat(plan["order_cost"]), weightedCost, toFloat(plan["holding_rate_pct"]))
+		quantity, err := EconomicOrderQuantity(annual, pyfmt.ToFloat(plan["order_cost"]), weightedCost, pyfmt.ToFloat(plan["holding_rate_pct"]))
 		if err != nil {
 			return nil, err
 		}
 		rows = append(rows, map[string]any{
-			"name":                 anyText(depot["name"]),
+			"name":                 pyfmt.Text(depot["name"]),
 			"region":               orText(depot["region"], "?"),
 			"served_units":         served,
 			"lead_time_days":       lead,
@@ -940,8 +898,8 @@ func Depots(request map[string]any) (map[string]any, error) {
 		"service_factor_z":          z,
 		"demand_rate_per_unit_year": pyfmt.PyRound(rate, 4),
 		"weighted_unit_cost":        pyfmt.PyRound(weightedCost, 2),
-		"order_cost":                toFloat(plan["order_cost"]),
-		"holding_rate_pct":          toFloat(plan["holding_rate_pct"]),
+		"order_cost":                pyfmt.ToFloat(plan["order_cost"]),
+		"holding_rate_pct":          pyfmt.ToFloat(plan["holding_rate_pct"]),
 		"part_families":             familyRows,
 		"rows":                      rows,
 	}, nil
@@ -958,7 +916,7 @@ func orText(v any, def string) string {
 	if v == nil {
 		return def
 	}
-	return anyText(v)
+	return pyfmt.Text(v)
 }
 
 // Contracts is the cohort table: expected failures, cost of a failure, the
@@ -966,42 +924,42 @@ func orText(v any, def string) string {
 func Contracts(request map[string]any) (map[string]any, error) {
 	fleet := anyMap(request["fleet"])
 	terms := anyMap(fleet["contract_assumptions"])
-	margin := toFloat(terms["margin_pct"])
-	band := toFloat(terms["monitor_band_pct"])
+	margin := pyfmt.ToFloat(terms["margin_pct"])
+	band := pyfmt.ToFloat(terms["monitor_band_pct"])
 	rows := []any{}
 	for _, item := range anyList(fleet["cohorts"]) {
 		cohort := anyMap(item)
 		failures, err := ExpectedFailuresPerYear(
-			toFloat(cohort["age_years"]), toFloat(cohort["weibull_shape"]), toFloat(cohort["weibull_scale_years"]))
+			pyfmt.ToFloat(cohort["age_years"]), pyfmt.ToFloat(cohort["weibull_shape"]), pyfmt.ToFloat(cohort["weibull_scale_years"]))
 		if err != nil {
 			return nil, err
 		}
-		labourRate := toFloat(orDefault(cohort["labour_rate_per_hour"], toFloat(terms["labour_rate_per_hour"])))
-		downtime := toFloat(orDefault(cohort["downtime_cost_per_day"], toFloat(terms["downtime_cost_per_day"])))
+		labourRate := pyfmt.ToFloat(orDefault(cohort["labour_rate_per_hour"], pyfmt.ToFloat(terms["labour_rate_per_hour"])))
+		downtime := pyfmt.ToFloat(orDefault(cohort["downtime_cost_per_day"], pyfmt.ToFloat(terms["downtime_cost_per_day"])))
 		cost, price := PremiumFor(
 			failures,
-			toFloat(cohort["parts_cost_per_failure"]),
-			toFloat(cohort["labour_hours_per_failure"]),
+			pyfmt.ToFloat(cohort["parts_cost_per_failure"]),
+			pyfmt.ToFloat(cohort["labour_hours_per_failure"]),
 			labourRate,
 			downtime,
-			toFloat(cohort["days_down_per_failure"]),
+			pyfmt.ToFloat(cohort["days_down_per_failure"]),
 			margin,
 		)
-		wtp := toFloat(cohort["willingness_to_pay_per_unit_year"])
-		units := toInt(orDefault(cohort["units"], 0))
+		wtp := pyfmt.ToFloat(cohort["willingness_to_pay_per_unit_year"])
+		units := pyfmt.ToInt(orDefault(cohort["units"], 0))
 		ratio := any(nil)
 		if wtp != 0 {
 			ratio = pyfmt.PyRound(price/wtp, 3)
 		}
 		rows = append(rows, map[string]any{
-			"id":                               anyText(cohort["id"]),
-			"age_band":                         anyText(cohort["age_band"]),
-			"duty_class":                       anyText(cohort["duty_class"]),
-			"region":                           anyText(cohort["region"]),
+			"id":                               pyfmt.Text(cohort["id"]),
+			"age_band":                         pyfmt.Text(cohort["age_band"]),
+			"duty_class":                       pyfmt.Text(cohort["duty_class"]),
+			"region":                           pyfmt.Text(cohort["region"]),
 			"units":                            units,
-			"age_years":                        toFloat(cohort["age_years"]),
-			"weibull_shape":                    toFloat(cohort["weibull_shape"]),
-			"weibull_scale_years":              toFloat(cohort["weibull_scale_years"]),
+			"age_years":                        pyfmt.ToFloat(cohort["age_years"]),
+			"weibull_shape":                    pyfmt.ToFloat(cohort["weibull_shape"]),
+			"weibull_scale_years":              pyfmt.ToFloat(cohort["weibull_scale_years"]),
 			"expected_failures_per_unit_year":  pyfmt.PyRound(failures, 4),
 			"cost_per_failure":                 pyfmt.PyRound(cost, 1),
 			"premium_per_unit_year":            pyfmt.PyRound(price, 1),
@@ -1016,15 +974,15 @@ func Contracts(request map[string]any) (map[string]any, error) {
 		counts[verdict] = 0
 	}
 	for _, row := range rows {
-		counts[anyText(anyMap(row)["verdict"])] = toInt(counts[anyText(anyMap(row)["verdict"])]) + 1
+		counts[pyfmt.Text(anyMap(row)["verdict"])] = pyfmt.ToInt(counts[pyfmt.Text(anyMap(row)["verdict"])]) + 1
 	}
 	unitsByVerdict := map[string]any{}
 	for _, verdict := range Verdicts {
 		total := 0
 		for _, row := range rows {
 			r := anyMap(row)
-			if anyText(r["verdict"]) == verdict {
-				total += toInt(r["units"])
+			if pyfmt.Text(r["verdict"]) == verdict {
+				total += pyfmt.ToInt(r["units"])
 			}
 		}
 		unitsByVerdict[verdict] = total
@@ -1032,8 +990,8 @@ func Contracts(request map[string]any) (map[string]any, error) {
 	return map[string]any{
 		"margin_pct":            margin,
 		"monitor_band_pct":      band,
-		"downtime_cost_per_day": toFloat(terms["downtime_cost_per_day"]),
-		"labour_rate_per_hour":  toFloat(terms["labour_rate_per_hour"]),
+		"downtime_cost_per_day": pyfmt.ToFloat(terms["downtime_cost_per_day"]),
+		"labour_rate_per_hour":  pyfmt.ToFloat(terms["labour_rate_per_hour"]),
 		"rows":                  rows,
 		"verdict_counts":        counts,
 		"units_by_verdict":      unitsByVerdict,
@@ -1046,7 +1004,7 @@ func tierOrder(tiers map[string]any) bool {
 	days := []int{}
 	for _, name := range []string{"hot", "warm", "cold"} {
 		if v, ok := tiers[name]; ok {
-			days = append(days, toInt(v))
+			days = append(days, pyfmt.ToInt(v))
 		}
 	}
 	if len(days) != 3 {
@@ -1069,23 +1027,23 @@ func checksOf(model map[string]any, signals []Signal) []any {
 	contractRows := anyList(model["contracts"])
 	tiers := map[string]any{}
 	for k, v := range anyMap(model["retention_tiers"]) {
-		tiers[k] = toInt(v)
+		tiers[k] = pyfmt.ToInt(v)
 	}
 	regionUnits := 0
 	for _, row := range anyList(estate["regions"]) {
-		regionUnits += toInt(anyMap(row)["units"])
+		regionUnits += pyfmt.ToInt(anyMap(row)["units"])
 	}
 	fabricFails := []string{}
 	for _, row := range anyList(fabric["checks"]) {
 		r := anyMap(row)
 		if ok, _ := r["ok"].(bool); !ok {
-			fabricFails = append(fabricFails, anyText(r["id"]))
+			fabricFails = append(fabricFails, pyfmt.Text(r["id"]))
 		}
 	}
 	sort.Strings(fabricFails)
 	verdicts := map[string]bool{}
 	for _, row := range contractRows {
-		verdicts[anyText(anyMap(row)["verdict"])] = true
+		verdicts[pyfmt.Text(anyMap(row)["verdict"])] = true
 	}
 	bands := anyList(model["retention_bands"])
 	perDomain := anyMap(ingest["per_domain"])
@@ -1098,10 +1056,10 @@ func checksOf(model map[string]any, signals []Signal) []any {
 	domainsOK := true
 	for _, name := range perDomainNames {
 		row := anyMap(perDomain[name])
-		if toInt(row["signals"]) < 2 {
+		if pyfmt.ToInt(row["signals"]) < 2 {
 			domainsOK = false
 		}
-		domainDetail = append(domainDetail, fmt.Sprintf("%s %d", name, toInt(row["signals"])))
+		domainDetail = append(domainDetail, fmt.Sprintf("%s %d", name, pyfmt.ToInt(row["signals"])))
 	}
 	retentionOK := tierOrder(tiers)
 	for _, signal := range signals {
@@ -1113,14 +1071,14 @@ func checksOf(model map[string]any, signals []Signal) []any {
 	tierDetail := []string{}
 	retentionByTier := anyMap(ingest["retention_by_tier"])
 	for _, name := range tierNames(tiers) {
-		tierDetail = append(tierDetail, fmt.Sprintf("%s %s", name, HumanBytes(toFloat(retentionByTier[name]))))
+		tierDetail = append(tierDetail, fmt.Sprintf("%s %s", name, HumanBytes(pyfmt.ToFloat(retentionByTier[name]))))
 	}
 	depotROPs := []float64{}
 	fills := []float64{}
 	for _, row := range depotRows {
 		r := anyMap(row)
-		depotROPs = append(depotROPs, toFloat(r["reorder_point"]))
-		fills = append(fills, toFloat(r["implied_fill_rate"]))
+		depotROPs = append(depotROPs, pyfmt.ToFloat(r["reorder_point"]))
+		fills = append(fills, pyfmt.ToFloat(r["implied_fill_rate"]))
 	}
 	sort.Float64s(depotROPs)
 	sort.Float64s(fills)
@@ -1128,7 +1086,7 @@ func checksOf(model map[string]any, signals []Signal) []any {
 	counts := anyMap(contractTerms["verdict_counts"])
 	verdictDetail := []string{}
 	for _, verdict := range Verdicts {
-		verdictDetail = append(verdictDetail, fmt.Sprintf("%s %d", verdict, toInt(counts[verdict])))
+		verdictDetail = append(verdictDetail, fmt.Sprintf("%s %d", verdict, pyfmt.ToInt(counts[verdict])))
 	}
 	assumptions := anyMap(model["assumptions"])
 	verify := anyMap(assumptions["verify_with"])
@@ -1142,20 +1100,20 @@ func checksOf(model map[string]any, signals []Signal) []any {
 	bom := anyMap(fabric["bom"])
 	lastNodes := 0
 	if len(stages) > 0 {
-		lastNodes = toInt(anyMap(stages[len(stages)-1])["nodes"])
+		lastNodes = pyfmt.ToInt(anyMap(stages[len(stages)-1])["nodes"])
 	}
 	return []any{
 		map[string]any{
 			"id": "estate.units",
-			"ok": regionUnits == toInt(estate["installed_base"]),
+			"ok": regionUnits == pyfmt.ToInt(estate["installed_base"]),
 			"detail": fmt.Sprintf("regions account for %s of %s units",
-				commaInt(regionUnits), commaInt(toInt(estate["installed_base"]))),
+				commaInt(regionUnits), commaInt(pyfmt.ToInt(estate["installed_base"]))),
 		},
 		map[string]any{
 			"id": "estate.countries",
-			"ok": len(anyList(estate["country_list"])) == toInt(estate["countries"]),
+			"ok": len(anyList(estate["country_list"])) == pyfmt.ToInt(estate["countries"]),
 			"detail": fmt.Sprintf("%d countries declared of %s",
-				len(anyList(estate["country_list"])), anyText(estate["countries"])),
+				len(anyList(estate["country_list"])), pyfmt.Text(estate["countries"])),
 		},
 		map[string]any{
 			"id":     "signals.resolve",
@@ -1175,28 +1133,28 @@ func checksOf(model map[string]any, signals []Signal) []any {
 		},
 		map[string]any{
 			"id": "ingest.positive",
-			"ok": toFloat(ingest["events_per_day"]) > 0 && toFloat(ingest["bytes_per_day"]) > 0,
+			"ok": pyfmt.ToFloat(ingest["events_per_day"]) > 0 && pyfmt.ToFloat(ingest["bytes_per_day"]) > 0,
 			"detail": fmt.Sprintf("%s events/day = %s/s, %s/day",
-				commaF0(toFloat(ingest["events_per_day"])), commaF0(toFloat(ingest["events_per_second"])),
-				anyText(anyMap(ingest["human"])["bytes_per_day"])),
+				commaF0(pyfmt.ToFloat(ingest["events_per_day"])), commaF0(pyfmt.ToFloat(ingest["events_per_second"])),
+				pyfmt.Text(anyMap(ingest["human"])["bytes_per_day"])),
 		},
 		map[string]any{
 			"id": "compute.positive",
-			"ok": toFloat(compute["gpu_hours_per_month"]) > 0 && toInt(compute["gpus"]) > 0,
+			"ok": pyfmt.ToFloat(compute["gpu_hours_per_month"]) > 0 && pyfmt.ToInt(compute["gpus"]) > 0,
 			"detail": fmt.Sprintf("%s GPU-h/month -> %d GPUs",
-				commaF0(toFloat(compute["gpu_hours_per_month"])), toInt(compute["gpus"])),
+				commaF0(pyfmt.ToFloat(compute["gpu_hours_per_month"])), pyfmt.ToInt(compute["gpus"])),
 		},
 		map[string]any{
 			"id": "sizing.consistent",
-			"ok": toInt(compute["gpus"]) == toInt(anyMap(model["request"])["target_gpus"]),
+			"ok": pyfmt.ToInt(compute["gpus"]) == pyfmt.ToInt(anyMap(model["request"])["target_gpus"]),
 			"detail": fmt.Sprintf("the load says %d GPUs and the request asks for %d",
-				toInt(compute["gpus"]), toInt(anyMap(model["request"])["target_gpus"])),
+				pyfmt.ToInt(compute["gpus"]), pyfmt.ToInt(anyMap(model["request"])["target_gpus"])),
 		},
 		map[string]any{
 			"id": "pod.range",
-			"ok": toInt(compute["gpus"]) >= PodGPUMin && toInt(compute["gpus"]) <= PodGPUMax,
+			"ok": pyfmt.ToInt(compute["gpus"]) >= PodGPUMin && pyfmt.ToInt(compute["gpus"]) <= PodGPUMax,
 			"detail": fmt.Sprintf("%d GPUs against the %d-%d pod range a %s-machine telematics workload justifies",
-				toInt(compute["gpus"]), PodGPUMin, PodGPUMax, commaInt(toInt(estate["installed_base"]))),
+				pyfmt.ToInt(compute["gpus"]), PodGPUMin, PodGPUMax, commaInt(pyfmt.ToInt(estate["installed_base"]))),
 		},
 		map[string]any{
 			"id": "fabric.sheet",
@@ -1206,8 +1164,8 @@ func checksOf(model map[string]any, signals []Signal) []any {
 		},
 		map[string]any{
 			"id":     "stages.cover",
-			"ok":     len(stages) > 0 && lastNodes == toInt(bom["nodes"]),
-			"detail": fmt.Sprintf("waves build %d of %d nodes", lastNodes, toInt(bom["nodes"])),
+			"ok":     len(stages) > 0 && lastNodes == pyfmt.ToInt(bom["nodes"]),
+			"detail": fmt.Sprintf("waves build %d of %d nodes", lastNodes, pyfmt.ToInt(bom["nodes"])),
 		},
 		map[string]any{
 			"id": "depot.rop_positive",
@@ -1245,7 +1203,7 @@ func allFeeds(signals []Signal) bool {
 
 func allPositiveROP(rows []any) bool {
 	for _, row := range rows {
-		if toFloat(anyMap(row)["reorder_point"]) <= 0 {
+		if pyfmt.ToFloat(anyMap(row)["reorder_point"]) <= 0 {
 			return false
 		}
 	}
@@ -1282,7 +1240,7 @@ func orEmpty(cond bool, text string) string {
 func pyDictRepr(tiers map[string]any, order []string) string {
 	parts := []string{}
 	for _, name := range order {
-		parts = append(parts, fmt.Sprintf("'%s': %d", name, toInt(tiers[name])))
+		parts = append(parts, fmt.Sprintf("'%s': %d", name, pyfmt.ToInt(tiers[name])))
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }
@@ -1300,11 +1258,11 @@ func Build(telemetryPath, requestPath, practicesPath, gatesPath, root string) (m
 	}
 	estate := anyMap(telemetry["estate"])
 	fleet := anyMap(request["fleet"])
-	if toInt(estate["installed_base"]) != toInt(fleet["installed_base"]) {
+	if pyfmt.ToInt(estate["installed_base"]) != pyfmt.ToInt(fleet["installed_base"]) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("the contract's installed base %s is not the request's %s: the volume model has two answers",
-			anyText(estate["installed_base"]), anyText(fleet["installed_base"]))}
+			pyfmt.Text(estate["installed_base"]), pyfmt.Text(fleet["installed_base"]))}
 	}
-	gpus := toInt(request["target_gpus"])
+	gpus := pyfmt.ToInt(request["target_gpus"])
 	fabric, err := design.Build(gpus, request, practicesPath, gatesPath, root)
 	if err != nil {
 		return nil, err
@@ -1328,20 +1286,20 @@ func Build(telemetryPath, requestPath, practicesPath, gatesPath, root string) (m
 	signals := telemetry["signals"].([]Signal)
 	model := map[string]any{
 		"schema":             Schema,
-		"id":                 anyText(request["id"]),
-		"title":              anyText(request["title"]),
+		"id":                 pyfmt.Text(request["id"]),
+		"title":              pyfmt.Text(request["title"]),
 		"telemetry_revision": telemetry["revision"],
 		"estate": map[string]any{
-			"installed_base":  toInt(estate["installed_base"]),
-			"countries":       toInt(estate["countries"]),
+			"installed_base":  pyfmt.ToInt(estate["installed_base"]),
+			"countries":       pyfmt.ToInt(estate["countries"]),
 			"country_list":    stringList(estate["country_list"]),
-			"connected_share": toFloat(estate["connected_share"]),
-			"part_families":   toInt(fleet["part_families"]),
+			"connected_share": pyfmt.ToFloat(estate["connected_share"]),
+			"part_families":   pyfmt.ToInt(fleet["part_families"]),
 			"depots":          depotNames(fleet),
 			"regions":         anyList(estate["regions"]),
 		},
 		"request": map[string]any{
-			"id":          anyText(request["id"]),
+			"id":          pyfmt.Text(request["id"]),
 			"target_gpus": gpus,
 			"path":        requestPath,
 		},
@@ -1357,7 +1315,7 @@ func Build(telemetryPath, requestPath, practicesPath, gatesPath, root string) (m
 			"gpus":              fabricBOM["gpu_capacity"],
 			"requested_gpus":    gpus,
 			"nodes":             fabricBOM["nodes"],
-			"accelerator_class": anyText(anyMap(request["node"])["name"]),
+			"accelerator_class": pyfmt.Text(anyMap(request["node"])["name"]),
 			"fabric":            fabricBOM,
 		},
 		"depots":         depotPlan["rows"],
@@ -1367,8 +1325,8 @@ func Build(telemetryPath, requestPath, practicesPath, gatesPath, root string) (m
 		"assumptions": map[string]any{
 			"verify_with":       orMap(fleet["verify_with"]),
 			"cadence_bytes":     anyMap(fleet["cadence_bytes"]),
-			"ping_multiplier":   toFloat(fleet["ping_multiplier"]),
-			"compression_ratio": toFloat(fleet["compression_ratio"]),
+			"ping_multiplier":   pyfmt.ToFloat(fleet["ping_multiplier"]),
+			"compression_ratio": pyfmt.ToFloat(fleet["compression_ratio"]),
 			"fabric":            assumptions,
 		},
 		"fabric":     fabric,
@@ -1392,17 +1350,17 @@ func asSignals(v any) []Signal {
 	for _, item := range anyList(v) {
 		row := anyMap(item)
 		out = append(out, Signal{
-			ID:                   anyText(row["id"]),
-			Domain:               anyText(row["domain"]),
-			Name:                 anyText(row["name"]),
-			Unit:                 anyText(row["unit"]),
-			Cadence:              anyText(row["cadence"]),
-			SamplesPerUnitPerDay: toFloat(row["samples_per_unit_per_day"]),
-			RetentionDays:        toInt(row["retention_days"]),
-			Source:               anyText(row["source"]),
+			ID:                   pyfmt.Text(row["id"]),
+			Domain:               pyfmt.Text(row["domain"]),
+			Name:                 pyfmt.Text(row["name"]),
+			Unit:                 pyfmt.Text(row["unit"]),
+			Cadence:              pyfmt.Text(row["cadence"]),
+			SamplesPerUnitPerDay: pyfmt.ToFloat(row["samples_per_unit_per_day"]),
+			RetentionDays:        pyfmt.ToInt(row["retention_days"]),
+			Source:               pyfmt.Text(row["source"]),
 			Feeds:                stringList(row["feeds"]),
-			Why:                  anyText(row["why"]),
-			Quality:              anyText(row["quality"]),
+			Why:                  pyfmt.Text(row["why"]),
+			Quality:              pyfmt.Text(row["quality"]),
 		})
 	}
 	return out
@@ -1411,7 +1369,7 @@ func asSignals(v any) []Signal {
 func depotNames(fleet map[string]any) []string {
 	names := []string{}
 	for _, row := range anyList(fleet["depots"]) {
-		names = append(names, anyText(anyMap(row)["name"]))
+		names = append(names, pyfmt.Text(anyMap(row)["name"]))
 	}
 	return names
 }
@@ -1450,7 +1408,7 @@ func totalsOf(model map[string]any, signals []Signal) map[string]any {
 	for _, row := range anyList(model["checks"]) {
 		r := anyMap(row)
 		if ok, _ := r["ok"].(bool); !ok {
-			failed = append(failed, anyText(r["id"]))
+			failed = append(failed, pyfmt.Text(r["id"]))
 		}
 	}
 	sort.Strings(failed)
@@ -1486,14 +1444,14 @@ func Summarize(model map[string]any) string {
 		fails = "none"
 	}
 	return fmt.Sprintf("%s: %d signals over %d domains -> %s events/day, %s/day, %s retained; %s GPU-h/month -> %v GPUs / %v nodes (%v leaf, %v spine, %s kW IT); %d depots, %d cohorts (sell %s / decline %s / monitor %s units); checks failed: %s",
-		anyText(model["id"]), toInt(totals["signals"]), toInt(totals["domains"]),
-		commaF0(toFloat(totals["events_per_day"])), anyText(totals["bytes_per_day_human"]),
-		anyText(totals["retention_bytes_human"]),
-		commaF0(toFloat(totals["gpu_hours_per_month"])), totals["gpus"], totals["nodes"],
-		totals["leaves"], totals["spines"], commaF0(toFloat(totals["kw_it"])),
-		toInt(totals["depots"]), toInt(totals["cohorts"]),
-		commaInt(toInt(totals["sell_units"])), commaInt(toInt(totals["decline_units"])),
-		commaInt(toInt(totals["monitor_units"])), fails)
+		pyfmt.Text(model["id"]), pyfmt.ToInt(totals["signals"]), pyfmt.ToInt(totals["domains"]),
+		commaF0(pyfmt.ToFloat(totals["events_per_day"])), pyfmt.Text(totals["bytes_per_day_human"]),
+		pyfmt.Text(totals["retention_bytes_human"]),
+		commaF0(pyfmt.ToFloat(totals["gpu_hours_per_month"])), totals["gpus"], totals["nodes"],
+		totals["leaves"], totals["spines"], commaF0(pyfmt.ToFloat(totals["kw_it"])),
+		pyfmt.ToInt(totals["depots"]), pyfmt.ToInt(totals["cohorts"]),
+		commaInt(pyfmt.ToInt(totals["sell_units"])), commaInt(pyfmt.ToInt(totals["decline_units"])),
+		commaInt(pyfmt.ToInt(totals["monitor_units"])), fails)
 }
 
 func cell(text string) string {
@@ -1509,14 +1467,14 @@ func Describe(model map[string]any) string {
 	bom := anyMap(anyMap(model["fabric"])["bom"])
 	estate := anyMap(model["estate"])
 	lines := []string{
-		fmt.Sprintf("# %s  [%s]", anyText(model["title"]), anyText(model["id"])),
+		fmt.Sprintf("# %s  [%s]", pyfmt.Text(model["title"]), pyfmt.Text(model["id"])),
 		Summarize(model),
 		"",
 		fmt.Sprintf("Estate            %s units, %d countries, %d depots",
-			commaInt(toInt(estate["installed_base"])), toInt(estate["countries"]),
+			commaInt(pyfmt.ToInt(estate["installed_base"])), pyfmt.ToInt(estate["countries"]),
 			len(anyList(estate["depots"]))),
 		fmt.Sprintf("Collect           %d signals over %d domains",
-			toInt(totals["signals"]), toInt(totals["domains"])),
+			pyfmt.ToInt(totals["signals"]), pyfmt.ToInt(totals["domains"])),
 	}
 	perDomain := anyMap(ingest["per_domain"])
 	names := []string{}
@@ -1527,42 +1485,42 @@ func Describe(model map[string]any) string {
 	for _, name := range names {
 		row := anyMap(perDomain[name])
 		lines = append(lines, fmt.Sprintf("  %-12s %3d signals  %15s events/day  %s/day",
-			name, toInt(row["signals"]), commaF0(toFloat(row["events_per_day"])),
-			HumanBytes(toFloat(row["bytes_per_day"]))))
+			name, pyfmt.ToInt(row["signals"]), commaF0(pyfmt.ToFloat(row["events_per_day"])),
+			HumanBytes(pyfmt.ToFloat(row["bytes_per_day"]))))
 	}
 	lines = append(lines,
 		fmt.Sprintf("Carry             %s/day raw, %s retained, %s/yr in the lake",
-			anyText(anyMap(ingest["human"])["bytes_per_day"]),
-			anyText(anyMap(ingest["human"])["retention_bytes"]),
-			anyText(anyMap(ingest["human"])["lake_bytes_per_year"])),
+			pyfmt.Text(anyMap(ingest["human"])["bytes_per_day"]),
+			pyfmt.Text(anyMap(ingest["human"])["retention_bytes"]),
+			pyfmt.Text(anyMap(ingest["human"])["lake_bytes_per_year"])),
 		fmt.Sprintf("Compute           %sB params, %s, MFU %s%% -> %s GPU-h per retrain",
-			gFmt(toFloat(anyMap(compute["model"])["params_billions"])),
-			anyText(anyMap(compute["model"])["tokens_per_retrain_human"]),
-			gFmt(toFloat(anyMap(compute["model"])["mfu_pct"])),
-			commaF0(toFloat(anyMap(compute["model"])["gpu_hours_per_retrain"]))),
+			gFmt(pyfmt.ToFloat(anyMap(compute["model"])["params_billions"])),
+			pyfmt.Text(anyMap(compute["model"])["tokens_per_retrain_human"]),
+			gFmt(pyfmt.ToFloat(anyMap(compute["model"])["mfu_pct"])),
+			commaF0(pyfmt.ToFloat(anyMap(compute["model"])["gpu_hours_per_retrain"]))),
 	)
 	for _, item := range anyList(compute["workloads"]) {
 		row := anyMap(item)
 		lines = append(lines, fmt.Sprintf("  %-18s %10s GPU-h/month   %s",
-			anyText(row["id"]), commaF0(toFloat(row["gpu_hours_per_month"])), anyText(row["driver"])))
+			pyfmt.Text(row["id"]), commaF0(pyfmt.ToFloat(row["gpu_hours_per_month"])), pyfmt.Text(row["driver"])))
 	}
 	lines = append(lines,
 		fmt.Sprintf("                  %s GPU-h/month / %s h per GPU (utilisation %s%%, headroom %s%%) -> %d GPUs",
-			commaF0(toFloat(compute["gpu_hours_per_month"])),
-			commaF0(toFloat(compute["hours_available_per_gpu"])),
-			gFmt(toFloat(compute["utilisation_pct"])), gFmt(toFloat(compute["headroom_pct"])),
-			toInt(compute["gpus"])),
+			commaF0(pyfmt.ToFloat(compute["gpu_hours_per_month"])),
+			commaF0(pyfmt.ToFloat(compute["hours_available_per_gpu"])),
+			gFmt(pyfmt.ToFloat(compute["utilisation_pct"])), gFmt(pyfmt.ToFloat(compute["headroom_pct"])),
+			pyfmt.ToInt(compute["gpus"])),
 		fmt.Sprintf("Pod               %v nodes x 8 GPUs, %v leaf / %v spine, %v racks at %s kW (%s), %s kW IT",
 			bom["nodes"], bom["leaves"], bom["spines"], bom["racks"],
-			gFmt(toFloat(bom["kw_per_rack"])), anyText(bom["cooling"]),
-			commaF0(toFloat(bom["kw_it"]))),
+			gFmt(pyfmt.ToFloat(bom["kw_per_rack"])), pyfmt.Text(bom["cooling"]),
+			commaF0(pyfmt.ToFloat(bom["kw_it"]))),
 	)
 	ropMin, ropMax := ropRange(model)
 	lines = append(lines,
-		fmt.Sprintf("Depots            %d: reorder points %s-%s units", toInt(totals["depots"]), commaF0(ropMin), commaF0(ropMax)),
+		fmt.Sprintf("Depots            %d: reorder points %s-%s units", pyfmt.ToInt(totals["depots"]), commaF0(ropMin), commaF0(ropMax)),
 		fmt.Sprintf("Cohorts           %d: sell %s units, decline %s, monitor %s",
-			toInt(totals["cohorts"]), commaInt(toInt(totals["sell_units"])),
-			commaInt(toInt(totals["decline_units"])), commaInt(toInt(totals["monitor_units"]))),
+			pyfmt.ToInt(totals["cohorts"]), commaInt(pyfmt.ToInt(totals["sell_units"])),
+			commaInt(pyfmt.ToInt(totals["decline_units"])), commaInt(pyfmt.ToInt(totals["monitor_units"]))),
 		"",
 	)
 	for _, item := range anyList(model["checks"]) {
@@ -1571,7 +1529,7 @@ func Describe(model map[string]any) string {
 		if ok, _ := check["ok"].(bool); !ok {
 			mark = "FAIL"
 		}
-		lines = append(lines, fmt.Sprintf("  [%s] %s: %s", mark, anyText(check["id"]), anyText(check["detail"])))
+		lines = append(lines, fmt.Sprintf("  [%s] %s: %s", mark, pyfmt.Text(check["id"]), pyfmt.Text(check["detail"])))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -1579,7 +1537,7 @@ func Describe(model map[string]any) string {
 func ropRange(model map[string]any) (float64, float64) {
 	min, max := math.Inf(1), math.Inf(-1)
 	for _, item := range anyList(model["depots"]) {
-		v := toFloat(anyMap(item)["reorder_point"])
+		v := pyfmt.ToFloat(anyMap(item)["reorder_point"])
 		if v < min {
 			min = v
 		}
@@ -1606,20 +1564,20 @@ func RenderMarkdown(model map[string]any) string {
 	request := anyMap(model["request"])
 	signals := asSignals(model["signal_index"])
 	lines := []string{
-		fmt.Sprintf("# %s", anyText(model["title"])),
+		fmt.Sprintf("# %s", pyfmt.Text(model["title"])),
 		"",
 		fmt.Sprintf("Fleet model id `%s`, telemetry contract revision %s. Generated by [`scripts/gen_docs.sh`](../scripts/gen_docs.sh) from [`config/fleet_telemetry.json`](../config/fleet_telemetry.json) and [`config/designs/%s.json`](../config/designs/%s.json); regenerate with `make gen-docs`, or read it live with `fab fleet`. **Nothing on this page is measured**: it is the arithmetic that turns 300,000 machines into a storage bill, a GPU count and a stocking plan, and every planning figure names the measurement that replaces it.",
-			anyText(model["id"]), revText(model["telemetry_revision"]), anyText(request["id"]), anyText(request["id"])),
+			pyfmt.Text(model["id"]), revText(model["telemetry_revision"]), pyfmt.Text(request["id"]), pyfmt.Text(request["id"])),
 		"",
 		fmt.Sprintf("> %s", Summarize(model)),
 		"",
 		"## The estate, and the five questions",
 		"",
 		fmt.Sprintf("%s machines in %d countries (%s, and 20 more; no Australia), served by %d parts depots: %s. %s of the base reports over the gateway.",
-			commaInt(toInt(estate["installed_base"])), toInt(estate["countries"]),
+			commaInt(pyfmt.ToInt(estate["installed_base"])), pyfmt.ToInt(estate["countries"]),
 			strings.Join(firstN(stringList(estate["country_list"]), 6), ", "),
 			len(anyList(estate["depots"])), strings.Join(stringList(estate["depots"]), ", "),
-			strconv.FormatFloat(toFloat(estate["connected_share"])*100, 'f', 0, 64)+"%"),
+			strconv.FormatFloat(pyfmt.ToFloat(estate["connected_share"])*100, 'f', 0, 64)+"%"),
 		"",
 		"| question | answered by | section |",
 		"| --- | --- | --- |",
@@ -1644,7 +1602,7 @@ func RenderMarkdown(model map[string]any) string {
 			on = "GPU"
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | %s |",
-			anyText(spec["id"]), cell(anyText(spec["decision"])), cell(anyText(spec["run_cadence"])), on))
+			pyfmt.Text(spec["id"]), cell(pyfmt.Text(spec["decision"])), cell(pyfmt.Text(spec["run_cadence"])), on))
 	}
 	lines = append(lines, "", "### Signals by domain", "")
 	perDomain := anyMap(ingest["per_domain"])
@@ -1657,8 +1615,8 @@ func RenderMarkdown(model map[string]any) string {
 		row := anyMap(perDomain[domain])
 		lines = append(lines,
 			fmt.Sprintf("**%s** - %d signals, %s events/day, %s/day.",
-				domain, toInt(row["signals"]), commaF0(toFloat(row["events_per_day"])),
-				HumanBytes(toFloat(row["bytes_per_day"]))),
+				domain, pyfmt.ToInt(row["signals"]), commaF0(pyfmt.ToFloat(row["events_per_day"])),
+				HumanBytes(pyfmt.ToFloat(row["bytes_per_day"]))),
 			"",
 			"| signal | cadence | samples/unit-day | retention d | feeds | decision |",
 			"| --- | --- | --- | --- | --- | --- |",
@@ -1684,15 +1642,15 @@ func RenderMarkdown(model map[string]any) string {
 		"",
 		"| quantity | value | derived from |",
 		"| --- | --- | --- |",
-		fmt.Sprintf("| events/day | %s | rate x population |", commaF0(toFloat(ingest["events_per_day"]))),
-		fmt.Sprintf("| sustained events/s | %s | events/day / 86,400 |", commas(strconv.FormatFloat(toFloat(ingest["events_per_second"]), 'f', 1, 64))),
-		fmt.Sprintf("| raw bytes/day | %s | **assumption** payload per cadence |", anyText(anyMap(ingest["human"])["bytes_per_day"])),
-		fmt.Sprintf("| raw bytes/year | %s | daily x 365 |", anyText(anyMap(ingest["human"])["bytes_per_year"])),
-		fmt.Sprintf("| retained raw bytes | %s | rate x payload x retention tier |", anyText(anyMap(ingest["human"])["retention_bytes"])),
+		fmt.Sprintf("| events/day | %s | rate x population |", commaF0(pyfmt.ToFloat(ingest["events_per_day"]))),
+		fmt.Sprintf("| sustained events/s | %s | events/day / 86,400 |", commas(strconv.FormatFloat(pyfmt.ToFloat(ingest["events_per_second"]), 'f', 1, 64))),
+		fmt.Sprintf("| raw bytes/day | %s | **assumption** payload per cadence |", pyfmt.Text(anyMap(ingest["human"])["bytes_per_day"])),
+		fmt.Sprintf("| raw bytes/year | %s | daily x 365 |", pyfmt.Text(anyMap(ingest["human"])["bytes_per_year"])),
+		fmt.Sprintf("| retained raw bytes | %s | rate x payload x retention tier |", pyfmt.Text(anyMap(ingest["human"])["retention_bytes"])),
 		fmt.Sprintf("| lake bytes/year | %s | **assumption** %sx compression |",
-			anyText(anyMap(ingest["human"])["lake_bytes_per_year"]),
-			gFmt(toFloat(assumptions["compression_ratio"]))),
-		fmt.Sprintf("| objects/day | %s | one per domain x cadence per hour |", commaInt(toInt(ingest["objects_per_day"]))),
+			pyfmt.Text(anyMap(ingest["human"])["lake_bytes_per_year"]),
+			gFmt(pyfmt.ToFloat(assumptions["compression_ratio"]))),
+		fmt.Sprintf("| objects/day | %s | one per domain x cadence per hour |", commaInt(pyfmt.ToInt(ingest["objects_per_day"]))),
 		"",
 		"Retention by tier, from the contract's own rule (144+/day is hot, 1-143/day is warm, under 1/day is cold): "+
 			strings.Join(tierDetailStrings(model), ", ")+".",
@@ -1701,25 +1659,25 @@ func RenderMarkdown(model map[string]any) string {
 		"",
 		"| quantity | value |",
 		"| --- | --- |",
-		fmt.Sprintf("| grain | `%s` |", anyText(store["grain"])),
-		fmt.Sprintf("| rows/day | %s |", commaF0(toFloat(store["rows_per_day"]))),
+		fmt.Sprintf("| grain | `%s` |", pyfmt.Text(store["grain"])),
+		fmt.Sprintf("| rows/day | %s |", commaF0(pyfmt.ToFloat(store["rows_per_day"]))),
 		fmt.Sprintf("| features | %d (%d signals x %d engineered expansions) |",
-			toInt(store["features"]), toInt(store["source_signals"]), toInt(store["feature_expansion"])),
-		fmt.Sprintf("| feature bytes/day | %s |", anyText(anyMap(store["human"])["bytes_per_day"])),
+			pyfmt.ToInt(store["features"]), pyfmt.ToInt(store["source_signals"]), pyfmt.ToInt(store["feature_expansion"])),
+		fmt.Sprintf("| feature bytes/day | %s |", pyfmt.Text(anyMap(store["human"])["bytes_per_day"])),
 		fmt.Sprintf("| sequence tensor | %d steps x %d channels |",
-			toInt(store["sequence_steps"]), toInt(store["sequence_features"])),
-		fmt.Sprintf("| sequence bytes, full fleet | %s |", anyText(anyMap(store["human"])["sequence_bytes_all_units"])),
+			pyfmt.ToInt(store["sequence_steps"]), pyfmt.ToInt(store["sequence_features"])),
+		fmt.Sprintf("| sequence bytes, full fleet | %s |", pyfmt.Text(anyMap(store["human"])["sequence_bytes_all_units"])),
 		"",
 		"This is a lakehouse-plus-feature-store workload, not a data-lake-for-reports workload: the open table format is chosen for time travel and schema evolution, the sequence tensor is what the survival and early-warning models read, and every feature is versioned so a backtest can be reproduced. Point-in-time correctness is the discipline that keeps the label from leaking into the feature: a backtest that reads a feature computed after the failure is not a backtest.",
 		"",
 		"## Compute it",
 		"",
 		"The GPU count is derived, not asserted. One training run costs `6 N T / (peak x MFU)` = **"+
-			commaF0(toFloat(anyMap(compute["model"])["gpu_hours_per_retrain"]))+" GPU-hours** for "+
-			gFmt(toFloat(anyMap(compute["model"])["params_billions"]))+"B parameters over "+
-			anyText(anyMap(compute["model"])["tokens_per_retrain_human"])+" at "+
-			gFmt(toFloat(anyMap(compute["model"])["mfu_pct"]))+"% of "+
-			gFmt(toFloat(anyMap(compute["model"])["peak_tflops_per_gpu"]))+" TFLOP/s peak. The rest of the estate's demand for compute is retrains, quarterly backtests, sequence-embedding refresh and scoring:",
+			commaF0(pyfmt.ToFloat(anyMap(compute["model"])["gpu_hours_per_retrain"]))+" GPU-hours** for "+
+			gFmt(pyfmt.ToFloat(anyMap(compute["model"])["params_billions"]))+"B parameters over "+
+			pyfmt.Text(anyMap(compute["model"])["tokens_per_retrain_human"])+" at "+
+			gFmt(pyfmt.ToFloat(anyMap(compute["model"])["mfu_pct"]))+"% of "+
+			gFmt(pyfmt.ToFloat(anyMap(compute["model"])["peak_tflops_per_gpu"]))+" TFLOP/s peak. The rest of the estate's demand for compute is retrains, quarterly backtests, sequence-embedding refresh and scoring:",
 		"",
 		"| workload | GPU-h/month | driver |",
 		"| --- | --- | --- |",
@@ -1727,50 +1685,50 @@ func RenderMarkdown(model map[string]any) string {
 	for _, item := range anyList(compute["workloads"]) {
 		row := anyMap(item)
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | %s |",
-			anyText(row["id"]), commaF0(toFloat(row["gpu_hours_per_month"])), cell(anyText(row["driver"]))))
+			pyfmt.Text(row["id"]), commaF0(pyfmt.ToFloat(row["gpu_hours_per_month"])), cell(pyfmt.Text(row["driver"]))))
 	}
 	lines = append(lines,
 		fmt.Sprintf("| **total** | **%s** | %s GPU-h per quarter |",
-			commaF0(toFloat(compute["gpu_hours_per_month"])),
-			commaF0(toFloat(compute["gpu_hours_per_quarter"]))),
+			commaF0(pyfmt.ToFloat(compute["gpu_hours_per_month"])),
+			commaF0(pyfmt.ToFloat(compute["gpu_hours_per_quarter"]))),
 		"",
 		fmt.Sprintf("%s GPU-h/month over %s usable hours per GPU per month (%s%% scheduler utilisation) is %s GPUs; with %s%% headroom, rounded to a node, **%d GPUs** (%d-%d is the pod range this workload justifies).",
-			commaF0(toFloat(compute["gpu_hours_per_month"])),
-			commaF0(toFloat(compute["hours_available_per_gpu"])),
-			gFmt(toFloat(compute["utilisation_pct"])),
-			gFmt(toFloat(compute["gpus_from_load"])),
-			gFmt(toFloat(compute["headroom_pct"])),
-			toInt(compute["gpus"]), PodGPUMin, PodGPUMax),
+			commaF0(pyfmt.ToFloat(compute["gpu_hours_per_month"])),
+			commaF0(pyfmt.ToFloat(compute["hours_available_per_gpu"])),
+			gFmt(pyfmt.ToFloat(compute["utilisation_pct"])),
+			gFmt(pyfmt.ToFloat(compute["gpus_from_load"])),
+			gFmt(pyfmt.ToFloat(compute["headroom_pct"])),
+			pyfmt.ToInt(compute["gpus"]), PodGPUMin, PodGPUMax),
 		"",
 		fmt.Sprintf("**The honest answer to \"what size GPU cluster\": a pod, not a fabric.** The estate's models are sequence and survival models over telemetry, not frontier-scale pretraining; %s GPU-hours a month is what the estate consumes, and %d GPUs carries it with headroom. A 9,000-GPU fabric is a different business ([*9,000-GPU GPUaaS*](dc9k-9000.md)); buying one for telematics would be buying a training fabric for an inference workload. The pod's fabric is on [`docs/%s.md`](%s.md).",
-			commaF0(toFloat(compute["gpu_hours_per_month"])), toInt(compute["gpus"]),
-			anyText(request["id"]), anyText(request["id"])),
+			commaF0(pyfmt.ToFloat(compute["gpu_hours_per_month"])), pyfmt.ToInt(compute["gpus"]),
+			pyfmt.Text(request["id"]), pyfmt.Text(request["id"])),
 		"",
 		"### The pod",
 		"",
 		"| layer | quantity | derived from |",
 		"| --- | --- | --- |",
-		fmt.Sprintf("| GPUs | %s | %v nodes x 8 |", commaInt(toInt(bom["gpu_capacity"])), bom["nodes"]),
+		fmt.Sprintf("| GPUs | %s | %v nodes x 8 |", commaInt(pyfmt.ToInt(bom["gpu_capacity"])), bom["nodes"]),
 		fmt.Sprintf("| Leaf sets | %v | ceil(nodes / %v) |", bom["leafsets"], bom["nodes_per_leafset"]),
 		fmt.Sprintf("| Leaf switches | %v | rails (%v) x leaf sets |", bom["leaves"], bom["rails"]),
 		fmt.Sprintf("| Spine switches | %v | leaves x %v / radix %v |", bom["spines"], bom["uplinks_per_leaf"], anyMap(fabric["underlay"])["spine_radix"]),
-		fmt.Sprintf("| Transceivers | %s | two ends per link |", commaInt(toInt(bom["transceivers"]))),
+		fmt.Sprintf("| Transceivers | %s | two ends per link |", commaInt(pyfmt.ToInt(bom["transceivers"]))),
 		fmt.Sprintf("| Racks | %v at %s kW | **assumption** %s kW per node, %s |",
-			bom["racks"], gFmt(toFloat(bom["kw_per_rack"])),
-			gFmt(toFloat(anyMap(assumptions["fabric"])["per_node_kw"])), anyText(bom["cooling"])),
+			bom["racks"], gFmt(pyfmt.ToFloat(bom["kw_per_rack"])),
+			gFmt(pyfmt.ToFloat(anyMap(assumptions["fabric"])["per_node_kw"])), pyfmt.Text(bom["cooling"])),
 		fmt.Sprintf("| IT / facility load | %s / %s kW | PUE (assumption) |",
-			commaF0(toFloat(bom["kw_it"])), commaF0(toFloat(bom["kw_facility"]))),
+			commaF0(pyfmt.ToFloat(bom["kw_it"])), commaF0(pyfmt.ToFloat(bom["kw_facility"]))),
 		"",
 		fmt.Sprintf("`radix.clos_plan` on the same node count reports tier %v with tier-2 capacity %s nodes: the pod is one hop, and the switch budget is not what constrains this build.",
-			view["tiers_needed"], commaInt(toInt(view["tier2_capacity"]))),
+			view["tiers_needed"], commaInt(pyfmt.ToInt(view["tier2_capacity"]))),
 		"",
 		"## Stock it",
 		"",
 		fmt.Sprintf("Demand per depot is the installed base it serves times the failure rate per part family times fitted-part affinity (**%s parts per unit-year** across %d families), so the survival model that prices a contract also sizes the shelf. Safety stock is `z x sqrt(daily x lead)` at service factor z = %s; the order quantity is the EOQ against a %s%% holding rate on a weighted unit cost of $%s.",
-			gFmt(toFloat(depots["demand_rate_per_unit_year"])), len(anyList(depots["part_families"])),
-			gFmt(toFloat(depots["service_factor_z"])),
-			gFmt(toFloat(depots["holding_rate_pct"])),
-			commaF0(toFloat(depots["weighted_unit_cost"]))),
+			gFmt(pyfmt.ToFloat(depots["demand_rate_per_unit_year"])), len(anyList(depots["part_families"])),
+			gFmt(pyfmt.ToFloat(depots["service_factor_z"])),
+			gFmt(pyfmt.ToFloat(depots["holding_rate_pct"])),
+			commaF0(pyfmt.ToFloat(depots["weighted_unit_cost"]))),
 		"",
 		"| depot | region | units served | lead d | demand units/yr | safety stock | reorder point | order qty | fill rate bought |",
 		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -1778,10 +1736,10 @@ func RenderMarkdown(model map[string]any) string {
 	for _, item := range anyList(model["depots"]) {
 		row := anyMap(item)
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | %s | %s | %s | **%s** | %s | %.3f%% |",
-			anyText(row["name"]), anyText(row["region"]), commaInt(toInt(row["served_units"])),
-			gFmt(toFloat(row["lead_time_days"])), commaF0(toFloat(row["annual_demand_units"])),
-			commaF0(toFloat(row["safety_stock_units"])), commaF0(toFloat(row["reorder_point"])),
-			commaF0(toFloat(row["order_quantity_units"])), toFloat(row["implied_fill_rate"])*100))
+			pyfmt.Text(row["name"]), pyfmt.Text(row["region"]), commaInt(pyfmt.ToInt(row["served_units"])),
+			gFmt(pyfmt.ToFloat(row["lead_time_days"])), commaF0(pyfmt.ToFloat(row["annual_demand_units"])),
+			commaF0(pyfmt.ToFloat(row["safety_stock_units"])), commaF0(pyfmt.ToFloat(row["reorder_point"])),
+			commaF0(pyfmt.ToFloat(row["order_quantity_units"])), pyfmt.ToFloat(row["implied_fill_rate"])*100))
 	}
 	lines = append(lines,
 		"",
@@ -1793,9 +1751,9 @@ func RenderMarkdown(model map[string]any) string {
 	for _, item := range anyList(depots["part_families"]) {
 		row := anyMap(item)
 		lines = append(lines, fmt.Sprintf("| %s | %s | %s | $%s | %s |",
-			cell(anyText(row["family"])), gFmt(toFloat(row["failures_per_unit_year"])),
-			gFmt(toFloat(row["affinity"])), commaF0(toFloat(row["unit_cost"])),
-			commaF0(toFloat(row["annual_units_fleet"]))))
+			cell(pyfmt.Text(row["family"])), gFmt(pyfmt.ToFloat(row["failures_per_unit_year"])),
+			gFmt(pyfmt.ToFloat(row["affinity"])), commaF0(pyfmt.ToFloat(row["unit_cost"])),
+			commaF0(pyfmt.ToFloat(row["annual_units_fleet"]))))
 	}
 	lines = append(lines,
 		"",
@@ -1804,7 +1762,7 @@ func RenderMarkdown(model map[string]any) string {
 		"## Price it",
 		"",
 		fmt.Sprintf("Each cohort is priced on its own Weibull cumulative-count `N(t) = (t/eta)^beta`, taking the failures *in the year at its age*, at its own labour rate, parts cost and downtime. The premium is exposure x cost x (1 + %s%% margin), and the verdict compares that premium with what the market pays for the cover: above it is `decline` (the profitable premium is unsellable), inside the %s%% band is `monitor` (competitive, no room), below is `sell`.",
-			gFmt(toFloat(contracts["margin_pct"])), gFmt(toFloat(contracts["monitor_band_pct"]))),
+			gFmt(pyfmt.ToFloat(contracts["margin_pct"])), gFmt(pyfmt.ToFloat(contracts["monitor_band_pct"]))),
 		"",
 		"| cohort | age band | duty | region | units | failures/unit-yr | cost/failure | premium/unit-yr | willingness to pay | premium/WTP | verdict |",
 		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -1812,21 +1770,21 @@ func RenderMarkdown(model map[string]any) string {
 	for _, item := range anyList(model["contracts"]) {
 		row := anyMap(item)
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | %s | %s | %s | $%s | **$%s** | $%s | %s | **%s** |",
-			anyText(row["id"]), anyText(row["age_band"]), anyText(row["duty_class"]),
-			anyText(row["region"]), commaInt(toInt(row["units"])),
-			gFmt(toFloat(row["expected_failures_per_unit_year"])),
-			commaF0(toFloat(row["cost_per_failure"])), commaF0(toFloat(row["premium_per_unit_year"])),
-			commaF0(toFloat(row["willingness_to_pay_per_unit_year"])),
-			gFmt(toFloat(row["premium_to_willingness"])), anyText(row["verdict"])))
+			pyfmt.Text(row["id"]), pyfmt.Text(row["age_band"]), pyfmt.Text(row["duty_class"]),
+			pyfmt.Text(row["region"]), commaInt(pyfmt.ToInt(row["units"])),
+			gFmt(pyfmt.ToFloat(row["expected_failures_per_unit_year"])),
+			commaF0(pyfmt.ToFloat(row["cost_per_failure"])), commaF0(pyfmt.ToFloat(row["premium_per_unit_year"])),
+			commaF0(pyfmt.ToFloat(row["willingness_to_pay_per_unit_year"])),
+			gFmt(pyfmt.ToFloat(row["premium_to_willingness"])), pyfmt.Text(row["verdict"])))
 	}
 	counts := anyMap(contracts["verdict_counts"])
 	units := anyMap(contracts["units_by_verdict"])
 	lines = append(lines,
 		"",
 		fmt.Sprintf("**Sell %d cohorts (%s units); decline %d (%s); monitor %d (%s).** `decline` is not a judgement about the customer: it says the premium that would make this cohort profitable is above what the cohort pays, so the offer there is a pay-per-visit agreement, a higher deductible, or a condition-based service sold on the early-warning score. `monitor` is where the loss ratio has no headroom: reprice, do not refuse.",
-			toInt(counts["sell"]), commaInt(toInt(units["sell"])),
-			toInt(counts["decline"]), commaInt(toInt(units["decline"])),
-			toInt(counts["monitor"]), commaInt(toInt(units["monitor"]))),
+			pyfmt.ToInt(counts["sell"]), commaInt(pyfmt.ToInt(units["sell"])),
+			pyfmt.ToInt(counts["decline"]), commaInt(pyfmt.ToInt(units["decline"])),
+			pyfmt.ToInt(counts["monitor"]), commaInt(pyfmt.ToInt(units["monitor"]))),
 		"",
 		"The cohort rates are inputs, and the fleet measures them: the Weibull comes from `asset.in_service_date` + `cond.dtc_active` + `maint.work_order_open`, the cost side from `maint.labour_hours` + `maint.downtime_days`, and willingness to pay from the `comm.contract_premium` distribution. A premium built on an assumed loss ratio is the thing this page exists to replace.",
 		"",
@@ -1851,7 +1809,7 @@ func RenderMarkdown(model map[string]any) string {
 		if ok, _ := check["ok"].(bool); !ok {
 			mark = "FAIL"
 		}
-		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", anyText(check["id"]), mark, cell(anyText(check["detail"]))))
+		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", pyfmt.Text(check["id"]), mark, cell(pyfmt.Text(check["detail"]))))
 	}
 	lines = append(lines,
 		"",
@@ -1866,11 +1824,11 @@ func tierDetailStrings(model map[string]any) []string {
 	retentionByTier := anyMap(anyMap(model["ingest"])["retention_by_tier"])
 	tiers := map[string]any{}
 	for k, v := range anyMap(model["retention_tiers"]) {
-		tiers[k] = toInt(v)
+		tiers[k] = pyfmt.ToInt(v)
 	}
 	out := []string{}
 	for _, name := range tierNames(tiers) {
-		out = append(out, fmt.Sprintf("**%s** %s", name, HumanBytes(toFloat(retentionByTier[name]))))
+		out = append(out, fmt.Sprintf("**%s** %s", name, HumanBytes(pyfmt.ToFloat(retentionByTier[name]))))
 	}
 	return out
 }
@@ -1890,26 +1848,26 @@ func planningRows(model, compute, depots, contracts map[string]any) [][3]string 
 		if v := verify[key]; v == nil {
 			return none
 		}
-		return anyText(verify[key])
+		return pyfmt.Text(verify[key])
 	}
 	return [][3]string{
 		{"cadence_bytes", jsonBytes(anyMap(assumptions["cadence_bytes"])), verifyText("cadence_bytes")},
-		{"ping_multiplier", gFmt(toFloat(assumptions["ping_multiplier"])), verifyText("ping_multiplier")},
-		{"compression_ratio", gFmt(toFloat(assumptions["compression_ratio"])), verifyText("compression_ratio")},
+		{"ping_multiplier", gFmt(pyfmt.ToFloat(assumptions["ping_multiplier"])), verifyText("ping_multiplier")},
+		{"compression_ratio", gFmt(pyfmt.ToFloat(assumptions["compression_ratio"])), verifyText("compression_ratio")},
 		{"model_assumptions", fmt.Sprintf("%sB params, %s, MFU %s%%",
-			gFmt(toFloat(anyMap(compute["model"])["params_billions"])),
-			anyText(anyMap(compute["model"])["tokens_per_retrain_human"]),
-			gFmt(toFloat(anyMap(compute["model"])["mfu_pct"]))), verifyText("model_assumptions")},
-		{"utilisation_pct", gFmt(toFloat(compute["utilisation_pct"])) + "%", verifyText("utilisation_pct")},
+			gFmt(pyfmt.ToFloat(anyMap(compute["model"])["params_billions"])),
+			pyfmt.Text(anyMap(compute["model"])["tokens_per_retrain_human"]),
+			gFmt(pyfmt.ToFloat(anyMap(compute["model"])["mfu_pct"]))), verifyText("model_assumptions")},
+		{"utilisation_pct", gFmt(pyfmt.ToFloat(compute["utilisation_pct"])) + "%", verifyText("utilisation_pct")},
 		{"depot_assumptions", fmt.Sprintf("z %s, $%s per order, %s%% holding",
-			gFmt(toFloat(depots["service_factor_z"])), commaF0(toFloat(depots["order_cost"])),
-			gFmt(toFloat(depots["holding_rate_pct"]))), verifyText("depot_assumptions")},
+			gFmt(pyfmt.ToFloat(depots["service_factor_z"])), commaF0(pyfmt.ToFloat(depots["order_cost"])),
+			gFmt(pyfmt.ToFloat(depots["holding_rate_pct"]))), verifyText("depot_assumptions")},
 		{"contract_assumptions", fmt.Sprintf("%s%% margin, $%s/day down, $%s/h labour",
-			gFmt(toFloat(contracts["margin_pct"])), commaF0(toFloat(contracts["downtime_cost_per_day"])),
-			gFmt(toFloat(contracts["labour_rate_per_hour"]))), verifyText("contract_assumptions")},
+			gFmt(pyfmt.ToFloat(contracts["margin_pct"])), commaF0(pyfmt.ToFloat(contracts["downtime_cost_per_day"])),
+			gFmt(pyfmt.ToFloat(contracts["labour_rate_per_hour"]))), verifyText("contract_assumptions")},
 		{"power (fabric)", fmt.Sprintf("%s kW per node, PUE %s",
-			gFmt(toFloat(anyMap(assumptions["fabric"])["per_node_kw"])),
-			gFmt(toFloat(anyMap(assumptions["fabric"])["pue"]))), verifyText("power (fabric)")},
+			gFmt(pyfmt.ToFloat(anyMap(assumptions["fabric"])["per_node_kw"])),
+			gFmt(pyfmt.ToFloat(anyMap(assumptions["fabric"])["pue"]))), verifyText("power (fabric)")},
 	}
 }
 
@@ -1922,7 +1880,7 @@ func JSONBytes(mapping map[string]any) string {
 	sort.Strings(keys)
 	parts := []string{}
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s %d B", k, toInt(mapping[k])))
+		parts = append(parts, fmt.Sprintf("%s %d B", k, pyfmt.ToInt(mapping[k])))
 	}
 	return strings.Join(parts, ", ")
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/practices"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The pack invariants ported from tests/test_amd_designs.py,
@@ -67,10 +68,10 @@ func decodeJSONFile(t *testing.T, path string) map[string]any {
 
 func TestAMDDesignsAndProfiles(t *testing.T) {
 	doc := decodeJSONFile(t, amdProfilesPath)
-	if got := anyText(doc["schema"]); got != "fade-fabric.amd-profiles.v1" {
+	if got := pyfmt.Text(doc["schema"]); got != "fade-fabric.amd-profiles.v1" {
 		t.Fatalf("schema %q is not fade-fabric.amd-profiles.v1", got)
 	}
-	if rev := toInt(doc["revision"]); rev < 1 {
+	if rev := pyfmt.ToInt(doc["revision"]); rev < 1 {
 		t.Fatalf("revision %d is not >= 1", rev)
 	}
 
@@ -84,7 +85,7 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 		if row == nil {
 			t.Fatalf("source %s is not an object", id)
 		}
-		if anyText(row["url"]) == "" || anyText(row["read"]) == "" {
+		if pyfmt.Text(row["url"]) == "" || pyfmt.Text(row["read"]) == "" {
 			t.Fatalf("source %s has no url or read date", id)
 		}
 		sourceIDs[id] = true
@@ -106,11 +107,11 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 		if row == nil {
 			t.Fatal("a profile row is not an object")
 		}
-		id := anyText(row["id"])
-		if family := anyText(row["family"]); !families[family] {
+		id := pyfmt.Text(row["id"])
+		if family := pyfmt.Text(row["family"]); !families[family] {
 			t.Fatalf("%s: family %q is not in the families list", id, family)
 		}
-		confidence := anyText(row["confidence"])
+		confidence := pyfmt.Text(row["confidence"])
 		if confidence != "stated" && confidence != "inferred" {
 			t.Fatalf("%s: confidence %q is not stated or inferred", id, confidence)
 		}
@@ -174,17 +175,17 @@ func TestAMDDesignsAndProfiles(t *testing.T) {
 			if err != nil {
 				t.Fatalf("load %s: %v", requestPath, err)
 			}
-			model, err := Build(toInt(request["target_gpus"]), request, catalogPath, gatesPath, rootDir)
+			model, err := Build(pyfmt.ToInt(request["target_gpus"]), request, catalogPath, gatesPath, rootDir)
 			if err != nil {
 				t.Fatalf("build %s: %v", requestPath, err)
 			}
-			if got, want := toInt(model["requested_gpus"]), toInt(request["target_gpus"]); got != want {
+			if got, want := pyfmt.ToInt(model["requested_gpus"]), pyfmt.ToInt(request["target_gpus"]); got != want {
 				t.Fatalf("requested_gpus %d != target_gpus %d", got, want)
 			}
 			allChecksOK(t, model)
 
 			rendered := RenderMarkdown(model)
-			id := anyText(model["id"])
+			id := pyfmt.Text(model["id"])
 			oldHeader := fmt.Sprintf(amdHeaderOld, id, id)
 			if !strings.Contains(rendered, oldHeader) {
 				t.Fatalf("%s: renderer header changed; update the amd/ rewrite", requestPath)
@@ -312,7 +313,7 @@ func TestOCIFrontendInvariants(t *testing.T) {
 		{"spines", 36},
 		{"server_links", 2250},
 	} {
-		if got := toInt(bom[tc.key]); got != tc.want {
+		if got := pyfmt.ToInt(bom[tc.key]); got != tc.want {
 			t.Fatalf("bom.%s is %d, want %d", tc.key, got, tc.want)
 		}
 	}
@@ -355,7 +356,7 @@ func TestOCIFrontendInvariants(t *testing.T) {
 		ids := stringList(row["practices"])
 		cited += len(ids)
 		if missing := stringList(row["missing"]); len(missing) > 0 {
-			t.Fatalf("layer %s cites practices that do not resolve: %s", anyText(row["id"]), strings.Join(missing, ", "))
+			t.Fatalf("layer %s cites practices that do not resolve: %s", pyfmt.Text(row["id"]), strings.Join(missing, ", "))
 		}
 	}
 	if cited == 0 {

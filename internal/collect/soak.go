@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 	"github.com/sk1nt/fade-fabric/internal/transports"
 )
@@ -53,7 +54,7 @@ func Soak(t spec.Target, minutes, sampleS int, benchName, ctlDir string, dcgmDia
 			return map[string]any{
 				"schema":     BurninSchema,
 				"status":     "skip",
-				"reason":     fmt.Sprintf("no GPU telemetry: %s", clip(reason, 160)),
+				"reason":     fmt.Sprintf("no GPU telemetry: %s", pyfmt.Clip(reason, 160)),
 				"duration_s": int(time.Since(started).Seconds()),
 				"samples":    0,
 			}
@@ -96,7 +97,7 @@ func Soak(t spec.Target, minutes, sampleS int, benchName, ctlDir string, dcgmDia
 		if temp, ok := sample["temp_c"].(float64); ok {
 			temps = append(temps, temp)
 		}
-		if soakThrottled(anyText(sample["throttle"])) {
+		if soakThrottled(pyfmt.Text(sample["throttle"])) {
 			throttleEvents++
 		}
 	}
@@ -116,7 +117,7 @@ func Soak(t spec.Target, minutes, sampleS int, benchName, ctlDir string, dcgmDia
 	if dcgmDiag {
 		if diag := soakDcgmiDiag(t, ctlDir); diag != nil {
 			diagPass = diag["pass"]
-			diagText = tailClip(anyText(diag["text"]), 2000)
+			diagText = pyfmt.Tail(pyfmt.Text(diag["text"]), 2000)
 		}
 	}
 	var bench any
@@ -233,14 +234,4 @@ func soakDcgmiDiag(t spec.Target, ctlDir string) map[string]any {
 	}
 	passed := strings.Contains(row.Text, "Pass") && !strings.Contains(row.Text, "Fail")
 	return map[string]any{"pass": passed, "text": row.Text}
-}
-
-// tailClip bounds an excerpt from the end, in characters, the way Python's
-// `text[-n:]` does.
-func tailClip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[len(r)-n:])
 }

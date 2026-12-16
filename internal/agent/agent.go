@@ -35,6 +35,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/stackup"
 	"github.com/sk1nt/fade-fabric/internal/triage"
@@ -121,11 +122,6 @@ func anyMap(v any) map[string]any {
 	return m
 }
 
-func anyText(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
 // BringupBrief is the read-only brief a MAS agent gets during a bring-up. Everything in
 // it is an artifact `fab` wrote: the stack-set ledger, the per-node phases the judge
 // read from it, the failure-domain verdicts, and the failing gates. The brief carries
@@ -149,7 +145,7 @@ func BringupBrief(runDir string) map[string]any {
 			sort.Strings(versions)
 		} else if vs, ok := m["versions"].([]any); ok {
 			for _, v := range vs {
-				versions = append(versions, anyText(v))
+				versions = append(versions, pyfmt.Text(v))
 			}
 			sort.Strings(versions)
 		}
@@ -211,7 +207,7 @@ func BringupBrief(runDir string) map[string]any {
 	brief["gates_verdict"] = gatesDoc["verdict"]
 	failing := []any{}
 	for _, row := range anyList(gatesDoc["gates"]) {
-		if anyText(anyMap(row)["verdict"]) == "fail" {
+		if pyfmt.Text(anyMap(row)["verdict"]) == "fail" {
 			failing = append(failing, anyMap(row)["id"])
 		}
 	}
@@ -247,7 +243,7 @@ func BringupBrief(runDir string) map[string]any {
 			events,
 			stackup.StackComponents,
 			stackup.OffSet(events, swTarget),
-			anyText(gatesDoc["verdict"]),
+			pyfmt.Text(gatesDoc["verdict"]),
 			stackup.DefaultStallS,
 			"",
 		)
@@ -384,7 +380,7 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 	rows := anyList(gatesDoc["gates"])
 	failing := []any{}
 	for _, row := range rows {
-		if anyText(anyMap(row)["verdict"]) != "fail" {
+		if pyfmt.Text(anyMap(row)["verdict"]) != "fail" {
 			continue
 		}
 		m := anyMap(row)
@@ -400,7 +396,7 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 	skipped := []any{}
 	for _, row := range rows {
 		m := anyMap(row)
-		if anyText(m["verdict"]) == "skip" && anyText(m["severity"]) == "block" {
+		if pyfmt.Text(m["verdict"]) == "skip" && pyfmt.Text(m["severity"]) == "block" {
 			skipped = append(skipped, m["id"])
 		}
 	}
@@ -413,7 +409,7 @@ func CompactSummary(runDir string, maxFailing int) map[string]any {
 	overlayDoc := anyMap(summary["overlay"])
 	checks := []any{}
 	for _, check := range anyList(overlayDoc["checks"]) {
-		if v := anyText(anyMap(check)["verdict"]); v == "fail" || v == "warn" {
+		if v := pyfmt.Text(anyMap(check)["verdict"]); v == "fail" || v == "warn" {
 			checks = append(checks, check)
 		}
 	}
@@ -621,12 +617,7 @@ func Ask(runDir, phase, backend, model, url, extra, systemPromptFile string, tim
 		answer = reply["content"]
 	}
 	if answer == nil {
-		text := anyText(reply["text"])
-		runes := []rune(text)
-		if len(runes) > 4000 {
-			runes = runes[:4000]
-		}
-		answer = string(runes)
+		answer = pyfmt.Clip(pyfmt.Text(reply["text"]), 4000)
 	}
 	record := map[string]any{
 		"schema":       "fade-fabric.agent.v1",

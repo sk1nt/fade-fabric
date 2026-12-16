@@ -116,7 +116,7 @@ func NcclVersion(headerText, libText string) (string, string) {
 func ComponentRows(section map[string]any) map[string]any {
 	text := map[string]string{}
 	for _, key := range SWKeys {
-		text[key] = anyText(section[key])
+		text[key] = pyfmt.Text(section[key])
 	}
 	mkRow := func(value any, source string, present any) map[string]any {
 		if s, ok := value.(string); ok && absentWords[strings.ToLower(strings.TrimSpace(s))] {
@@ -250,7 +250,7 @@ func NosVersion(nos map[string]any) string {
 		if row == nil {
 			continue
 		}
-		parts = append(parts, anyText(orAny(row["output"], row["text"])))
+		parts = append(parts, pyfmt.Text(orAny(row["output"], row["text"])))
 	}
 	blob := strings.Join(parts, "\n")
 	if strings.TrimSpace(blob) == "" {
@@ -281,7 +281,7 @@ func stateOf(rows map[string]any, component string) string {
 	if row == nil || !pyfmt.PyBool(row["present"]) {
 		return "absent"
 	}
-	v := anyText(row["version"])
+	v := pyfmt.Text(row["version"])
 	if v == "" {
 		return "present"
 	}
@@ -300,7 +300,7 @@ func StacksetRows(targets map[string]any, components []string, stackSet map[stri
 			}
 			var state string
 			if component == "nos" {
-				state = anyText(orAny(tm["nos_version"], "absent"))
+				state = pyfmt.Text(orAny(tm["nos_version"], "absent"))
 				if state == "" {
 					state = "absent"
 				}
@@ -322,10 +322,10 @@ func StacksetRows(targets map[string]any, components []string, stackSet map[stri
 		targetsMap, _ := stackSet["targets"].(map[string]any)
 		targetVersion := ""
 		if targetsMap != nil {
-			targetVersion = anyText(targetsMap[component])
+			targetVersion = pyfmt.Text(targetsMap[component])
 		}
 		skew := measured
-		window := toInt(orAny(stackSet["allowed_skew"], 1))
+		window := pyfmt.ToInt(orAny(stackSet["allowed_skew"], 1))
 		converged := measured > 0 && skew <= 1 && (targetVersion == "" || containsState(states, targetVersion))
 		versions := map[string]any{}
 		for state, names := range states {
@@ -472,7 +472,7 @@ func Checks(targets map[string]any, skew []map[string]any, missing []map[string]
 		if tm == nil || !pyfmt.PyBool(tm["is_switch"]) {
 			continue
 		}
-		switches[name] = anyText(tm["nos_version"])
+		switches[name] = pyfmt.Text(tm["nos_version"])
 	}
 	if len(switches) == 0 {
 		add("sw.nos_uniform", "skip", "no switch targets in this run")
@@ -544,7 +544,7 @@ func Checks(targets map[string]any, skew []map[string]any, missing []map[string]
 		var parts []string
 		for _, name := range sortedStringKeys(targets) {
 			tm, _ := targets[name].(map[string]any)
-			parts = append(parts, fmt.Sprintf("%s=%s", name, anyText(orAny(tm["sw_status"], ""))))
+			parts = append(parts, fmt.Sprintf("%s=%s", name, pyfmt.Text(orAny(tm["sw_status"], ""))))
 		}
 		add("sw.capability_coverage", "skip", "no target returned an sw census: "+strings.Join(parts, ", "))
 	} else if reported >= minComponents {
@@ -581,7 +581,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			"source":  map[bool]string{true: "nos.json capture", false: "not a switch"}[switch_],
 			"present": nosVer != "",
 		}
-		swStatus := anyText(section["status"])
+		swStatus := pyfmt.Text(section["status"])
 		if swStatus == "" {
 			if len(data) == 0 {
 				swStatus = "skip"
@@ -602,7 +602,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 	missing := MissingRows(targets, Components)
 	missingSet := map[string]bool{}
 	for _, row := range missing {
-		missingSet[anyText(row["component"])] = true
+		missingSet[pyfmt.Text(row["component"])] = true
 	}
 	complete := true
 	for _, req := range Required {
@@ -722,7 +722,7 @@ func Summarize(model map[string]any) string {
 				parts = append(parts, fmt.Sprintf("%s x%d", v, len(textList(versions[v]))))
 			}
 			detail = strings.Join(parts, ", ")
-			window = fmt.Sprintf(" skew %d %s-window", toInt(rm["skew"]), map[bool]string{true: "in", false: "out"}[pyfmt.PyBool(rm["in_window"])])
+			window = fmt.Sprintf(" skew %d %s-window", pyfmt.ToInt(rm["skew"]), map[bool]string{true: "in", false: "out"}[pyfmt.PyBool(rm["in_window"])])
 		}
 		lines = append(lines, fmt.Sprintf(" %s stackset %-14s %s%s", mark, pyfmt.PyStr(rm["component"]), detail, window))
 	}
@@ -757,19 +757,9 @@ func anyList(v any) []any {
 func textList(v any) []string {
 	var out []string
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
 }
 
 func orAny(vals ...any) any {
@@ -787,17 +777,6 @@ func toAny(strs []string) []any {
 		out[i] = s
 	}
 	return out
-}
-
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	default:
-		return 0
-	}
 }
 
 func sortedStringKeys[V any](m map[string]V) []string {

@@ -22,7 +22,6 @@
 package collect
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -35,6 +34,7 @@ import (
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/probe"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 	"github.com/sk1nt/fade-fabric/internal/transports"
 )
@@ -178,20 +178,20 @@ func LoadState(path, target, day, runid string) (*RunState, error) {
 	if !ok {
 		return nil, fmt.Errorf("state: %s is not an object", path)
 	}
-	s := NewRunState(anyText(root["target"]), anyText(root["day"]), anyText(root["runid"]))
-	s.UpdatedAt = anyText(root["updated_at"])
+	s := NewRunState(pyfmt.Text(root["target"]), pyfmt.Text(root["day"]), pyfmt.Text(root["runid"]))
+	s.UpdatedAt = pyfmt.Text(root["updated_at"])
 	phases, _ := root["phases"].(map[string]any)
 	for name, row := range phases {
 		ph, _ := row.(map[string]any)
 		state := PhaseState{
-			Status:     anyText(ph["status"]),
-			Verdict:    anyText(ph["verdict"]),
-			Reason:     anyText(ph["reason"]),
-			FinishedAt: anyText(ph["finished_at"]),
+			Status:     pyfmt.Text(ph["status"]),
+			Verdict:    pyfmt.Text(ph["verdict"]),
+			Reason:     pyfmt.Text(ph["reason"]),
+			FinishedAt: pyfmt.Text(ph["finished_at"]),
 			Detail:     map[string]any{},
 		}
 		for _, item := range asList(ph["artifacts"]) {
-			state.Artifacts = append(state.Artifacts, anyText(item))
+			state.Artifacts = append(state.Artifacts, pyfmt.Text(item))
 		}
 		if detail, ok := ph["detail"].(map[string]any); ok {
 			state.Detail = detail
@@ -289,15 +289,15 @@ func ParseFacts(stdout string) map[string]any {
 		start = strings.Index(text, "{")
 	}
 	if start < 0 {
-		return unparseable(clip(text, 400))
+		return unparseable(pyfmt.Clip(text, 400))
 	}
 	v, err := artifact.Decode([]byte(text[start:]))
 	if err != nil {
-		return unparseable(fmt.Sprintf("%v: %s", err, clip(text, 300)))
+		return unparseable(fmt.Sprintf("%v: %s", err, pyfmt.Clip(text, 300)))
 	}
 	obj, ok := v.(map[string]any)
 	if !ok {
-		return unparseable("the document is not an object: " + clip(text, 300))
+		return unparseable("the document is not an object: " + pyfmt.Clip(text, 300))
 	}
 	return obj
 }
@@ -391,7 +391,7 @@ func CollectTarget(t spec.Target, opts CollectOpts, subs map[string]string) *Tar
 	sections, _ := facts["sections"].(map[string]any)
 	anyOK := false
 	for _, row := range sections {
-		if r, ok := row.(map[string]any); ok && anyText(r["status"]) == "ok" {
+		if r, ok := row.(map[string]any); ok && pyfmt.Text(r["status"]) == "ok" {
 			anyOK = true
 			break
 		}
@@ -404,7 +404,7 @@ func CollectTarget(t spec.Target, opts CollectOpts, subs map[string]string) *Tar
 		}
 	}
 	if parseErr, present := facts["_parse_error"]; present {
-		reason = anyText(parseErr)
+		reason = pyfmt.Text(parseErr)
 	}
 	return &TargetResult{Target: t.Name, Facts: facts, Nos: nos, Log: log, Status: status, Reason: reason}
 }
@@ -426,12 +426,12 @@ func collectVendor(
 	commands := map[string]any{}
 	for _, key := range sortedKeys(template) {
 		entry := template[key]
-		cmd, err := spec.FillTemplate(anyText(entry["cmd"]), subs)
+		cmd, err := spec.FillTemplate(pyfmt.Text(entry["cmd"]), subs)
 		if err != nil {
 			commands[key] = map[string]any{"ok": false, "rc": nil, "text": "", "skipped": err.Error()}
 			continue
 		}
-		row := transport.Run(key, cmd, transports.RunOpts{Redact: anyText(entry["redact"]) != ""})
+		row := transport.Run(key, cmd, transports.RunOpts{Redact: pyfmt.Text(entry["redact"]) != ""})
 		*log = append(*log, row.ToDict())
 		commands[key] = map[string]any{
 			"ok": row.Ok(), "rc": row.RC, "text": row.Text, "section": entry["section"],
@@ -615,7 +615,7 @@ func ParseBench(text string) map[string]any {
 			"schema": BenchSchema, "status": "skip",
 			"reason": fmt.Sprintf(
 				"bench printed no JSON (missing binary, refused load gate, or tool gap): %s",
-				clip(head, 200),
+				pyfmt.Clip(head, 200),
 			),
 			"collectives": []any{},
 		}
@@ -720,24 +720,6 @@ func asList(v any) []any {
 	return list
 }
 
-func anyText(v any) string {
-	switch t := v.(type) {
-	case nil:
-		return ""
-	case string:
-		return t
-	case json.Number:
-		return t.String()
-	case bool:
-		if t {
-			return "true"
-		}
-		return "false"
-	default:
-		return fmt.Sprint(t)
-	}
-}
-
 func nilIfBlank(s string) any {
 	if s == "" {
 		return nil
@@ -764,14 +746,4 @@ func toolVersion(name string, args ...string) string {
 	}
 	line, _, _ := strings.Cut(string(out), "\n")
 	return strings.TrimSpace(line)
-}
-
-// clip bounds an excerpt in characters, not bytes, so a parse error quoted into an
-// artifact never cuts a multi-byte rune in half.
-func clip(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n])
 }

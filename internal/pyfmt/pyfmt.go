@@ -189,6 +189,71 @@ func PyBoolStr(b bool) string {
 	return "False"
 }
 
+// ToInt is the int() coercion every derivation applies to a parsed number:
+// int, int64, float64 and json.Number all narrow to int; anything else is 0.
+func ToInt(v any) int {
+	switch t := v.(type) {
+	case int:
+		return t
+	case int64:
+		return int(t)
+	case float64:
+		return int(t)
+	case json.Number:
+		n, _ := t.Int64()
+		return int(n)
+	}
+	return 0
+}
+
+// ToFloat is the float() coercion: the numeric types widen to float64,
+// anything else is 0.
+func ToFloat(v any) float64 {
+	switch t := v.(type) {
+	case int:
+		return float64(t)
+	case int64:
+		return float64(t)
+	case float64:
+		return t
+	case json.Number:
+		f, _ := t.Float64()
+		return f
+	}
+	return 0
+}
+
+// Text is the str() a reason string or an artifact detail needs: nil reads as
+// the empty string (not "None"), a string passes through, anything else
+// renders with PyStr.
+func Text(v any) string {
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return PyStr(v)
+}
+
+// Clip is Python's s[:n], rune-safe: at most the first n runes.
+func Clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}
+
+// Tail is Python's s[-n:], rune-safe: at most the last n runes.
+func Tail(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[len(r)-n:])
+}
+
 // IsInt reports whether v is a JSON integer (the isinstance(x, int) the gate
 // engine and the EVPN parser test for).
 func IsInt(v any) bool {

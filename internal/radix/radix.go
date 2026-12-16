@@ -345,7 +345,7 @@ func NicCensus(facts map[string]any) []map[string]any {
 		rows = append(rows, current)
 	}
 	for _, row := range rows {
-		speed := anyText(row["speed"])
+		speed := pyfmt.Text(row["speed"])
 		if isDigits(speed) {
 			n, _ := strconv.Atoi(speed)
 			if n > 0 {
@@ -461,11 +461,11 @@ func ClosPlan(design map[string]any, measuredRadix int) map[string]any {
 	if block == nil {
 		block = design
 	}
-	target := toInt(orAny(block["target_nodes"], 0))
-	leafRadix := toInt(orAny(block["leaf_radix"], measuredRadix, 0))
-	spineRadix := toInt(orAny(block["spine_radix"], leafRadix, 0))
-	superRadix := toInt(orAny(block["super_spine_radix"], max(leafRadix, spineRadix), 0))
-	oversub := toFloat(orAny(block["oversubscription"], 1))
+	target := pyfmt.ToInt(orAny(block["target_nodes"], 0))
+	leafRadix := pyfmt.ToInt(orAny(block["leaf_radix"], measuredRadix, 0))
+	spineRadix := pyfmt.ToInt(orAny(block["spine_radix"], leafRadix, 0))
+	superRadix := pyfmt.ToInt(orAny(block["super_spine_radix"], max(leafRadix, spineRadix), 0))
+	oversub := pyfmt.ToFloat(orAny(block["oversubscription"], 1))
 	options := anyList(orAny(design["radix_options"], block["radix_options"]))
 	if target == 0 {
 		return map[string]any{"status": "skip", "reason": "design file names no target_nodes: nothing to size against"}
@@ -512,8 +512,8 @@ func ClosPlan(design map[string]any, measuredRadix int) map[string]any {
 		if om == nil {
 			continue
 		}
-		optRadix := toInt(om["radix"])
-		name := anyText(om["name"])
+		optRadix := pyfmt.ToInt(om["radix"])
+		name := pyfmt.Text(om["name"])
 		if name == "" {
 			name = fmt.Sprintf("radix-%d", optRadix)
 		}
@@ -562,7 +562,7 @@ func ceilDiv(a, b int) int {
 
 // SwitchRadix is ports per switch, up/down classification, LAGs, oversubscription.
 func SwitchRadix(nos map[string]any) map[string]any {
-	rows := overlay.ParseTable(anyText(overlay.NosValue(nos, "interfaces.status")["text"]))
+	rows := overlay.ParseTable(pyfmt.Text(overlay.NosValue(nos, "interfaces.status")["text"]))
 	if len(rows) == 0 {
 		return map[string]any{"status": "skip", "reason": "no interfaces.status capture"}
 	}
@@ -633,7 +633,7 @@ func speedMbps(text string) float64 {
 
 // LldpLinks is the underlay adjacency as the switch sees it.
 func LldpLinks(nos map[string]any) []map[string]any {
-	rows := overlay.ParseTable(anyText(overlay.NosValue(nos, "underlay.lldp_neighbors")["text"]))
+	rows := overlay.ParseTable(pyfmt.Text(overlay.NosValue(nos, "underlay.lldp_neighbors")["text"]))
 	var out []map[string]any
 	for _, row := range rows {
 		local := orStr(row["LocalPort"], row["Port"], row["Interface"], "")
@@ -683,7 +683,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 	}
 	measuredRadix := 0
 	for _, sw := range switchMetrics {
-		if r := toInt(sw["radix"]) + toInt(sw["uplinks"]); r > measuredRadix {
+		if r := pyfmt.ToInt(sw["radix"]) + pyfmt.ToInt(sw["uplinks"]); r > measuredRadix {
 			measuredRadix = r
 		}
 	}
@@ -783,17 +783,17 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 		}
 	}
 	for _, sw := range switchMetrics {
-		if r := toInt(sw["radix"]); r > downlinkMax {
+		if r := pyfmt.ToInt(sw["radix"]); r > downlinkMax {
 			downlinkMax = r
 		}
-		if u := toInt(sw["uplinks"]); !hasUplink || u < uplinkMin {
+		if u := pyfmt.ToInt(sw["uplinks"]); !hasUplink || u < uplinkMin {
 			uplinkMin = u
 		}
 		hasUplink = true
-		if o := sw["oversubscription"]; o != nil && toFloat(o) != 0 {
+		if o := sw["oversubscription"]; o != nil && pyfmt.ToFloat(o) != 0 {
 			hasOversub = true
-			if toFloat(o) > oversubMax {
-				oversubMax = toFloat(o)
+			if pyfmt.ToFloat(o) > oversubMax {
+				oversubMax = pyfmt.ToFloat(o)
 			}
 		}
 	}
@@ -900,26 +900,26 @@ func Summarize(topo map[string]any) string {
 			tierLine = r
 		}
 		if clos["status"] == "ok" {
-			tierRadix := min(toInt(clos["leaf_radix"]), toInt(clos["spine_radix"]))
+			tierRadix := min(pyfmt.ToInt(clos["leaf_radix"]), pyfmt.ToInt(clos["spine_radix"]))
 			super := "not needed"
 			if pyfmt.PyBool(clos["super_spine_needed"]) {
 				super = "needed"
 			}
 			tierLine = fmt.Sprintf("%d nodes: %d tiers at radix %d (2-tier cap %d), leaves %d, spines %d, super-spine %s",
-				toInt(clos["target_nodes"]), toInt(clos["tiers_needed"]), tierRadix, toInt(clos["tier2_capacity"]),
-				toInt(clos["leaves_needed"]), toInt(clos["spines_needed"]), super)
+				pyfmt.ToInt(clos["target_nodes"]), pyfmt.ToInt(clos["tiers_needed"]), tierRadix, pyfmt.ToInt(clos["tier2_capacity"]),
+				pyfmt.ToInt(clos["leaves_needed"]), pyfmt.ToInt(clos["spines_needed"]), super)
 		}
 	}
 	return fmt.Sprintf(
 		"topo: %d nodes, %d switches, %d LLDP links | gpu vendor %s, max GPUs/root %d, min PCIe x%d gen%d | %s | %s | leaf downlinks %d, oversub %s | %s | overlay VTEPs/VNI %d, BUM fan-out %d",
-		len(anyMap(topo["nodes"])), len(anyMap(topo["switches"])), toInt(radix["link_count"]),
-		empty(strings.Join(vendors, "/"), "none"), toInt(radix["node_gpu_max_per_root_complex"]),
-		toInt(radix["node_gpu_min_pcie_width"]), toInt(radix["node_gpu_min_pcie_gen"]),
+		len(anyMap(topo["nodes"])), len(anyMap(topo["switches"])), pyfmt.ToInt(radix["link_count"]),
+		empty(strings.Join(vendors, "/"), "none"), pyfmt.ToInt(radix["node_gpu_max_per_root_complex"]),
+		pyfmt.ToInt(radix["node_gpu_min_pcie_width"]), pyfmt.ToInt(radix["node_gpu_min_pcie_gen"]),
 		// The f-string renders the raw value: an int 0 is "0", a float 0.0 is
 		// "0.0", and the artifact carries whichever the build produced. A
 		// missing key is the default 0; a present null is None, not 0.
-		links, railLine, toInt(radix["switch_downlink_max"]), pyfmt.PyRepr(oversubMax(radix)),
-		tierLine, toInt(orAny(overlayR["max_vni_vtep_radix"], 0)), toInt(orAny(overlayR["max_bum_fanout"], 0)),
+		links, railLine, pyfmt.ToInt(radix["switch_downlink_max"]), pyfmt.PyRepr(oversubMax(radix)),
+		tierLine, pyfmt.ToInt(orAny(overlayR["max_vni_vtep_radix"], 0)), pyfmt.ToInt(orAny(overlayR["max_bum_fanout"], 0)),
 	)
 }
 
@@ -970,41 +970,6 @@ func orStr(vals ...string) string {
 	return ""
 }
 
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	case string:
-		n, _ := strconv.Atoi(t)
-		return n
-	default:
-		return 0
-	}
-}
-
-func toFloat(v any) float64 {
-	switch t := v.(type) {
-	case int:
-		return float64(t)
-	case float64:
-		return t
-	default:
-		return 0
-	}
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
-}
-
 func anyList(v any) []any {
 	l, _ := v.([]any)
 	return l
@@ -1013,7 +978,7 @@ func anyList(v any) []any {
 func textList(v any) []string {
 	var out []string
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }

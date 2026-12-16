@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 )
@@ -66,7 +67,7 @@ func LoadSSoT(referencesPath string, inputPaths ...string) (SSoT, error) {
 	if refs == nil {
 		return SSoT{}, &spec.Error{Msg: fmt.Sprintf("missing file: %s", referencesPath)}
 	}
-	revision := toInt(refs["revision"])
+	revision := pyfmt.ToInt(refs["revision"])
 	inputs := map[string][]byte{}
 	for _, path := range inputPaths {
 		raw := readFile(path)
@@ -104,7 +105,7 @@ func BuildHLD(model map[string]any, s SSoT, overlay, gatesRaw, nosRaw, refsRaw m
 	var missing []string
 	for _, key := range AssumptionKeys {
 		v := assumptions[key]
-		if v == nil || anyText(v) == "" {
+		if v == nil || pyfmt.Text(v) == "" {
 			missing = append(missing, key)
 		}
 	}
@@ -113,10 +114,10 @@ func BuildHLD(model map[string]any, s SSoT, overlay, gatesRaw, nosRaw, refsRaw m
 	}
 	bom := anyMap(model["bom"])
 	underlay := anyMap(model["underlay"])
-	nodes := toInt(bom["nodes"])
-	leafRadix := toInt(underlay["leaf_radix"])
-	spineRadix := toInt(orAny(underlay["spine_radix"], leafRadix))
-	oversub := toInt(orAny(underlay["oversubscription"], 1))
+	nodes := pyfmt.ToInt(bom["nodes"])
+	leafRadix := pyfmt.ToInt(underlay["leaf_radix"])
+	spineRadix := pyfmt.ToInt(orAny(underlay["spine_radix"], leafRadix))
+	oversub := pyfmt.ToInt(orAny(underlay["oversubscription"], 1))
 	plan := radix.ClosPlan(map[string]any{
 		"underlay": map[string]any{
 			"target_nodes":     nodes,
@@ -227,7 +228,7 @@ func gateProfiles(gatesRaw map[string]any) []any {
 		if gate == nil {
 			continue
 		}
-		severityOf[anyText(gate["id"])] = anyText(gate["severity"])
+		severityOf[pyfmt.Text(gate["id"])] = pyfmt.Text(gate["severity"])
 	}
 	names := make([]string, 0, len(profiles))
 	for name := range profiles {
@@ -254,9 +255,9 @@ func gateProfiles(gatesRaw map[string]any) []any {
 func BuildLLD(model map[string]any, s SSoT, overlay, gatesRaw map[string]any) (map[string]any, error) {
 	bom := anyMap(model["bom"])
 	node := anyMap(model["node"])
-	perRack := toInt(bom["nodes_per_rack"])
-	gpus := toInt(node["gpus"])
-	nics := toInt(node["nics"])
+	perRack := pyfmt.ToInt(bom["nodes_per_rack"])
+	gpus := pyfmt.ToInt(node["gpus"])
+	nics := pyfmt.ToInt(node["nics"])
 	rackNodes := []any{}
 	for index := range perRack {
 		rackNodes = append(rackNodes, rackNode(index, gpus, nics))
@@ -267,7 +268,7 @@ func BuildLLD(model map[string]any, s SSoT, overlay, gatesRaw map[string]any) (m
 		"id":     model["id"],
 		"title":  model["title"],
 		"placement": map[string]any{
-			"racks": toInt(bom["racks"]), "nodes_per_rack": perRack,
+			"racks": pyfmt.ToInt(bom["racks"]), "nodes_per_rack": perRack,
 			"gpu_per_node": gpus, "nics_per_node": nics,
 			"rack": rackNodes,
 		},
@@ -306,9 +307,9 @@ func bdf(rack, bus, dev, fn int) string {
 
 func configSnippets(overlay map[string]any) []any {
 	rows := []any{}
-	anycast := anyText(anyMap(orAny(overlay["vxlan"], map[string]any{}))["anycast_mac"])
-	mtu := toInt(anyMap(orAny(overlay["underlay"], map[string]any{}))["mtu_min"])
-	ecmp := toInt(anyMap(orAny(overlay["underlay"], map[string]any{}))["ecmp_min"])
+	anycast := pyfmt.Text(anyMap(orAny(overlay["vxlan"], map[string]any{}))["anycast_mac"])
+	mtu := pyfmt.ToInt(anyMap(orAny(overlay["underlay"], map[string]any{}))["mtu_min"])
+	ecmp := pyfmt.ToInt(anyMap(orAny(overlay["underlay"], map[string]any{}))["ecmp_min"])
 	for _, row := range anyList(orAny(overlay["tenants"], []any{})) {
 		tenant := anyMap(row)
 		if tenant == nil {
@@ -316,10 +317,10 @@ func configSnippets(overlay map[string]any) []any {
 		}
 		vnis := []string{}
 		for _, vni := range anyList(tenant["vnis"]) {
-			vnis = append(vnis, anyText(anyMap(vni)["vni"]))
+			vnis = append(vnis, pyfmt.Text(anyMap(vni)["vni"]))
 		}
 		rows = append(rows, map[string]any{
-			"tenant": anyText(tenant["name"]), "vrf": anyText(tenant["vrf"]),
+			"tenant": pyfmt.Text(tenant["name"]), "vrf": pyfmt.Text(tenant["vrf"]),
 			"vnis": vnis, "anycast_mac": anycast, "mtu": mtu, "ecmp_min": ecmp,
 		})
 	}
@@ -356,10 +357,10 @@ func RenderHLD(doc map[string]any, timestamp string) string {
 	lines := versionHeader(doc, timestamp)
 	lines = append(lines,
 		"",
-		fmt.Sprintf("# %s - high-level design", anyText(doc["title"])),
+		fmt.Sprintf("# %s - high-level design", pyfmt.Text(doc["title"])),
 		"",
 		fmt.Sprintf("Design `%s`, %s GPUs. Top down: tiers, overlay intent, software, gates, assumptions.",
-			anyText(doc["id"]), commaInt(toInt(doc["gpus"]))),
+			pyfmt.Text(doc["id"]), commaInt(pyfmt.ToInt(doc["gpus"]))),
 		"",
 		"## Tiers and radix",
 		"",
@@ -369,15 +370,15 @@ func RenderHLD(doc map[string]any, timestamp string) string {
 	fabric := anyMap(doc["fabric"])
 	tiers := anyMap(doc["tiers"])
 	lines = append(lines,
-		fmt.Sprintf("| Nodes | %s |", commaInt(toInt(fabric["nodes"]))),
-		fmt.Sprintf("| Rails | %d |", toInt(fabric["rails"])),
-		fmt.Sprintf("| Leaf sets | %d |", toInt(fabric["leafsets"])),
-		fmt.Sprintf("| Leaf switches | %d |", toInt(fabric["leaves"])),
-		fmt.Sprintf("| Spine switches | %d |", toInt(fabric["spines"])),
-		fmt.Sprintf("| Leaf/spine radix | %d / %d |", toInt(fabric["leaf_radix"]), toInt(fabric["spine_radix"])),
-		fmt.Sprintf("| Oversubscription | %d:1 |", toInt(fabric["oversubscription"])),
+		fmt.Sprintf("| Nodes | %s |", commaInt(pyfmt.ToInt(fabric["nodes"]))),
+		fmt.Sprintf("| Rails | %d |", pyfmt.ToInt(fabric["rails"])),
+		fmt.Sprintf("| Leaf sets | %d |", pyfmt.ToInt(fabric["leafsets"])),
+		fmt.Sprintf("| Leaf switches | %d |", pyfmt.ToInt(fabric["leaves"])),
+		fmt.Sprintf("| Spine switches | %d |", pyfmt.ToInt(fabric["spines"])),
+		fmt.Sprintf("| Leaf/spine radix | %d / %d |", pyfmt.ToInt(fabric["leaf_radix"]), pyfmt.ToInt(fabric["spine_radix"])),
+		fmt.Sprintf("| Oversubscription | %d:1 |", pyfmt.ToInt(fabric["oversubscription"])),
 		fmt.Sprintf("| Tiers needed (`radix.ClosPlan`) | %v |", tiers["tiers_needed"]),
-		fmt.Sprintf("| Tier-2 capacity | %s nodes |", commaInt(toInt(tiers["tier2_capacity"]))),
+		fmt.Sprintf("| Tier-2 capacity | %s nodes |", commaInt(pyfmt.ToInt(tiers["tier2_capacity"]))),
 		"",
 	)
 	lines = append(lines, overlaySection(doc)...)
@@ -393,9 +394,9 @@ func overlaySection(doc map[string]any) []string {
 		"## Overlay and tenancy intent",
 		"",
 		fmt.Sprintf("Site `%s`: MTU >= %d, ECMP >= %d paths, PFC priority %d, DSCP %d for RoCE, anycast MAC `%s`, encap overhead %d bytes.",
-			anyText(overlay["site"]), toInt(overlay["mtu_min"]), toInt(overlay["ecmp_min"]),
-			toInt(overlay["pfc_priority"]), toInt(overlay["dscp_for_roce"]),
-			anyText(overlay["anycast_mac"]), toInt(overlay["encap_overhead"])),
+			pyfmt.Text(overlay["site"]), pyfmt.ToInt(overlay["mtu_min"]), pyfmt.ToInt(overlay["ecmp_min"]),
+			pyfmt.ToInt(overlay["pfc_priority"]), pyfmt.ToInt(overlay["dscp_for_roce"]),
+			pyfmt.Text(overlay["anycast_mac"]), pyfmt.ToInt(overlay["encap_overhead"])),
 		"",
 		"| tenant | VRF | RD | expected VTEPs | VNIs |",
 		"| --- | --- | --- | --- | --- |",
@@ -405,11 +406,11 @@ func overlaySection(doc map[string]any) []string {
 		vnis := []string{}
 		for _, vni := range anyList(tenant["vnis"]) {
 			row := anyMap(vni)
-			vnis = append(vnis, fmt.Sprintf("%s/%s", anyText(row["vni"]), anyText(row["role"])))
+			vnis = append(vnis, fmt.Sprintf("%s/%s", pyfmt.Text(row["vni"]), pyfmt.Text(row["role"])))
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | `%s` | `%s` | %d | %s |",
-			anyText(tenant["name"]), anyText(tenant["vrf"]), anyText(tenant["rd"]),
-			toInt(tenant["expected_vteps"]), strings.Join(vnis, ", ")))
+			pyfmt.Text(tenant["name"]), pyfmt.Text(tenant["vrf"]), pyfmt.Text(tenant["rd"]),
+			pyfmt.ToInt(tenant["expected_vteps"]), strings.Join(vnis, ", ")))
 	}
 	lines = append(lines, "")
 	return lines
@@ -428,7 +429,7 @@ func softwareSection(doc map[string]any) []string {
 	}
 	for _, row := range anyList(software["authorities"]) {
 		entry := anyMap(row)
-		lines = append(lines, fmt.Sprintf("| [%s](%s) | %s |", anyText(entry["title"]), anyText(entry["url"]), anyText(entry["publisher"])))
+		lines = append(lines, fmt.Sprintf("| [%s](%s) | %s |", pyfmt.Text(entry["title"]), pyfmt.Text(entry["url"]), pyfmt.Text(entry["publisher"])))
 	}
 	lines = append(lines, "")
 	return lines
@@ -444,8 +445,8 @@ func gateSection(doc map[string]any) []string {
 	for _, row := range anyList(doc["gate_profiles"]) {
 		profile := anyMap(row)
 		lines = append(lines, fmt.Sprintf("| `%s` | %d | %d | %d | %d |",
-			anyText(profile["profile"]), toInt(profile["gates"]),
-			toInt(profile["block"]), toInt(profile["warn"]), toInt(profile["degrade"])))
+			pyfmt.Text(profile["profile"]), pyfmt.ToInt(profile["gates"]),
+			pyfmt.ToInt(profile["block"]), pyfmt.ToInt(profile["warn"]), pyfmt.ToInt(profile["degrade"])))
 	}
 	lines = append(lines, "")
 	return lines
@@ -458,11 +459,11 @@ func RenderLLD(doc map[string]any, timestamp string) string {
 	placement := anyMap(doc["placement"])
 	lines = append(lines,
 		"",
-		fmt.Sprintf("# %s - low-level design", anyText(doc["title"])),
+		fmt.Sprintf("# %s - low-level design", pyfmt.Text(doc["title"])),
 		"",
 		fmt.Sprintf("Design `%s`: %d racks x %d nodes, %d GPUs and %d NICs per node. BDFs are placement arithmetic; the census replaces them.",
-			anyText(doc["id"]), toInt(placement["racks"]), toInt(placement["nodes_per_rack"]),
-			toInt(placement["gpu_per_node"]), toInt(placement["nics_per_node"])),
+			pyfmt.Text(doc["id"]), pyfmt.ToInt(placement["racks"]), pyfmt.ToInt(placement["nodes_per_rack"]),
+			pyfmt.ToInt(placement["gpu_per_node"]), pyfmt.ToInt(placement["nics_per_node"])),
 		"",
 		"## Rack 0 placement",
 		"",
@@ -477,20 +478,20 @@ func RenderLLD(doc map[string]any, timestamp string) string {
 			g := anyMap(gpuRows[gpu])
 			nic := anyMap(nicRows[gpu])
 			lines = append(lines, fmt.Sprintf("| %d | %d | `%s` | %d | %d | `%s` | %d |",
-				index, toInt(g["gpu"]), anyText(g["bdf"]), toInt(g["pcie_switch"]),
-				toInt(nic["nic"]), anyText(nic["bdf"]), toInt(nic["rail"])))
+				index, pyfmt.ToInt(g["gpu"]), pyfmt.Text(g["bdf"]), pyfmt.ToInt(g["pcie_switch"]),
+				pyfmt.ToInt(nic["nic"]), pyfmt.Text(nic["bdf"]), pyfmt.ToInt(nic["rail"])))
 		}
 	}
 	lines = append(lines, "", "## Config snippets", "")
 	for _, row := range anyList(doc["config"]) {
 		snippet := anyMap(row)
 		lines = append(lines,
-			fmt.Sprintf("### %s (`%s`)", anyText(snippet["tenant"]), anyText(snippet["vrf"])),
+			fmt.Sprintf("### %s (`%s`)", pyfmt.Text(snippet["tenant"]), pyfmt.Text(snippet["vrf"])),
 			"",
 			"```",
-			fmt.Sprintf("mtu %d", toInt(snippet["mtu"])),
-			fmt.Sprintf("anycast-gw mac %s", anyText(snippet["anycast_mac"])),
-			fmt.Sprintf("ecmp minimum-paths %d", toInt(snippet["ecmp_min"])),
+			fmt.Sprintf("mtu %d", pyfmt.ToInt(snippet["mtu"])),
+			fmt.Sprintf("anycast-gw mac %s", pyfmt.Text(snippet["anycast_mac"])),
+			fmt.Sprintf("ecmp minimum-paths %d", pyfmt.ToInt(snippet["ecmp_min"])),
 		)
 		for _, vni := range stringList(snippet["vnis"]) {
 			lines = append(lines, fmt.Sprintf("vxlan vni %s", vni))
@@ -501,7 +502,7 @@ func RenderLLD(doc map[string]any, timestamp string) string {
 	for _, row := range anyList(doc["verify"]) {
 		plan := anyMap(row)
 		lines = append(lines, fmt.Sprintf("| `%s` | `%s` | %s |",
-			anyText(plan["profile"]), anyText(plan["command"]), gateList(plan["gates"])))
+			pyfmt.Text(plan["profile"]), pyfmt.Text(plan["command"]), gateList(plan["gates"])))
 	}
 	lines = append(lines, "")
 	return strings.Join(lines, "\n")
@@ -520,7 +521,7 @@ func gateList(v any) string {
 // content hash, and the timestamp only when one was asked for.
 func versionHeader(doc map[string]any, timestamp string) []string {
 	s := anyMap(doc["ssot"])
-	line := fmt.Sprintf("<!-- %s | ssot rev %d | sha256 %s", anyText(doc["schema"]), toInt(s["revision"]), anyText(s["hash"]))
+	line := fmt.Sprintf("<!-- %s | ssot rev %d | sha256 %s", pyfmt.Text(doc["schema"]), pyfmt.ToInt(s["revision"]), pyfmt.Text(s["hash"]))
 	if timestamp != "" {
 		line += " | generated " + timestamp
 	}

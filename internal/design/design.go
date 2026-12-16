@@ -13,7 +13,6 @@
 package design
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -78,52 +77,10 @@ func anyList(v any) []any {
 	return nil
 }
 
-func toInt(v any) int {
-	switch n := v.(type) {
-	case int:
-		return n
-	case int64:
-		return int(n)
-	case float64:
-		return int(n)
-	case json.Number:
-		f, _ := n.Float64()
-		return int(f)
-	case bool:
-		if n {
-			return 1
-		}
-		return 0
-	}
-	return 0
-}
-
-func toFloat(v any) float64 {
-	switch n := v.(type) {
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	case float64:
-		return n
-	case json.Number:
-		f, _ := n.Float64()
-		return f
-	}
-	return 0
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	return pyfmt.PyStr(v)
-}
-
 func stringList(v any) []string {
 	out := []string{}
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }
@@ -173,7 +130,7 @@ func Load(path string) (map[string]any, error) {
 	if doc == nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: not an object", path)}
 	}
-	if anyText(doc["schema"]) != Schema {
+	if pyfmt.Text(doc["schema"]) != Schema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %s", path, pyfmt.PyRepr(doc["schema"]), pyfmt.PyRepr(Schema))}
 	}
 	for _, key := range []string{"id", "title", "node", "underlay", "assumptions", "rack"} {
@@ -184,7 +141,7 @@ func Load(path string) (map[string]any, error) {
 	if doc["target_gpus"] == nil {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: missing 'target_gpus'", path)}
 	}
-	if toInt(doc["target_gpus"]) <= 0 {
+	if pyfmt.ToInt(doc["target_gpus"]) <= 0 {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: target_gpus must be positive", path)}
 	}
 	node := anyMap(doc["node"])
@@ -203,7 +160,7 @@ func Load(path string) (map[string]any, error) {
 	var missing []string
 	for _, key := range AssumptionKeys {
 		v := asm[key]
-		if v == nil || anyText(v) == "" {
+		if v == nil || pyfmt.Text(v) == "" {
 			missing = append(missing, key)
 		}
 	}
@@ -222,15 +179,15 @@ func Build(gpus int, design map[string]any, practicesPath, gatesPath, root strin
 	underlay := anyMap(design["underlay"])
 	rack := anyMap(design["rack"])
 	asm := anyMap(design["assumptions"])
-	perNode := toInt(node["gpus"])
-	nics := toInt(node["nics"])
-	rails := toInt(orAny(node["rails"], nics))
-	leafRadix := toInt(underlay["leaf_radix"])
-	spineRadix := toInt(orAny(underlay["spine_radix"], leafRadix))
-	uplinkGBps := toInt(orAny(underlay["uplink_gbps"], node["nic_gbps"]))
-	downlinkGBps := toInt(orAny(underlay["downlink_gbps"], node["nic_gbps"]))
-	oversubscription := toInt(orAny(underlay["oversubscription"], 1))
-	uplinkMin := toInt(orAny(underlay["uplink_min"], 2))
+	perNode := pyfmt.ToInt(node["gpus"])
+	nics := pyfmt.ToInt(node["nics"])
+	rails := pyfmt.ToInt(orAny(node["rails"], nics))
+	leafRadix := pyfmt.ToInt(underlay["leaf_radix"])
+	spineRadix := pyfmt.ToInt(orAny(underlay["spine_radix"], leafRadix))
+	uplinkGBps := pyfmt.ToInt(orAny(underlay["uplink_gbps"], node["nic_gbps"]))
+	downlinkGBps := pyfmt.ToInt(orAny(underlay["downlink_gbps"], node["nic_gbps"]))
+	oversubscription := pyfmt.ToInt(orAny(underlay["oversubscription"], 1))
+	uplinkMin := pyfmt.ToInt(orAny(underlay["uplink_min"], 2))
 
 	nodes := ceilDiv(gpus, perNode)
 	nodesPerLeafset := leafRadix / 2
@@ -244,12 +201,12 @@ func Build(gpus int, design map[string]any, practicesPath, gatesPath, root strin
 
 	serverGBps := nodes * nics * downlinkGBps
 	uplinkGBpsTotal := uplinkLinks * uplinkGBps
-	nodesPerRack := toInt(orAny(rack["nodes_per_rack"], 1))
+	nodesPerRack := pyfmt.ToInt(orAny(rack["nodes_per_rack"], 1))
 	racks := ceilDiv(nodes, nodesPerRack)
-	perNodeKW := toFloat(asm["per_node_kw"])
+	perNodeKW := pyfmt.ToFloat(asm["per_node_kw"])
 	itKW := pyfmt.PyRound(float64(nodes)*perNodeKW, 1)
 	rackKW := pyfmt.PyRound(float64(nodesPerRack)*perNodeKW, 1)
-	facilityKW := pyfmt.PyRound(itKW*toFloat(asm["pue"]), 1)
+	facilityKW := pyfmt.PyRound(itKW*pyfmt.ToFloat(asm["pue"]), 1)
 	cooling := coolingOf(rackKW, asm)
 
 	gateView := gateViewOf(design, nodes, leafRadix, spineRadix, oversubscription)
@@ -333,10 +290,10 @@ func ceilDivFloat(a, b int) int {
 }
 
 func coolingOf(rackKW float64, asm map[string]any) string {
-	if rackKW >= toFloat(asm["dlc_threshold_kw_per_rack"]) {
+	if rackKW >= pyfmt.ToFloat(asm["dlc_threshold_kw_per_rack"]) {
 		return "dlc"
 	}
-	if rackKW <= toFloat(asm["air_ceiling_kw_per_rack"]) {
+	if rackKW <= pyfmt.ToFloat(asm["air_ceiling_kw_per_rack"]) {
 		return "air"
 	}
 	return "mixed"
@@ -372,7 +329,7 @@ func alternativesOf(design map[string]any, gpus, rails int) []any {
 	node := anyMap(design["node"])
 	rows := []map[string]any{
 		{
-			"radix":    toInt(underlay["leaf_radix"]),
+			"radix":    pyfmt.ToInt(underlay["leaf_radix"]),
 			"platform": underlay["platform"],
 			"note":     "selected",
 		},
@@ -389,13 +346,13 @@ func alternativesOf(design map[string]any, gpus, rails int) []any {
 		rows = append(rows, copy)
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
-		return toInt(rows[i]["radix"]) < toInt(rows[j]["radix"])
+		return pyfmt.ToInt(rows[i]["radix"]) < pyfmt.ToInt(rows[j]["radix"])
 	})
 	out := []any{}
 	for _, row := range rows {
-		radixSize := toInt(row["radix"])
+		radixSize := pyfmt.ToInt(row["radix"])
 		perSet := radixSize / 2
-		leafsets := ceilDivFloat(gpus, toInt(node["gpus"])*perSet)
+		leafsets := ceilDivFloat(gpus, pyfmt.ToInt(node["gpus"])*perSet)
 		leaves := rails * leafsets
 		uplinks := radixSize - perSet
 		spines := ceilDivFloat(leaves*uplinks, radixSize)
@@ -409,8 +366,8 @@ func alternativesOf(design map[string]any, gpus, rails int) []any {
 			"leaves":             leaves,
 			"spines":             spines,
 			"tier2_capacity":     capacity,
-			"tier2_gpu_capacity": capacity * toInt(node["gpus"]),
-			"fits_at_tier2":      gpus <= capacity*toInt(node["gpus"]),
+			"tier2_gpu_capacity": capacity * pyfmt.ToInt(node["gpus"]),
+			"fits_at_tier2":      gpus <= capacity*pyfmt.ToInt(node["gpus"]),
 		})
 	}
 	return out
@@ -421,12 +378,12 @@ func tenancyOf(design map[string]any) map[string]any {
 	if tenants == nil {
 		tenants = map[string]any{}
 	}
-	count := toInt(tenants["count"])
-	per := toInt(orAny(tenants["vnis_per_tenant"], 1))
-	base := toInt(orAny(tenants["vni_base"], 1010))
-	step := toInt(orAny(tenants["vni_step"], 100))
-	rtBase := toInt(orAny(tenants["rt_base"], 65000))
-	pattern := anyText(orAny(tenants["vrf_pattern"], "vrf-{tenant}"))
+	count := pyfmt.ToInt(tenants["count"])
+	per := pyfmt.ToInt(orAny(tenants["vnis_per_tenant"], 1))
+	base := pyfmt.ToInt(orAny(tenants["vni_base"], 1010))
+	step := pyfmt.ToInt(orAny(tenants["vni_step"], 100))
+	rtBase := pyfmt.ToInt(orAny(tenants["rt_base"], 65000))
+	pattern := pyfmt.Text(orAny(tenants["vrf_pattern"], "vrf-{tenant}"))
 	plan := []any{}
 	limit := count
 	if limit > 6 {
@@ -505,7 +462,7 @@ func gateIDs(path string) map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, row := range anyList(anyMap(doc)["gates"]) {
-		if id := anyText(anyMap(row)["id"]); id != "" {
+		if id := pyfmt.Text(anyMap(row)["id"]); id != "" {
 			out[id] = true
 		}
 	}
@@ -521,12 +478,12 @@ func stagesOf(design map[string]any, nodes int) []any {
 		if row == nil {
 			continue
 		}
-		waveNodes := toInt(row["nodes"])
+		waveNodes := pyfmt.ToInt(row["nodes"])
 		built += waveNodes
 		rows = append(rows, map[string]any{
 			"wave":  row["wave"],
 			"nodes": waveNodes,
-			"gpus":  waveNodes * toInt(node["gpus"]),
+			"gpus":  waveNodes * pyfmt.ToInt(node["gpus"]),
 			"built": built,
 			"goal":  row["goal"],
 		})
@@ -534,7 +491,7 @@ func stagesOf(design map[string]any, nodes int) []any {
 	rows = append(rows, map[string]any{
 		"wave":  "total",
 		"nodes": built,
-		"gpus":  built * toInt(node["gpus"]),
+		"gpus":  built * pyfmt.ToInt(node["gpus"]),
 		"built": built,
 		"goal":  fmt.Sprintf("target %d nodes", nodes),
 	})
@@ -621,26 +578,26 @@ func checksOf(model map[string]any) []any {
 	stages := anyList(model["stages"])
 	built := 0
 	if len(stages) > 0 {
-		built = toInt(anyMap(stages[len(stages)-1])["nodes"])
+		built = pyfmt.ToInt(anyMap(stages[len(stages)-1])["nodes"])
 	}
-	tier2 := toInt(view["tier2_capacity"])
-	gpus := toInt(model["requested_gpus"])
-	nodeGPUs := toInt(node["gpus"])
-	rails := toInt(bom["rails"])
-	nics := toInt(node["nics"])
-	nodes := toInt(bom["nodes"])
-	uplinksPerLeaf := toInt(bom["uplinks_per_leaf"])
-	uplinkMin := toInt(bisection["uplink_min"])
-	leafRadix := toInt(underlay["leaf_radix"])
-	transceivers := toInt(bom["transceivers"])
-	serverLinks := toInt(bom["server_links"])
-	uplinkLinks := toInt(bom["uplink_links"])
-	kwPerRack := toFloat(bom["kw_per_rack"])
-	cooling := anyText(bom["cooling"])
+	tier2 := pyfmt.ToInt(view["tier2_capacity"])
+	gpus := pyfmt.ToInt(model["requested_gpus"])
+	nodeGPUs := pyfmt.ToInt(node["gpus"])
+	rails := pyfmt.ToInt(bom["rails"])
+	nics := pyfmt.ToInt(node["nics"])
+	nodes := pyfmt.ToInt(bom["nodes"])
+	uplinksPerLeaf := pyfmt.ToInt(bom["uplinks_per_leaf"])
+	uplinkMin := pyfmt.ToInt(bisection["uplink_min"])
+	leafRadix := pyfmt.ToInt(underlay["leaf_radix"])
+	transceivers := pyfmt.ToInt(bom["transceivers"])
+	serverLinks := pyfmt.ToInt(bom["server_links"])
+	uplinkLinks := pyfmt.ToInt(bom["uplink_links"])
+	kwPerRack := pyfmt.ToFloat(bom["kw_per_rack"])
+	cooling := pyfmt.Text(bom["cooling"])
 	assumptionsOK := true
 	for _, key := range AssumptionKeys {
 		v := assumptions[key]
-		if v == nil || anyText(v) == "" {
+		if v == nil || pyfmt.Text(v) == "" {
 			assumptionsOK = false
 		}
 	}
@@ -650,9 +607,9 @@ func checksOf(model map[string]any) []any {
 			coolingOK = true
 		}
 	}
-	tenants := toInt(tenancy["tenants"])
-	vniTotal := toInt(tenancy["vni_total"])
-	vnisPer := toInt(tenancy["vnis_per_tenant"])
+	tenants := pyfmt.ToInt(tenancy["tenants"])
+	vniTotal := pyfmt.ToInt(tenancy["vni_total"])
+	vnisPer := pyfmt.ToInt(tenancy["vnis_per_tenant"])
 	return []any{
 		map[string]any{
 			"id":     "size.divides",
@@ -666,13 +623,13 @@ func checksOf(model map[string]any) []any {
 		},
 		map[string]any{
 			"id":     "tiers.two",
-			"ok":     toInt(view["tiers_needed"]) == 2,
+			"ok":     pyfmt.ToInt(view["tiers_needed"]) == 2,
 			"detail": fmt.Sprintf("tiers needed: %v", view["tiers_needed"]),
 		},
 		map[string]any{
 			"id":     "bisection.nonblocking",
 			"ok":     pyfmt.PyBool(bisection["nonblocking"]),
-			"detail": fmt.Sprintf("server side %s Gb/s against %s Gb/s of uplinks (1:%v target)", commaInt(toInt(bisection["server_gbps"])), commaInt(toInt(bisection["uplink_gbps"])), bisection["configured"]),
+			"detail": fmt.Sprintf("server side %s Gb/s against %s Gb/s of uplinks (1:%v target)", commaInt(pyfmt.ToInt(bisection["server_gbps"])), commaInt(pyfmt.ToInt(bisection["uplink_gbps"])), bisection["configured"]),
 		},
 		map[string]any{
 			"id":     "uplink.budget",
@@ -693,7 +650,7 @@ func checksOf(model map[string]any) []any {
 		map[string]any{
 			"id":     "power.assumptions",
 			"ok":     assumptionsOK,
-			"detail": fmt.Sprintf("assumed kW, replaced by %s", anyText(assumptions["verify_with"])),
+			"detail": fmt.Sprintf("assumed kW, replaced by %s", pyfmt.Text(assumptions["verify_with"])),
 		},
 		map[string]any{
 			"id":     "cooling.selected",
@@ -731,7 +688,7 @@ func totalsOf(model map[string]any) map[string]any {
 	stages := anyList(model["stages"])
 	waves := 0
 	for _, stage := range stages {
-		if anyText(anyMap(stage)["wave"]) != "total" {
+		if pyfmt.Text(anyMap(stage)["wave"]) != "total" {
 			waves++
 		}
 	}
@@ -776,7 +733,7 @@ func Summarize(model map[string]any) string {
 	var fails []string
 	for _, check := range anyList(model["checks"]) {
 		if !pyfmt.PyBool(anyMap(check)["ok"]) {
-			fails = append(fails, anyText(anyMap(check)["id"]))
+			fails = append(fails, pyfmt.Text(anyMap(check)["id"]))
 		}
 	}
 	failText := "none"
@@ -784,11 +741,11 @@ func Summarize(model map[string]any) string {
 		failText = strings.Join(fails, ", ")
 	}
 	return fmt.Sprintf("%s: %s GPUs -> %s nodes, %d leaf sets x %d rails = %d leaf switches, %d spines, %s server links, %s uplinks, %d tenants / %d VNIs, %s kW IT (%s), checks failed: %s",
-		anyText(model["id"]), commaInt(toInt(totals["requested_gpus"])), commaInt(toInt(totals["nodes"])),
-		toInt(totals["leafsets"]), toInt(bom["rails"]), toInt(totals["leaves"]), toInt(totals["spines"]),
-		commaInt(toInt(totals["server_links"])), commaInt(toInt(totals["uplink_links"])),
-		toInt(totals["tenants"]), toInt(totals["vnis"]), commaFloat(toFloat(totals["kw_it"])),
-		anyText(totals["cooling"]), failText)
+		pyfmt.Text(model["id"]), commaInt(pyfmt.ToInt(totals["requested_gpus"])), commaInt(pyfmt.ToInt(totals["nodes"])),
+		pyfmt.ToInt(totals["leafsets"]), pyfmt.ToInt(bom["rails"]), pyfmt.ToInt(totals["leaves"]), pyfmt.ToInt(totals["spines"]),
+		commaInt(pyfmt.ToInt(totals["server_links"])), commaInt(pyfmt.ToInt(totals["uplink_links"])),
+		pyfmt.ToInt(totals["tenants"]), pyfmt.ToInt(totals["vnis"]), commaFloat(pyfmt.ToFloat(totals["kw_it"])),
+		pyfmt.Text(totals["cooling"]), failText)
 }
 
 // Mesh is the leaf-spine mesh as a reader checks it: reach, links per pair,
@@ -796,9 +753,9 @@ func Summarize(model map[string]any) string {
 // radix on leaf links, so reach and links-per-pair are different numbers and
 // must never be printed as one.
 func Mesh(bom map[string]any) map[string]any {
-	leaves := toInt(bom["leaves"])
-	spines := toInt(bom["spines"])
-	uplinks := toInt(bom["uplinks_per_leaf"])
+	leaves := pyfmt.ToInt(bom["leaves"])
+	spines := pyfmt.ToInt(bom["spines"])
+	uplinks := pyfmt.ToInt(bom["uplinks_per_leaf"])
 	reach := min(spines, uplinks)
 	possible := leaves * spines
 	lit := leaves * reach
@@ -834,28 +791,28 @@ func Describe(model map[string]any) string {
 	underlay := anyMap(model["underlay"])
 	mesh := Mesh(bom)
 	lines := []string{
-		fmt.Sprintf("# %s  [%s]", anyText(model["title"]), anyText(model["id"])),
+		fmt.Sprintf("# %s  [%s]", pyfmt.Text(model["title"]), pyfmt.Text(model["id"])),
 		Summarize(model),
 		"",
 		"Bill of materials:",
-		fmt.Sprintf("  GPUs requested        %s (capacity %s)", commaInt(toInt(model["requested_gpus"])), commaInt(toInt(bom["gpu_capacity"]))),
-		fmt.Sprintf("  Nodes                 %s x %d GPUs, %d NICs at %d Gb/s", commaInt(toInt(bom["nodes"])), toInt(node["gpus"]), toInt(node["nics"]), toInt(node["nic_gbps"])),
-		fmt.Sprintf("  Leaf sets             %d x %d nodes, one rail", toInt(bom["leafsets"]), toInt(bom["nodes_per_leafset"])),
-		fmt.Sprintf("  Leaf switches         %d (%d rails)", toInt(bom["leaves"]), toInt(bom["rails"])),
-		fmt.Sprintf("  Spine switches        %d (radix %d)", toInt(bom["spines"]), toInt(underlay["spine_radix"])),
-		fmt.Sprintf("  Server links          %s", commaInt(toInt(bom["server_links"]))),
-		fmt.Sprintf("  Uplink links          %s (%d per leaf)", commaInt(toInt(bom["uplink_links"])), toInt(bom["uplinks_per_leaf"])),
+		fmt.Sprintf("  GPUs requested        %s (capacity %s)", commaInt(pyfmt.ToInt(model["requested_gpus"])), commaInt(pyfmt.ToInt(bom["gpu_capacity"]))),
+		fmt.Sprintf("  Nodes                 %s x %d GPUs, %d NICs at %d Gb/s", commaInt(pyfmt.ToInt(bom["nodes"])), pyfmt.ToInt(node["gpus"]), pyfmt.ToInt(node["nics"]), pyfmt.ToInt(node["nic_gbps"])),
+		fmt.Sprintf("  Leaf sets             %d x %d nodes, one rail", pyfmt.ToInt(bom["leafsets"]), pyfmt.ToInt(bom["nodes_per_leafset"])),
+		fmt.Sprintf("  Leaf switches         %d (%d rails)", pyfmt.ToInt(bom["leaves"]), pyfmt.ToInt(bom["rails"])),
+		fmt.Sprintf("  Spine switches        %d (radix %d)", pyfmt.ToInt(bom["spines"]), pyfmt.ToInt(underlay["spine_radix"])),
+		fmt.Sprintf("  Server links          %s", commaInt(pyfmt.ToInt(bom["server_links"]))),
+		fmt.Sprintf("  Uplink links          %s (%d per leaf)", commaInt(pyfmt.ToInt(bom["uplink_links"])), pyfmt.ToInt(bom["uplinks_per_leaf"])),
 		fmt.Sprintf("  Fabric mesh             each leaf reaches %d of %d spines (%d%% of pairs), %d link per pair, ECMP width %d",
-			toInt(mesh["reach"]), toInt(mesh["spines"]), toInt(mesh["mesh_pct"]), toInt(mesh["links_per_pair"]), toInt(mesh["uplinks_per_leaf"])),
-		fmt.Sprintf("  Transceivers          %s", commaInt(toInt(bom["transceivers"]))),
-		fmt.Sprintf("  Racks                 %d at %s kW -> %s", toInt(bom["racks"]), pyfmt.PyStr(toFloat(bom["kw_per_rack"])), anyText(bom["cooling"])),
-		fmt.Sprintf("  IT load               %s kW; facility %s kW", commaFloat(toFloat(bom["kw_it"])), commaFloat(toFloat(bom["kw_facility"]))),
+			pyfmt.ToInt(mesh["reach"]), pyfmt.ToInt(mesh["spines"]), pyfmt.ToInt(mesh["mesh_pct"]), pyfmt.ToInt(mesh["links_per_pair"]), pyfmt.ToInt(mesh["uplinks_per_leaf"])),
+		fmt.Sprintf("  Transceivers          %s", commaInt(pyfmt.ToInt(bom["transceivers"]))),
+		fmt.Sprintf("  Racks                 %d at %s kW -> %s", pyfmt.ToInt(bom["racks"]), pyfmt.PyStr(pyfmt.ToFloat(bom["kw_per_rack"])), pyfmt.Text(bom["cooling"])),
+		fmt.Sprintf("  IT load               %s kW; facility %s kW", commaFloat(pyfmt.ToFloat(bom["kw_it"])), commaFloat(pyfmt.ToFloat(bom["kw_facility"]))),
 		"",
 		"Layers:",
 	}
 	for index, layer := range anyList(model["layers"]) {
 		row := anyMap(layer)
-		lines = append(lines, fmt.Sprintf("  %d. %s  (%d practices)", index+1, anyText(row["title"]), len(stringList(row["practices"]))))
+		lines = append(lines, fmt.Sprintf("  %d. %s  (%d practices)", index+1, pyfmt.Text(row["title"]), len(stringList(row["practices"]))))
 	}
 	for _, check := range anyList(model["checks"]) {
 		row := anyMap(check)
@@ -863,7 +820,7 @@ func Describe(model map[string]any) string {
 		if !pyfmt.PyBool(row["ok"]) {
 			mark = "FAIL"
 		}
-		lines = append(lines, fmt.Sprintf("  [%s] %s: %s", mark, anyText(row["id"]), anyText(row["detail"])))
+		lines = append(lines, fmt.Sprintf("  [%s] %s: %s", mark, pyfmt.Text(row["id"]), pyfmt.Text(row["detail"])))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -874,17 +831,17 @@ func RenderMarkdown(model map[string]any) string {
 	node := anyMap(model["node"])
 	underlay := anyMap(model["underlay"])
 	view := anyMap(model["gate_view"])
-	headroomGPUs := toInt(view["tier2_capacity"]) * toInt(node["gpus"])
+	headroomGPUs := pyfmt.ToInt(view["tier2_capacity"]) * pyfmt.ToInt(node["gpus"])
 	mesh := Mesh(bom)
 	lines := []string{
-		fmt.Sprintf("# %s", anyText(model["title"])),
+		fmt.Sprintf("# %s", pyfmt.Text(model["title"])),
 		"",
 		fmt.Sprintf("Design id `%s`. Generated by "+
 			"[`scripts/gen_docs.sh`](../scripts/gen_docs.sh) from "+
 			"[`config/designs/%s.json`](../config/designs/%s.json); "+
 			"regenerate with `make gen-docs`. Nothing here is measured: it is a build "+
 			"sheet, and the last section is how each layer gets proven.",
-			anyText(model["id"]), anyText(model["id"]), anyText(model["id"])),
+			pyfmt.Text(model["id"]), pyfmt.Text(model["id"]), pyfmt.Text(model["id"])),
 		"",
 	}
 	lines = append(lines, nodeParagraph(model)...)
@@ -894,29 +851,29 @@ func RenderMarkdown(model map[string]any) string {
 		"",
 		"| layer | quantity | derived from |",
 		"| --- | --- | --- |",
-		fmt.Sprintf("| GPUs requested | %s | sale |", commaInt(toInt(model["requested_gpus"]))),
-		fmt.Sprintf("| GPU capacity built | %s | nodes x %d |", commaInt(toInt(bom["gpu_capacity"])), toInt(node["gpus"])),
-		fmt.Sprintf("| Nodes | %s | ceil(GPUs / %d) |", commaInt(toInt(bom["nodes"])), toInt(node["gpus"])),
-		fmt.Sprintf("| Leaf sets | %d | ceil(nodes / %d) |", toInt(bom["leafsets"]), toInt(bom["nodes_per_leafset"])),
-		fmt.Sprintf("| Leaf switches | %d | rails (%d) x leaf sets |", toInt(bom["leaves"]), toInt(bom["rails"])),
-		fmt.Sprintf("| Spine switches | %d | leaves x %d / radix %d |", toInt(bom["spines"]), toInt(bom["uplinks_per_leaf"]), toInt(underlay["spine_radix"])),
-		fmt.Sprintf("| Server links | %s | nodes x %d NICs |", commaInt(toInt(bom["server_links"])), toInt(node["nics"])),
-		fmt.Sprintf("| Uplink links | %s | leaves x %d |", commaInt(toInt(bom["uplink_links"])), toInt(bom["uplinks_per_leaf"])),
+		fmt.Sprintf("| GPUs requested | %s | sale |", commaInt(pyfmt.ToInt(model["requested_gpus"]))),
+		fmt.Sprintf("| GPU capacity built | %s | nodes x %d |", commaInt(pyfmt.ToInt(bom["gpu_capacity"])), pyfmt.ToInt(node["gpus"])),
+		fmt.Sprintf("| Nodes | %s | ceil(GPUs / %d) |", commaInt(pyfmt.ToInt(bom["nodes"])), pyfmt.ToInt(node["gpus"])),
+		fmt.Sprintf("| Leaf sets | %d | ceil(nodes / %d) |", pyfmt.ToInt(bom["leafsets"]), pyfmt.ToInt(bom["nodes_per_leafset"])),
+		fmt.Sprintf("| Leaf switches | %d | rails (%d) x leaf sets |", pyfmt.ToInt(bom["leaves"]), pyfmt.ToInt(bom["rails"])),
+		fmt.Sprintf("| Spine switches | %d | leaves x %d / radix %d |", pyfmt.ToInt(bom["spines"]), pyfmt.ToInt(bom["uplinks_per_leaf"]), pyfmt.ToInt(underlay["spine_radix"])),
+		fmt.Sprintf("| Server links | %s | nodes x %d NICs |", commaInt(pyfmt.ToInt(bom["server_links"])), pyfmt.ToInt(node["nics"])),
+		fmt.Sprintf("| Uplink links | %s | leaves x %d |", commaInt(pyfmt.ToInt(bom["uplink_links"])), pyfmt.ToInt(bom["uplinks_per_leaf"])),
 		fmt.Sprintf("| Leaf-spine reach | %d of %d spines per leaf (%s of %s pairs, %d%%) | %d link%s per leaf-spine pair; ECMP width %d per leaf |",
-			toInt(mesh["reach"]), toInt(mesh["spines"]), commaInt(toInt(mesh["lit_pairs"])), commaInt(toInt(mesh["possible_pairs"])), toInt(mesh["mesh_pct"]),
-			toInt(mesh["links_per_pair"]), map[bool]string{true: "s", false: ""}[toInt(mesh["links_per_pair"]) != 1], toInt(mesh["uplinks_per_leaf"])),
-		fmt.Sprintf("| Transceivers | %s | two ends per link |", commaInt(toInt(bom["transceivers"]))),
-		fmt.Sprintf("| Racks | %d | nodes / %d per rack |", toInt(bom["racks"]), toInt(bom["nodes_per_rack"])),
-		fmt.Sprintf("| IT load | %s kW | **assumption** %s kW per node |", commaF0(toFloat(bom["kw_it"])), nodeKW(model)),
-		fmt.Sprintf("| Facility load | %s kW | IT x PUE (assumption) |", commaF0(toFloat(bom["kw_facility"]))),
-		fmt.Sprintf("| Cooling | %s | %s kW/rack vs the air ceiling |", anyText(bom["cooling"]), commaF0(toFloat(bom["kw_per_rack"]))),
+			pyfmt.ToInt(mesh["reach"]), pyfmt.ToInt(mesh["spines"]), commaInt(pyfmt.ToInt(mesh["lit_pairs"])), commaInt(pyfmt.ToInt(mesh["possible_pairs"])), pyfmt.ToInt(mesh["mesh_pct"]),
+			pyfmt.ToInt(mesh["links_per_pair"]), map[bool]string{true: "s", false: ""}[pyfmt.ToInt(mesh["links_per_pair"]) != 1], pyfmt.ToInt(mesh["uplinks_per_leaf"])),
+		fmt.Sprintf("| Transceivers | %s | two ends per link |", commaInt(pyfmt.ToInt(bom["transceivers"]))),
+		fmt.Sprintf("| Racks | %d | nodes / %d per rack |", pyfmt.ToInt(bom["racks"]), pyfmt.ToInt(bom["nodes_per_rack"])),
+		fmt.Sprintf("| IT load | %s kW | **assumption** %s kW per node |", commaF0(pyfmt.ToFloat(bom["kw_it"])), nodeKW(model)),
+		fmt.Sprintf("| Facility load | %s kW | IT x PUE (assumption) |", commaF0(pyfmt.ToFloat(bom["kw_facility"]))),
+		fmt.Sprintf("| Cooling | %s | %s kW/rack vs the air ceiling |", pyfmt.Text(bom["cooling"]), commaF0(pyfmt.ToFloat(bom["kw_per_rack"]))),
 		"",
 		fmt.Sprintf("The gate view of the same fabric (`radix.clos_plan`) reports "+
 			"**%v leaf sets, %v spine switches (the arithmetic minimum: one link "+
 			"per leaf-spine pair; a production plane runs >= 2 per leaf, which is what "+
 			"`topo.uplink_min` gates) and tier-2 capacity %s nodes** at "+
 			"radix %d. %s",
-			view["leaves_needed"], view["spines_needed"], commaInt(toInt(view["tier2_capacity"])), toInt(underlay["leaf_radix"]), anyText(view["note"])),
+			view["leaves_needed"], view["spines_needed"], commaInt(pyfmt.ToInt(view["tier2_capacity"])), pyfmt.ToInt(underlay["leaf_radix"]), pyfmt.Text(view["note"])),
 		"",
 		fmt.Sprintf("The mesh is stated, not assumed: each leaf reaches %d of "+
 			"%d spines (%d%% of the possible leaf-spine pairs), "+
@@ -927,7 +884,7 @@ func RenderMarkdown(model map[string]any) string {
 			"LAG, so lit links and lit pairs are different numbers. Bisection and uplink width "+
 			"are gates, not adjectives: `topo.oversubscription`, `topo.uplink_min` and "+
 			"`topo.leaf_uplink_budget` fail the fabric when the switches report otherwise.",
-			toInt(mesh["reach"]), toInt(mesh["spines"]), toInt(mesh["mesh_pct"]), toInt(mesh["links_per_pair"]), toInt(mesh["uplinks_per_leaf"]), toInt(mesh["unlit_spines"])),
+			pyfmt.ToInt(mesh["reach"]), pyfmt.ToInt(mesh["spines"]), pyfmt.ToInt(mesh["mesh_pct"]), pyfmt.ToInt(mesh["links_per_pair"]), pyfmt.ToInt(mesh["uplinks_per_leaf"]), pyfmt.ToInt(mesh["unlit_spines"])),
 		"",
 		"## Headroom and the radix choice",
 		"",
@@ -937,9 +894,9 @@ func RenderMarkdown(model map[string]any) string {
 	for _, row := range anyList(model["alternatives"]) {
 		alt := anyMap(row)
 		lines = append(lines, fmt.Sprintf("| %d | %s | %d | %d | %d | %d | %s | %s | %s |",
-			toInt(alt["radix"]), orDash(alt["platform"]), toInt(alt["nodes_per_leafset"]),
-			toInt(alt["leafsets"]), toInt(alt["leaves"]), toInt(alt["spines"]),
-			commaInt(toInt(alt["tier2_capacity"])), commaInt(toInt(alt["tier2_gpu_capacity"])),
+			pyfmt.ToInt(alt["radix"]), orDash(alt["platform"]), pyfmt.ToInt(alt["nodes_per_leafset"]),
+			pyfmt.ToInt(alt["leafsets"]), pyfmt.ToInt(alt["leaves"]), pyfmt.ToInt(alt["spines"]),
+			commaInt(pyfmt.ToInt(alt["tier2_capacity"])), commaInt(pyfmt.ToInt(alt["tier2_gpu_capacity"])),
 			map[bool]string{true: "yes", false: "no"}[pyfmt.PyBool(alt["fits_at_tier2"])]))
 	}
 	lines = append(lines,
@@ -951,9 +908,9 @@ func RenderMarkdown(model map[string]any) string {
 			"%s The radix is not read from a datasheet: "+
 			"`topo.two_tier_capacity` and `topo.leaf_uplink_budget` fail the fabric when the "+
 			"switches report something else (see [*Sizing and limits*](sizing-limits.md)).",
-			toInt(underlay["leaf_radix"]), orAny(underlay["oversubscription"], 1),
-			commaInt(toInt(view["tier2_capacity"])), commaInt(headroomGPUs),
-			commaInt(toInt(model["requested_gpus"])), float64(headroomGPUs)/float64(toInt(model["requested_gpus"])),
+			pyfmt.ToInt(underlay["leaf_radix"]), orAny(underlay["oversubscription"], 1),
+			commaInt(pyfmt.ToInt(view["tier2_capacity"])), commaInt(headroomGPUs),
+			commaInt(pyfmt.ToInt(model["requested_gpus"])), float64(headroomGPUs)/float64(pyfmt.ToInt(model["requested_gpus"])),
 			radixSentence(model)),
 		"",
 	)
@@ -970,7 +927,7 @@ func RenderMarkdown(model map[string]any) string {
 		if !pyfmt.PyBool(row["ok"]) {
 			mark = "FAIL"
 		}
-		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", anyText(row["id"]), mark, cell(anyText(row["detail"]))))
+		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", pyfmt.Text(row["id"]), mark, cell(pyfmt.Text(row["detail"]))))
 	}
 	lines = append(lines,
 		"",
@@ -982,14 +939,14 @@ func RenderMarkdown(model map[string]any) string {
 }
 
 func nodeKW(model map[string]any) string {
-	return gFmt(toFloat(anyMap(model["assumptions"])["per_node_kw"]))
+	return gFmt(pyfmt.ToFloat(anyMap(model["assumptions"])["per_node_kw"]))
 }
 
 func layerSections(model map[string]any) []string {
 	lines := []string{}
 	for index, layer := range anyList(model["layers"]) {
 		row := anyMap(layer)
-		lines = append(lines, fmt.Sprintf("## %d. %s", index+1, anyText(row["title"])), "")
+		lines = append(lines, fmt.Sprintf("## %d. %s", index+1, pyfmt.Text(row["title"])), "")
 		for _, note := range stringList(row["notes"]) {
 			lines = append(lines, "- "+note)
 		}
@@ -1020,7 +977,7 @@ func layerSections(model map[string]any) []string {
 				lingo = lingo[:6]
 			}
 			lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | `%s` | %s |",
-				pid, anyText(view["tier"]), cell(strings.Join(lingo, ", ")), anyText(view["authority"]), gates))
+				pid, pyfmt.Text(view["tier"]), cell(strings.Join(lingo, ", ")), pyfmt.Text(view["authority"]), gates))
 		}
 		lines = append(lines, "")
 	}
@@ -1041,8 +998,8 @@ func tenantSection(model map[string]any) []string {
 		"## Tenant model",
 		"",
 		fmt.Sprintf("%d tenants, %d VNIs, VRF pattern `%s`, route targets `%s`. %s",
-			toInt(tenancy["tenants"]), toInt(tenancy["vni_total"]), anyText(tenancy["vrf_pattern"]),
-			anyText(tenancy["rt_range"]), anyText(tenancy["isolation"])),
+			pyfmt.ToInt(tenancy["tenants"]), pyfmt.ToInt(tenancy["vni_total"]), pyfmt.Text(tenancy["vrf_pattern"]),
+			pyfmt.Text(tenancy["rt_range"]), pyfmt.Text(tenancy["isolation"])),
 		"Quota classes: " + strings.Join(quota, ", ") + ". QoS classes: " + strings.Join(qos, ", ") + ".",
 		"",
 		"| tenant | VRF | VNIs | RT import:export |",
@@ -1052,10 +1009,10 @@ func tenantSection(model map[string]any) []string {
 		plan := anyMap(row)
 		vnis := []string{}
 		for _, vni := range anyList(plan["vnis"]) {
-			vnis = append(vnis, anyText(vni))
+			vnis = append(vnis, pyfmt.Text(vni))
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | `%s` | %s | `%s` |",
-			anyText(plan["tenant"]), anyText(plan["vrf"]), strings.Join(vnis, ", "), anyText(plan["rt"])))
+			pyfmt.Text(plan["tenant"]), pyfmt.Text(plan["vrf"]), strings.Join(vnis, ", "), pyfmt.Text(plan["rt"])))
 	}
 	lines = append(lines,
 		"",
@@ -1096,7 +1053,7 @@ func serviceSection(model map[string]any) []string {
 			gateText += " **MISSING: " + strings.Join(missing, ", ") + "**"
 		}
 		lines = append(lines, fmt.Sprintf("| %s | %s | %s | %s |",
-			anyText(row["title"]), cell(strings.Join(stringList(row["offers"]), "; ")), cell(anyText(row["promise"])), gateText))
+			pyfmt.Text(row["title"]), cell(strings.Join(stringList(row["offers"]), "; ")), cell(pyfmt.Text(row["promise"])), gateText))
 	}
 	lines = append(lines,
 		"",
@@ -1115,7 +1072,7 @@ func stageSection(model map[string]any) []string {
 		"",
 		fmt.Sprintf("Nobody commissions %s nodes at once. Each wave has to prove "+
 			"the layer above it",
-			commaInt(toInt(bom["nodes"]))),
+			commaInt(pyfmt.ToInt(bom["nodes"]))),
 		"before the next one is cabled, and each wave is a commissioning package (the `fab",
 		"exec` gate) with its own checklist and acceptance signature.",
 		"",
@@ -1125,8 +1082,8 @@ func stageSection(model map[string]any) []string {
 	for _, stage := range anyList(model["stages"]) {
 		row := anyMap(stage)
 		lines = append(lines, fmt.Sprintf("| %s | %s | %s | %s | %s |",
-			anyText(row["wave"]), commaInt(toInt(row["nodes"])), commaInt(toInt(row["gpus"])),
-			commaInt(toInt(row["built"])), cell(anyText(row["goal"]))))
+			pyfmt.Text(row["wave"]), commaInt(pyfmt.ToInt(row["nodes"])), commaInt(pyfmt.ToInt(row["gpus"])),
+			commaInt(pyfmt.ToInt(row["built"])), cell(pyfmt.Text(row["goal"]))))
 	}
 	lines = append(lines, "")
 	return lines
@@ -1139,7 +1096,7 @@ func opsSection(model map[string]any) []string {
 		"",
 		"The build sheet makes claims; the phases turn them into verdicts. Every claim above",
 		"maps to a gate, and the acceptance run is the commissioning gate: two witness runs, a",
-		fmt.Sprintf("%d-minute soak, and a promoted baseline.", toInt(orAny(ops["burnin_minutes"], 60))),
+		fmt.Sprintf("%d-minute soak, and a promoted baseline.", pyfmt.ToInt(orAny(ops["burnin_minutes"], 60))),
 		"",
 		"```sh",
 	}
@@ -1153,7 +1110,7 @@ func opsSection(model map[string]any) []string {
 		"```",
 		"",
 		fmt.Sprintf("Soak window: %s. Exit codes are the interface: `0` accepted,",
-			anyText(ops["soak_window"])),
+			pyfmt.Text(ops["soak_window"])),
 		"`1` incomplete (evidence missing), `2` rejected (a blocking gate failed), `3` the tool",
 		"could not run. See [*Fabric model*](fabric-models.md) for the artifact layout and",
 		"[*References*](references.md) for the authorities behind the thresholds.",
@@ -1162,8 +1119,8 @@ func opsSection(model map[string]any) []string {
 		"",
 		"```sh",
 		"fab practices",
-		fmt.Sprintf("fab design --designs config/designs/%s.json", anyText(model["id"])),
-		fmt.Sprintf("fab design --designs config/designs/%s.json --out docs/%s.md", anyText(model["id"]), anyText(model["id"])),
+		fmt.Sprintf("fab design --designs config/designs/%s.json", pyfmt.Text(model["id"])),
+		fmt.Sprintf("fab design --designs config/designs/%s.json --out docs/%s.md", pyfmt.Text(model["id"]), pyfmt.Text(model["id"])),
 		"```",
 		"",
 	)
@@ -1180,12 +1137,12 @@ func assumptionSection(model map[string]any) []string {
 		"",
 		fmt.Sprintf("- power per node **%s kW**, replaced by `%s` from "+
 			"`probes/facts.sh`;",
-			gFmt(toFloat(asm["per_node_kw"])), anyText(asm["verify_with"])),
+			gFmt(pyfmt.ToFloat(asm["per_node_kw"])), pyfmt.Text(asm["verify_with"])),
 		fmt.Sprintf("- air-cooling ceiling **%s kW per rack** and DLC "+
 			"threshold **%s kW**;",
-			gFmt(toFloat(asm["air_ceiling_kw_per_rack"])), gFmt(toFloat(asm["dlc_threshold_kw_per_rack"]))),
-		fmt.Sprintf("- PUE **%s**, which is a facility property, not a fabric one;", gFmt(toFloat(asm["pue"]))),
-		"- " + anyText(asm["note"]),
+			gFmt(pyfmt.ToFloat(asm["air_ceiling_kw_per_rack"])), gFmt(pyfmt.ToFloat(asm["dlc_threshold_kw_per_rack"]))),
+		fmt.Sprintf("- PUE **%s**, which is a facility property, not a fabric one;", gFmt(pyfmt.ToFloat(asm["pue"]))),
+		"- " + pyfmt.Text(asm["note"]),
 		"",
 	}
 }
@@ -1201,22 +1158,22 @@ func radixSentence(model map[string]any) string {
 		if alt == nil {
 			continue
 		}
-		if anyText(alt["note"]) == "selected" && selected == nil {
+		if pyfmt.Text(alt["note"]) == "selected" && selected == nil {
 			selected = alt
 		}
 		if !pyfmt.PyBool(alt["fits_at_tier2"]) && narrow == nil {
 			narrow = alt
 		}
-		if toInt(alt["radix"]) > toInt(widest["radix"]) {
+		if pyfmt.ToInt(alt["radix"]) > pyfmt.ToInt(widest["radix"]) {
 			widest = alt
 		}
 	}
 	var parts []string
 	if narrow != nil {
-		parts = append(parts, fmt.Sprintf("Radix %d needs a super-spine tier at this size", toInt(narrow["radix"])))
+		parts = append(parts, fmt.Sprintf("Radix %d needs a super-spine tier at this size", pyfmt.ToInt(narrow["radix"])))
 	}
-	if selected != nil && toInt(widest["radix"]) > toInt(selected["radix"]) {
-		ratio := float64(toInt(widest["tier2_capacity"])) / float64(max(toInt(selected["tier2_capacity"]), 1))
+	if selected != nil && pyfmt.ToInt(widest["radix"]) > pyfmt.ToInt(selected["radix"]) {
+		ratio := float64(pyfmt.ToInt(widest["tier2_capacity"])) / float64(max(pyfmt.ToInt(selected["tier2_capacity"]), 1))
 		verb := map[int]string{2: "doubles", 4: "quadruples"}[int(ratio)]
 		headroom := fmt.Sprintf("buys %.1fx the headroom", ratio)
 		if verb != "" {
@@ -1225,9 +1182,9 @@ func radixSentence(model map[string]any) string {
 		speed := platformSpeed(selected)
 		cost := " and doubles the port budget per switch"
 		if speed != "" {
-			cost = fmt.Sprintf(" and costs %d x %s per switch", toInt(widest["radix"])/2, speed)
+			cost = fmt.Sprintf(" and costs %d x %s per switch", pyfmt.ToInt(widest["radix"])/2, speed)
 		}
-		parts = append(parts, fmt.Sprintf("radix %d %s%s", toInt(widest["radix"]), headroom, cost))
+		parts = append(parts, fmt.Sprintf("radix %d %s%s", pyfmt.ToInt(widest["radix"]), headroom, cost))
 	}
 	if len(parts) == 0 {
 		return "No alternative radix fits at this size."
@@ -1237,7 +1194,7 @@ func radixSentence(model map[string]any) string {
 }
 
 func platformSpeed(row map[string]any) string {
-	found := speedRe.FindStringSubmatch(anyText(row["platform"]))
+	found := speedRe.FindStringSubmatch(pyfmt.Text(row["platform"]))
 	if found == nil {
 		return ""
 	}
@@ -1247,7 +1204,7 @@ func platformSpeed(row map[string]any) string {
 func nodeParagraph(model map[string]any) []string {
 	node := anyMap(model["node"])
 	bom := anyMap(model["bom"])
-	perGPU := toInt(bom["rails"]) == toInt(node["gpus"])
+	perGPU := pyfmt.ToInt(bom["rails"]) == pyfmt.ToInt(node["gpus"])
 	shape := "shape this request describes"
 	if perGPU {
 		shape = "repo's own rail-optimised shape"
@@ -1258,17 +1215,17 @@ func nodeParagraph(model map[string]any) []string {
 		"[*Best practices*](best-practices.md)): ",
 	}
 	if perGPU {
-		lines[len(lines)-1] += fmt.Sprintf("%d GPUs on one baseboard, %d NICs, one NIC per", toInt(node["gpus"]), toInt(node["nics"]))
+		lines[len(lines)-1] += fmt.Sprintf("%d GPUs on one baseboard, %d NICs, one NIC per", pyfmt.ToInt(node["gpus"]), pyfmt.ToInt(node["nics"]))
 	} else {
-		lines[len(lines)-1] += fmt.Sprintf("%d GPUs, %d NICs at %d Gb/s, so the fabric is", toInt(node["gpus"]), toInt(node["nics"]), toInt(node["nic_gbps"]))
+		lines[len(lines)-1] += fmt.Sprintf("%d GPUs, %d NICs at %d Gb/s, so the fabric is", pyfmt.ToInt(node["gpus"]), pyfmt.ToInt(node["nics"]), pyfmt.ToInt(node["nic_gbps"]))
 	}
 	if perGPU {
-		lines = append(lines, fmt.Sprintf("GPU behind the same PCIe switch, so the fabric is %d rails and every leaf set carries", toInt(bom["rails"])))
+		lines = append(lines, fmt.Sprintf("GPU behind the same PCIe switch, so the fabric is %d rails and every leaf set carries", pyfmt.ToInt(bom["rails"])))
 	} else {
-		lines = append(lines, fmt.Sprintf("%d rails - not one NIC per GPU, so every leaf set carries", toInt(bom["rails"])))
+		lines = append(lines, fmt.Sprintf("%d rails - not one NIC per GPU, so every leaf set carries", pyfmt.ToInt(bom["rails"])))
 	}
 	lines = append(lines, "`radix / 2` nodes on one rail.")
-	cluster := strings.TrimSpace(anyText(node["cluster_plane"]))
+	cluster := strings.TrimSpace(pyfmt.Text(node["cluster_plane"]))
 	if cluster != "" {
 		lines = append(lines, fmt.Sprintf("The node's other plane, as the request states it: %s.", cluster))
 	}
@@ -1291,10 +1248,10 @@ func cell(text string) string {
 }
 
 func orDash(v any) string {
-	if v == nil || anyText(v) == "" {
+	if v == nil || pyfmt.Text(v) == "" {
 		return "-"
 	}
-	return anyText(v)
+	return pyfmt.Text(v)
 }
 
 func commaInt(v int) string {

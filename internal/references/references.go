@@ -97,7 +97,7 @@ func (r *Reference) AsDict() map[string]any {
 
 // entry is one entry as data, with every way it can be wrong raised.
 func entry(raw map[string]any, declared map[string]bool) (*Reference, error) {
-	where := anyText(raw["id"])
+	where := pyfmt.Text(raw["id"])
 	if where == "" {
 		where = "?"
 	}
@@ -106,11 +106,11 @@ func entry(raw map[string]any, declared map[string]bool) (*Reference, error) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: missing %q", where, key)}
 		}
 	}
-	url := anyText(raw["url"])
+	url := pyfmt.Text(raw["url"])
 	if !strings.HasPrefix(url, "https://") {
 		return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: url must be https, got %q", where, url)}
 	}
-	kind := anyText(raw["kind"])
+	kind := pyfmt.Text(raw["kind"])
 	if !contains(Kinds, kind) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: kind %q is not one of %s", where, kind, strings.Join(Kinds, ", "))}
 	}
@@ -166,12 +166,12 @@ func entry(raw map[string]any, declared map[string]bool) (*Reference, error) {
 		keywords = stringList(raw["keywords"])
 	}
 	return &Reference{
-		ID:          anyText(raw["id"]),
-		Title:       anyText(raw["title"]),
-		Publisher:   anyText(raw["publisher"]),
+		ID:          pyfmt.Text(raw["id"]),
+		Title:       pyfmt.Text(raw["title"]),
+		Publisher:   pyfmt.Text(raw["publisher"]),
 		URL:         url,
 		Kind:        kind,
-		Claim:       anyText(raw["claim"]),
+		Claim:       pyfmt.Text(raw["claim"]),
 		VersionSeen: raw["version_seen"],
 		CheckedOn:   raw["checked_on"],
 		Subsystems:  named,
@@ -232,7 +232,7 @@ func historyOf(raw any, where string) ([]map[string]any, error) {
 	out := []map[string]any{}
 	for _, row := range rows {
 		rm := anyMap(row)
-		if rm == nil || !historyDateRE.MatchString(anyText(rm["date"])) {
+		if rm == nil || !historyDateRE.MatchString(pyfmt.Text(rm["date"])) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("reference %q: a history record needs \"date\" as YYYY-MM-DD", where)}
 		}
 		var unknown []string
@@ -247,12 +247,12 @@ func historyOf(raw any, where string) ([]map[string]any, error) {
 				where, strings.Join(unknown, ", "))}
 		}
 		out = append(out, map[string]any{
-			"date":         anyText(rm["date"]),
+			"date":         pyfmt.Text(rm["date"]),
 			"version_seen": rm["version_seen"],
-			"note":         anyText(rm["note"]),
+			"note":         pyfmt.Text(rm["note"]),
 		})
 	}
-	sort.SliceStable(out, func(i, j int) bool { return anyText(out[i]["date"]) < anyText(out[j]["date"]) })
+	sort.SliceStable(out, func(i, j int) bool { return pyfmt.Text(out[i]["date"]) < pyfmt.Text(out[j]["date"]) })
 	return out, nil
 }
 
@@ -264,7 +264,7 @@ func Meta(path string) (map[string]any, error) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: %v", path, err)}
 	}
 	doc := anyMap(raw)
-	if anyText(doc["schema"]) != Schema {
+	if pyfmt.Text(doc["schema"]) != Schema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %q", path, pyfmt.PyRepr(doc["schema"]), Schema)}
 	}
 	revision, ok := pyInt(doc["revision"])
@@ -282,11 +282,11 @@ func Meta(path string) (map[string]any, error) {
 func gateIDs(gates any) map[string]bool {
 	payload := anyMap(gates)
 	if payload == nil {
-		payload = anyMap(decodeFile(anyText(gates)))
+		payload = anyMap(decodeFile(pyfmt.Text(gates)))
 	}
 	out := map[string]bool{}
 	for _, row := range anyList(payload["gates"]) {
-		if id := anyText(anyMap(row)["id"]); id != "" {
+		if id := pyfmt.Text(anyMap(row)["id"]); id != "" {
 			out[id] = true
 		}
 	}
@@ -629,11 +629,7 @@ func VersionHint(text string, title *string, url *string) *string {
 		return found
 	}
 	if element != nil && *element != "" {
-		runes := []rune(*element)
-		if len(runes) > 120 {
-			runes = runes[:120]
-		}
-		out := string(runes)
+		out := pyfmt.Clip(*element, 120)
 		return &out
 	}
 	return nil
@@ -699,12 +695,7 @@ func Fetch(url string, timeout int) map[string]any {
 	}
 	var foundTitle *string
 	if title := titleRE.FindStringSubmatch(text); title != nil {
-		cleaned := clean(title[1])
-		runes := []rune(cleaned)
-		if len(runes) > 120 {
-			runes = runes[:120]
-		}
-		short := string(runes)
+		short := pyfmt.Clip(clean(title[1]), 120)
 		foundTitle = &short
 	}
 	final := url
@@ -750,13 +741,13 @@ func Compare(versionSeen any, observed map[string]any) (string, string) {
 		return "unknown", "not fetched; run `fab references --check` to read the source"
 	}
 	if !truthy(observed["ok"]) {
-		reason := anyText(observed["reason"])
+		reason := pyfmt.Text(observed["reason"])
 		if reason == "" {
 			reason = "the fetch failed"
 		}
 		return "unknown", fmt.Sprintf("not fetched: %s", reason)
 	}
-	found := anyText(observed["version"])
+	found := pyfmt.Text(observed["version"])
 	if !truthy(versionSeen) {
 		states := found
 		if states == "" {
@@ -765,12 +756,12 @@ func Compare(versionSeen any, observed map[string]any) (string, string) {
 		return "unpinned", fmt.Sprintf("the source states %s; nothing is recorded to compare", states)
 	}
 	if found == "" {
-		return "unknown", fmt.Sprintf("the source states no version string; the pin says %s", anyText(versionSeen))
+		return "unknown", fmt.Sprintf("the source states no version string; the pin says %s", pyfmt.Text(versionSeen))
 	}
-	if sameVersion(found, anyText(versionSeen)) {
+	if sameVersion(found, pyfmt.Text(versionSeen)) {
 		return "current", fmt.Sprintf("the source states %s, matching the pin", found)
 	}
-	return "stale", fmt.Sprintf("the source states %s; this repo is written against %s", found, anyText(versionSeen))
+	return "stale", fmt.Sprintf("the source states %s; this repo is written against %s", found, pyfmt.Text(versionSeen))
 }
 
 func offline(url string, _ int) map[string]any {
@@ -790,7 +781,7 @@ func Check(model map[string]any, fetcher Fetcher, timeout int, offlineFlag bool)
 	tally := map[string]int{}
 	for _, row := range anyList(out["entries"]) {
 		entry := anyMap(row)
-		url := anyText(entry["url"])
+		url := pyfmt.Text(entry["url"])
 		observed := gather(url, timeout)
 		if _, ok := observed["url"]; !ok {
 			observed["url"] = url
@@ -820,7 +811,7 @@ func Check(model map[string]any, fetcher Fetcher, timeout int, offlineFlag bool)
 	}
 	for _, row := range anyList(out["checks"]) {
 		check := anyMap(row)
-		if anyText(check["id"]) != "fetch.status" {
+		if pyfmt.Text(check["id"]) != "fetch.status" {
 			continue
 		}
 		check["verdict"] = statusVerdict
@@ -844,8 +835,8 @@ func Search(model map[string]any, term string) []map[string]any {
 	for _, row := range entries {
 		entry := anyMap(row)
 		haystackParts := []string{
-			anyText(entry["id"]), anyText(entry["title"]), anyText(entry["publisher"]),
-			anyText(entry["kind"]), anyText(entry["claim"]),
+			pyfmt.Text(entry["id"]), pyfmt.Text(entry["title"]), pyfmt.Text(entry["publisher"]),
+			pyfmt.Text(entry["kind"]), pyfmt.Text(entry["claim"]),
 		}
 		haystackParts = append(haystackParts, stringList(entry["subsystems"])...)
 		haystackParts = append(haystackParts, stringList(entry["keywords"])...)
@@ -874,8 +865,8 @@ func Summarize(model map[string]any) string {
 	verdicts := anyMap(totals["verdicts"])
 	var parts []string
 	for _, key := range Verdicts {
-		if toInt(verdicts[key]) != 0 {
-			parts = append(parts, fmt.Sprintf("%s %d", key, toInt(verdicts[key])))
+		if pyfmt.ToInt(verdicts[key]) != 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", key, pyfmt.ToInt(verdicts[key])))
 		}
 	}
 	tail := "verdicts: none, nothing fetched"
@@ -883,8 +874,8 @@ func Summarize(model map[string]any) string {
 		tail = "verdicts: " + strings.Join(parts, ", ")
 	}
 	return fmt.Sprintf("%d authorities over %d subsystems; %d/%d gates cited, %d with no authority; %d gap(s); %s",
-		toInt(totals["entries"]), toInt(totals["subsystems"]), toInt(totals["gates_cited"]),
-		toInt(totals["gates_defined"]), toInt(totals["uncited_gates"]), toInt(totals["gaps"]), tail)
+		pyfmt.ToInt(totals["entries"]), pyfmt.ToInt(totals["subsystems"]), pyfmt.ToInt(totals["gates_cited"]),
+		pyfmt.ToInt(totals["gates_defined"]), pyfmt.ToInt(totals["uncited_gates"]), pyfmt.ToInt(totals["gaps"]), tail)
 }
 
 // Describe is the terminal view: the checks, the per-subsystem coverage, and
@@ -893,7 +884,7 @@ func Describe(model map[string]any) string {
 	lines := []string{Summarize(model)}
 	for _, row := range anyList(model["checks"]) {
 		check := anyMap(row)
-		lines = append(lines, fmt.Sprintf("  %-5s %s: %s", anyText(check["verdict"]), anyText(check["id"]), anyText(check["detail"])))
+		lines = append(lines, fmt.Sprintf("  %-5s %s: %s", pyfmt.Text(check["verdict"]), pyfmt.Text(check["id"]), pyfmt.Text(check["detail"])))
 	}
 	for _, subsystem := range sortedStringKeys(anyMap(model["coverage"])) {
 		row := anyMap(anyMap(model["coverage"])[subsystem])
@@ -970,8 +961,8 @@ func RenderMarkdown(model map[string]any) string {
 		"gate, bench, doc and runbook that implement it.",
 		"",
 		fmt.Sprintf("%d authorities from %d publishers over %d subsystems. %d of %d gates are cited by at least one authority.",
-			toInt(totals["entries"]), toInt(totals["publishers"]), toInt(totals["subsystems"]),
-			toInt(totals["gates_cited"]), toInt(totals["gates_defined"])),
+			pyfmt.ToInt(totals["entries"]), pyfmt.ToInt(totals["publishers"]), pyfmt.ToInt(totals["subsystems"]),
+			pyfmt.ToInt(totals["gates_cited"]), pyfmt.ToInt(totals["gates_defined"])),
 		"",
 		"This page is a generated artifact: `fab references --out docs/references.md` writes it from `config/references.json` plus the tree, and the test suite fails when the committed copy is not what the code produces. The corpus is the file, not this page.",
 		"",
@@ -985,7 +976,7 @@ func RenderMarkdown(model map[string]any) string {
 		"| `unpinned` | the source was read, and no `version_seen` has been recorded to compare it with |",
 		"",
 		fmt.Sprintf("Last tally: current %d, stale %d, unknown %d, unpinned %d.",
-			toInt(verdicts["current"]), toInt(verdicts["stale"]), toInt(verdicts["unknown"]), toInt(verdicts["unpinned"])),
+			pyfmt.ToInt(verdicts["current"]), pyfmt.ToInt(verdicts["stale"]), pyfmt.ToInt(verdicts["unknown"]), pyfmt.ToInt(verdicts["unpinned"])),
 		"",
 		"## Refreshing the ledger",
 		"",
@@ -1028,19 +1019,19 @@ func RenderMarkdown(model map[string]any) string {
 	for _, entry := range tracked {
 		pinned := "_unpinned_"
 		if truthy(entry["version_seen"]) {
-			pinned = fmt.Sprintf("`%s`", cell(anyText(entry["version_seen"])))
+			pinned = fmt.Sprintf("`%s`", cell(pyfmt.Text(entry["version_seen"])))
 		}
 		var trail []string
 		for _, h := range anyList(entry["history"]) {
 			row := anyMap(h)
-			version := anyText(row["version_seen"])
+			version := pyfmt.Text(row["version_seen"])
 			if version == "" {
 				version = "unpinned"
 			}
-			trail = append(trail, fmt.Sprintf("%s: `%s` — %s", anyText(row["date"]), cell(version), cell(anyText(row["note"]))))
+			trail = append(trail, fmt.Sprintf("%s: `%s` — %s", pyfmt.Text(row["date"]), cell(version), cell(pyfmt.Text(row["note"]))))
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | %s |",
-			cell(anyText(entry["id"])), pinned, anyText(anyMap(anyList(entry["history"])[0])["date"]), strings.Join(trail, "<br>")))
+			cell(pyfmt.Text(entry["id"])), pinned, pyfmt.Text(anyMap(anyList(entry["history"])[0])["date"]), strings.Join(trail, "<br>")))
 	}
 	if len(tracked) == 0 {
 		lines = append(lines, "| — | — | — | _no pin recorded yet: every authority is `unpinned`_ |")
@@ -1048,7 +1039,7 @@ func RenderMarkdown(model map[string]any) string {
 	lines = append(lines,
 		"",
 		fmt.Sprintf("%d of %d authorities carry a pin history; the other %d have never been read, so a fetch has nothing to compare against.",
-			len(tracked), toInt(totals["entries"]), toInt(totals["entries"])-len(tracked)),
+			len(tracked), pyfmt.ToInt(totals["entries"]), pyfmt.ToInt(totals["entries"])-len(tracked)),
 		"",
 		"## Gaps: cited authority, no enforcement",
 		"",
@@ -1069,7 +1060,7 @@ func RenderMarkdown(model map[string]any) string {
 	byID := map[string]map[string]any{}
 	for _, row := range anyList(model["entries"]) {
 		entry := anyMap(row)
-		byID[anyText(entry["id"])] = entry
+		byID[pyfmt.Text(entry["id"])] = entry
 	}
 	for _, subsystem := range sortedStringKeys(anyMap(model["coverage"])) {
 		row := anyMap(anyMap(model["coverage"])[subsystem])
@@ -1091,13 +1082,13 @@ func RenderMarkdown(model map[string]any) string {
 			entry := byID[name]
 			pinned := "_unpinned_"
 			if truthy(entry["version_seen"]) {
-				pinned = fmt.Sprintf("`%s`", cell(anyText(entry["version_seen"])))
+				pinned = fmt.Sprintf("`%s`", cell(pyfmt.Text(entry["version_seen"])))
 			}
 			lines = append(lines, fmt.Sprintf(
 				"| [`%s` — %s](%s) | %s | %s | **%s** — %s | %s | %s |",
-				cell(anyText(entry["id"])), cell(anyText(entry["title"])), anyText(entry["url"]),
-				anyText(entry["kind"]), pinned, anyText(entry["verdict"]), cell(anyText(entry["verdict_detail"])),
-				cell(anyText(entry["claim"])), internalCell(entry)))
+				cell(pyfmt.Text(entry["id"])), cell(pyfmt.Text(entry["title"])), pyfmt.Text(entry["url"]),
+				pyfmt.Text(entry["kind"]), pinned, pyfmt.Text(entry["verdict"]), cell(pyfmt.Text(entry["verdict_detail"])),
+				cell(pyfmt.Text(entry["claim"])), internalCell(entry)))
 		}
 		lines = append(lines, "")
 	}
@@ -1121,13 +1112,13 @@ func RenderMarkdown(model map[string]any) string {
 		}
 		lines = append(lines,
 			fmt.Sprintf("%d of %d authorities carry a version a human read (`version_seen`, `checked_on`): %s.",
-				len(stringList(model["pinned"])), toInt(totals["entries"]), strings.Join(names, ", ")),
+				len(stringList(model["pinned"])), pyfmt.ToInt(totals["entries"]), strings.Join(names, ", ")),
 			"",
 			fmt.Sprintf("The other %d are `unpinned`: `--check` reports what the source says, and a human decides whether the repo agrees.",
 				len(stringList(model["unchecked"]))))
 	} else {
 		lines = append(lines, fmt.Sprintf("No authority is pinned yet: all %d report `unpinned` after a fetch. Read `fab references --check`, then record the versions you agree with.",
-			toInt(totals["entries"])))
+			pyfmt.ToInt(totals["entries"])))
 	}
 	lines = append(lines, "")
 	return strings.Join(lines, "\n")
@@ -1167,16 +1158,6 @@ func joinPath(base, name string) string {
 	return base + "/" + name
 }
 
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return fmt.Sprint(v)
-}
-
 func anyMap(v any) map[string]any {
 	m, _ := v.(map[string]any)
 	return m
@@ -1190,7 +1171,7 @@ func anyList(v any) []any {
 func stringList(v any) []string {
 	out := []string{}
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }
@@ -1203,21 +1184,6 @@ func toAny[V any](strs []V) []any {
 	return out
 }
 
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case int64:
-		return int(t)
-	case float64:
-		return int(t)
-	case string:
-		n, _ := strconv.Atoi(t)
-		return n
-	}
-	return 0
-}
-
 // pyInt is Python's isinstance(x, int) and not isinstance(x, bool), for a
 // decoded payload where integers are json.Number.
 func pyInt(v any) (int, bool) {
@@ -1227,7 +1193,7 @@ func pyInt(v any) (int, bool) {
 	case int64:
 		return int(t), true
 	default:
-		s := anyText(v)
+		s := pyfmt.Text(v)
 		if s == "" || strings.ContainsAny(s, ".eE") {
 			return 0, false
 		}

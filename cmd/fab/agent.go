@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/sk1nt/fade-fabric/internal/agent"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // runAgent hands every newest run to the model and records the exchange under each
@@ -52,12 +53,7 @@ func runAgent(opts *options) int {
 			rc = n
 		}
 		fmt.Printf("--- %s %s via %s/%s rc=%d\n", name, phase, backend, model, rc)
-		text := agent.Render(record)
-		runes := []rune(text)
-		if len(runes) > 4000 {
-			runes = runes[:4000]
-		}
-		fmt.Println(string(runes))
+		fmt.Println(pyfmt.Clip(agent.Render(record), 4000))
 		if rc != 0 {
 			worst = exitIncomplete
 		}

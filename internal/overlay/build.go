@@ -97,7 +97,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 				vni = &vniAcc{vni: vniID}
 				vnis[vniID] = vni
 			}
-			peer := anyText(entry["peer_dst"])
+			peer := pyfmt.Text(entry["peer_dst"])
 			if !slices.Contains(vni.vteps, peer) {
 				vni.vteps = append(vni.vteps, peer)
 			}
@@ -112,7 +112,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 				vni = &vniAcc{vni: vniID}
 				vnis[vniID] = vni
 			}
-			origin := anyText(route["origin"])
+			origin := pyfmt.Text(route["origin"])
 			if origin != "" && !slices.Contains(vni.vteps, origin) {
 				vni.vteps = append(vni.vteps, origin)
 			}
@@ -126,13 +126,13 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			if pyfmt.PyBool(route["default_gateway"]) && route["ip"] != nil {
 				vni.gwRoutes = append(vni.gwRoutes, route)
 			}
-			if rd := anyText(route["rd"]); rd != "" {
+			if rd := pyfmt.Text(route["rd"]); rd != "" {
 				vni.rds = sortedUniqueStrings(vni.rds, rd)
 			}
 			if rts := anyList(route["rts"]); len(rts) > 0 {
 				strs := make([]string, 0, len(rts))
 				for _, r := range rts {
-					strs = append(strs, anyText(r))
+					strs = append(strs, pyfmt.Text(r))
 				}
 				vni.rts = sortedUniqueStrings(vni.rts, strs...)
 			}
@@ -147,13 +147,13 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			vtep = &vtepAcc{target: name, kind: "nos"}
 			vteps[name] = vtep
 		}
-		for _, row := range ParseTable(anyText(NosValue(nos, "overlay.vteps")["text"])) {
+		for _, row := range ParseTable(pyfmt.Text(NosValue(nos, "overlay.vteps")["text"])) {
 			source := orStr(row["Source-IP"], row["sourceIP"], row["Tunnel-VTEP"])
 			if source != "" {
 				vtep.sourceLoopback = source
 			}
 		}
-		for _, row := range ParseTable(anyText(NosValue(nos, "overlay.vnis")["text"])) {
+		for _, row := range ParseTable(pyfmt.Text(NosValue(nos, "overlay.vnis")["text"])) {
 			vniRaw := orStr(row["VNI"], row["vni"], row["Segment"])
 			if !isDigits(vniRaw) {
 				continue
@@ -185,7 +185,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 	var type5 []string
 	for _, route := range allRoutes {
 		if route["type"] == 5 {
-			type5 = append(type5, anyText(route["prefix"]))
+			type5 = append(type5, pyfmt.Text(route["prefix"]))
 		}
 	}
 	slices.Sort(type5)
@@ -276,7 +276,7 @@ func (t *vtepAcc) toMap() map[string]any {
 
 func vtepSource(devices []map[string]any) any {
 	for _, dev := range devices {
-		if s := anyText(dev["source"]); s != "" {
+		if s := pyfmt.Text(dev["source"]); s != "" {
 			return s
 		}
 	}
@@ -286,9 +286,9 @@ func vtepSource(devices []map[string]any) any {
 func mergeVNI(vni *vniAcc, dev map[string]any, target string, source any) {
 	// The bridge is `dev['bridge'] or dev['ifname']`: one name per device, the
 	// master when it has one, never both.
-	bridge := anyText(dev["bridge"])
+	bridge := pyfmt.Text(dev["bridge"])
 	if bridge == "" {
-		bridge = anyText(dev["ifname"])
+		bridge = pyfmt.Text(dev["ifname"])
 	}
 	if bridge != "" {
 		vni.bridges = sortedUniqueStrings(vni.bridges, bridge)
@@ -297,10 +297,10 @@ func mergeVNI(vni *vniAcc, dev map[string]any, target string, source any) {
 		vni.vteps = append(vni.vteps, target)
 	}
 	if source != nil {
-		vni.sources = sortedUniqueStrings(vni.sources, anyText(source))
+		vni.sources = sortedUniqueStrings(vni.sources, pyfmt.Text(source))
 	}
 	vni.dstports = sortedUniqueInts(vni.dstports, dev["dstport"].(int))
-	if g := anyText(dev["group"]); g != "" {
+	if g := pyfmt.Text(dev["group"]); g != "" {
 		vni.bum = sortedUniqueStrings(vni.bum, g)
 	}
 	for _, key := range []string{"proxy", "rsc", "l2miss", "l3miss", "nortt", "colbg", "gbp"} {
@@ -401,11 +401,11 @@ func Checks(vnis map[int]*vniAcc, vteps map[string]*vtepAcc, tenants []map[strin
 	}
 	expectedPort := DefaultVXLANDstport
 	if v, ok := vxlanCfg["dstport"]; ok && v != nil {
-		expectedPort = toInt(v)
+		expectedPort = pyfmt.ToInt(v)
 	}
-	underlayMTU := toInt(orAny(vxlanCfg["underlay_mtu"], 0))
-	overhead := toInt(orAny(vxlanCfg["encap_overhead"], EncapOverhead))
-	minEffective := toInt(orAny(vxlanCfg["effective_mtu_min"], 0))
+	underlayMTU := pyfmt.ToInt(orAny(vxlanCfg["underlay_mtu"], 0))
+	overhead := pyfmt.ToInt(orAny(vxlanCfg["encap_overhead"], EncapOverhead))
+	minEffective := pyfmt.ToInt(orAny(vxlanCfg["effective_mtu_min"], 0))
 
 	for _, id := range sortedIntKeys(vnis) {
 		vni := vnis[id]
@@ -452,7 +452,7 @@ func Checks(vnis map[int]*vniAcc, vteps map[string]*vtepAcc, tenants []map[strin
 	for _, tenant := range tenants {
 		expected := tenant["expected_vteps"]
 		observed := anyList(tenant["observed_vteps"])
-		if expected != nil && len(observed) < toInt(expected) {
+		if expected != nil && len(observed) < pyfmt.ToInt(expected) {
 			out = append(out, check("overlay.tenant_vtep_membership", "fail", tenant["name"],
 				map[string]any{"expected": expected, "observed": observed},
 				"expected VTEPs are not advertising the tenant's VNIs"))
@@ -538,11 +538,11 @@ func anycastMacMap(vnis map[int]*vniAcc) map[string]map[string]bool {
 	for _, id := range sortedIntKeys(vnis) {
 		for _, route := range vnis[id].gwRoutes {
 			if pyfmt.PyBool(route["default_gateway"]) && route["ip"] != nil {
-				subnet := anyText(route["ip"])
+				subnet := pyfmt.Text(route["ip"])
 				if out[subnet] == nil {
 					out[subnet] = map[string]bool{}
 				}
-				out[subnet][anyText(route["mac"])] = true
+				out[subnet][pyfmt.Text(route["mac"])] = true
 			}
 		}
 	}
@@ -553,8 +553,8 @@ func anycastMacMap(vnis map[int]*vniAcc) map[string]map[string]bool {
 func Summarize(overlay map[string]any) string {
 	radix, _ := overlay["radix"].(map[string]any)
 	lines := []string{fmt.Sprintf("overlay: %d VNIs, %d VTEPs, max VTEPs/VNI %d, max BUM fan-out %d",
-		toInt(orAny(radix["vni_count"], 0)), toInt(orAny(radix["vtep_count"], 0)),
-		toInt(orAny(radix["max_vni_vtep_radix"], 0)), toInt(orAny(radix["max_bum_fanout"], 0)))}
+		pyfmt.ToInt(orAny(radix["vni_count"], 0)), pyfmt.ToInt(orAny(radix["vtep_count"], 0)),
+		pyfmt.ToInt(orAny(radix["max_vni_vtep_radix"], 0)), pyfmt.ToInt(orAny(radix["max_bum_fanout"], 0)))}
 	var bad []map[string]any
 	for _, c := range anyList(overlay["checks"]) {
 		cm, _ := c.(map[string]any)
@@ -588,7 +588,7 @@ func deviceVNI(devices []map[string]any) []int {
 func vrfIfNames(vrfs []map[string]any) []string {
 	var out []string
 	for _, v := range vrfs {
-		out = append(out, anyText(v["ifname"]))
+		out = append(out, pyfmt.Text(v["ifname"]))
 	}
 	return out
 }
@@ -664,24 +664,10 @@ func isDigits(s string) bool {
 	return true
 }
 
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	case string:
-		n, _ := strconv.Atoi(t)
-		return n
-	default:
-		return 0
-	}
-}
-
 func strSet(v any) map[string]bool {
 	set := map[string]bool{}
 	for _, item := range anyList(v) {
-		set[anyText(item)] = true
+		set[pyfmt.Text(item)] = true
 	}
 	return set
 }

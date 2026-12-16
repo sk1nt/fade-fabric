@@ -52,7 +52,7 @@ func VrfState(tenancy map[string]string) []map[string]any {
 	defaults := kvPerName(tenancy["defaults_per_vrf"])
 	var rows []map[string]any
 	for _, vrf := range overlay.VrfDevices(tenancy["vrf_devices"]) {
-		name := anyText(vrf["ifname"])
+		name := pyfmt.Text(vrf["ifname"])
 		row := map[string]any{}
 		for k, v := range vrf {
 			row[k] = v
@@ -92,11 +92,11 @@ func TenantRtStrings(expectations map[string]any) map[string][]string {
 		}
 		for _, key := range []string{"l2", "import", "export"} {
 			for _, v := range anyList(rt[key]) {
-				rts = append(rts, anyText(v))
+				rts = append(rts, pyfmt.Text(v))
 			}
 		}
 		slices.Sort(rts)
-		out[anyText(tm["name"])] = slices.Compact(rts)
+		out[pyfmt.Text(tm["name"])] = slices.Compact(rts)
 	}
 	return out
 }
@@ -138,7 +138,7 @@ func SharedBridges(vnis []map[string]any, expectations map[string]any) []map[str
 		for _, v := range anyList(tm["vnis"]) {
 			vm, _ := v.(map[string]any)
 			if vm != nil && vm["vni"] != nil {
-				owner[anyText(vm["vni"])] = anyText(tm["name"])
+				owner[pyfmt.Text(vm["vni"])] = pyfmt.Text(tm["name"])
 			}
 		}
 	}
@@ -149,11 +149,11 @@ func SharedBridges(vnis []map[string]any, expectations map[string]any) []map[str
 		if vni == nil || !pyfmt.PyBool(bridge) {
 			continue
 		}
-		tenant := owner[anyText(vni)]
+		tenant := owner[pyfmt.Text(vni)]
 		if tenant == "" {
 			tenant = "unassigned"
 		}
-		b := anyText(bridge)
+		b := pyfmt.Text(bridge)
 		if byBridge[b] == nil {
 			byBridge[b] = map[string]bool{}
 		}
@@ -172,12 +172,12 @@ func SharedBridges(vnis []map[string]any, expectations map[string]any) []map[str
 func Tenants(observedVrfs []map[string]any, observedVnis []map[string]any, tenancy map[string]string, expectations map[string]any) []map[string]any {
 	vrfNames := map[string]bool{}
 	for _, row := range observedVrfs {
-		vrfNames[anyText(row["ifname"])] = true
+		vrfNames[pyfmt.Text(row["ifname"])] = true
 	}
 	vniNumbers := map[string]bool{}
 	for _, dev := range observedVnis {
 		if dev["vni"] != nil {
-			vniNumbers[anyText(dev["vni"])] = true
+			vniNumbers[pyfmt.Text(dev["vni"])] = true
 		}
 	}
 	frrRdRt := tenancy["frr_rd_rt"]
@@ -191,7 +191,7 @@ func Tenants(observedVrfs []map[string]any, observedVnis []map[string]any, tenan
 		for _, v := range anyList(tm["vnis"]) {
 			vm, _ := v.(map[string]any)
 			if vm != nil {
-				wanted = append(wanted, anyText(vm["vni"]))
+				wanted = append(wanted, pyfmt.Text(vm["vni"]))
 			}
 		}
 		var present, missing []string
@@ -202,8 +202,8 @@ func Tenants(observedVrfs []map[string]any, observedVnis []map[string]any, tenan
 				missing = append(missing, vni)
 			}
 		}
-		vrf := anyText(tm["vrf"])
-		rd := anyText(tm["rd"])
+		vrf := pyfmt.Text(tm["vrf"])
+		rd := pyfmt.Text(tm["rd"])
 		rdSeen := rd != "" && strings.Contains(frrRdRt, rd)
 		type5 := any(nil)
 		if t5, ok := tm["type5"].(map[string]any); ok && t5 != nil {
@@ -216,13 +216,13 @@ func Tenants(observedVrfs []map[string]any, observedVnis []map[string]any, tenan
 				continue
 			}
 			for _, addr := range anyList(vm["anycast"]) {
-				anycastSet = append(anycastSet, anyText(addr))
+				anycastSet = append(anycastSet, pyfmt.Text(addr))
 			}
 		}
 		slices.Sort(anycastSet)
 		anycastSet = slices.Compact(anycastSet)
 		rows = append(rows, map[string]any{
-			"name":           anyText(tm["name"]),
+			"name":           pyfmt.Text(tm["name"]),
 			"vrf":            vrf,
 			"vrf_present":    vrfNames[vrf],
 			"rd":             rd,
@@ -280,15 +280,15 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 	var unserved []string
 	for _, row := range tenantRows {
 		if len(anyList(row["vnis_present"])) == 0 {
-			unserved = append(unserved, anyText(row["name"]))
+			unserved = append(unserved, pyfmt.Text(row["name"]))
 		}
 	}
 	add("tenancy.vnis_present", map[bool]string{true: "fail", false: "pass"}[len(unserved) > 0], listOrNone("tenants with no VNI here", unserved))
 
 	var missingVrf []string
 	for _, row := range tenantRows {
-		if anyText(row["vrf"]) != "" && !pyfmt.PyBool(row["vrf_present"]) {
-			missingVrf = append(missingVrf, anyText(row["name"]))
+		if pyfmt.Text(row["vrf"]) != "" && !pyfmt.PyBool(row["vrf_present"]) {
+			missingVrf = append(missingVrf, pyfmt.Text(row["name"]))
 		}
 	}
 	add("tenancy.vrf_present", map[bool]string{true: "fail", false: "pass"}[len(missingVrf) > 0], listOrNone("tenants whose VRF is absent", missingVrf))
@@ -302,7 +302,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 	if len(bridges) > 0 {
 		var names []string
 		for _, row := range bridges {
-			names = append(names, anyText(row["bridge"]))
+			names = append(names, pyfmt.Text(row["bridge"]))
 		}
 		add("tenancy.l2_separation", "fail", "bridges carrying more than one tenant: "+pyReprList(strsToAny(names)))
 	} else {
@@ -317,7 +317,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 	}
 	counts := map[string]int{}
 	for _, t := range tables {
-		counts[anyText(t)]++
+		counts[pyfmt.Text(t)]++
 	}
 	var dupes []string
 	for k, c := range counts {
@@ -334,8 +334,8 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 
 	var multiDefault []string
 	for _, row := range vrfs {
-		if toInt(row["default_routes"]) > 1 {
-			multiDefault = append(multiDefault, anyText(row["ifname"]))
+		if pyfmt.ToInt(row["default_routes"]) > 1 {
+			multiDefault = append(multiDefault, pyfmt.Text(row["ifname"]))
 		}
 	}
 	if len(multiDefault) > 0 {
@@ -345,14 +345,14 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 	}
 
 	qosVerdict := "skip"
-	if toInt(qos["tc_classes"]) != 0 || pyfmt.PyBool(qos["dscp_tc_map_present"]) {
+	if pyfmt.ToInt(qos["tc_classes"]) != 0 || pyfmt.PyBool(qos["dscp_tc_map_present"]) {
 		qosVerdict = "pass"
 	} else if pyfmt.PyBool(qos["tc_qdisc_present"]) == false {
 		qosVerdict = "warn"
 	}
 	add("tenancy.qos_per_tenant", qosVerdict,
 		fmt.Sprintf("tc classes=%d dscp map=%s pfc=%s",
-			toInt(qos["tc_classes"]), pyfmt.PyBoolStr(pyfmt.PyBool(qos["dscp_tc_map_present"])), pyfmt.PyBoolStr(pyfmt.PyBool(qos["pfc_configured"]))))
+			pyfmt.ToInt(qos["tc_classes"]), pyfmt.PyBoolStr(pyfmt.PyBool(qos["dscp_tc_map_present"])), pyfmt.PyBoolStr(pyfmt.PyBool(qos["pfc_configured"]))))
 
 	underlay, _ := expectations["underlay"].(map[string]any)
 	if underlay == nil {
@@ -408,7 +408,7 @@ func Build(factsByTarget map[string]map[string]any, expectations map[string]any)
 	var vrfTables []string
 	for _, row := range vrfs {
 		if row["table"] != nil {
-			vrfTables = append(vrfTables, anyText(row["table"]))
+			vrfTables = append(vrfTables, pyfmt.Text(row["table"]))
 		}
 	}
 	slices.Sort(vrfTables)
@@ -456,9 +456,9 @@ func Summarize(model map[string]any) string {
 		fmt.Sprintf("tenancy: %d tenant(s), %d VRF(s), %d VXLAN device(s) on this box",
 			len(rows), len(anyList(model["vrfs"])), len(anyList(model["vnis"]))),
 		fmt.Sprintf("  isolation: rt_overlaps=%d shared_bridges=%d shared_egress_vrfs=%d",
-			len(anyList(iso["rt_overlaps"])), len(anyList(iso["shared_bridges"])), toInt(iso["shared_egress_vrfs"])),
+			len(anyList(iso["rt_overlaps"])), len(anyList(iso["shared_bridges"])), pyfmt.ToInt(iso["shared_egress_vrfs"])),
 		fmt.Sprintf("  qos: tc_classes=%d dscp_map=%s pfc=%s",
-			toInt(qos["tc_classes"]), pyfmt.PyBoolStr(pyfmt.PyBool(qos["dscp_tc_map_present"])), pyfmt.PyBoolStr(pyfmt.PyBool(qos["pfc_configured"]))),
+			pyfmt.ToInt(qos["tc_classes"]), pyfmt.PyBoolStr(pyfmt.PyBool(qos["dscp_tc_map_present"])), pyfmt.PyBoolStr(pyfmt.PyBool(qos["pfc_configured"]))),
 	}
 	for _, row := range rows {
 		rm, _ := row.(map[string]any)
@@ -520,17 +520,6 @@ func strsToAny(list []string) []any {
 	return out
 }
 
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	default:
-		return 0
-	}
-}
-
 func anyList(v any) []any {
 	l, _ := v.([]any)
 	return l
@@ -539,19 +528,9 @@ func anyList(v any) []any {
 func textList(v any) []string {
 	var out []string
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
 }
 
 func orAny(vals ...any) any {

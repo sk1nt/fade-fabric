@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sk1nt/fade-fabric/internal/collect"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // Schema is the artifact suffix; a payload whose shape changed gets a new one.
@@ -72,46 +73,38 @@ func Machines(snapshot any) []Machine {
 		if !ok {
 			continue
 		}
-		name := anyText(row["name"])
+		name := pyfmt.Text(row["name"])
 		if name == "" {
-			name = anyText(row["id"])
+			name = pyfmt.Text(row["id"])
 		}
 		if name == "" {
-			name = anyText(row["machine"])
+			name = pyfmt.Text(row["machine"])
 		}
 		if name == "" {
 			continue
 		}
-		version := anyText(row["workflow_version"])
+		version := pyfmt.Text(row["workflow_version"])
 		if version == "" {
-			version = anyText(row["template_version"])
+			version = pyfmt.Text(row["template_version"])
 		}
-		phaseAt := anyText(row["phase_at"])
+		phaseAt := pyfmt.Text(row["phase_at"])
 		if phaseAt == "" {
-			phaseAt = anyText(row["updated_at"])
+			phaseAt = pyfmt.Text(row["updated_at"])
 		}
-		phase := anyText(row["phase"])
+		phase := pyfmt.Text(row["phase"])
 		if phase == "" {
 			phase = "unknown"
 		}
 		out = append(out, Machine{
 			Name:            name,
 			Phase:           phase,
-			Workflow:        anyText(row["workflow"]),
+			Workflow:        pyfmt.Text(row["workflow"]),
 			WorkflowVersion: version,
 			PhaseAt:         phaseAt,
-			Error:           anyText(row["error"]),
+			Error:           pyfmt.Text(row["error"]),
 		})
 	}
 	return out
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	s, _ := v.(string)
-	return s
 }
 
 func ageS(at string, now string) float64 {
@@ -219,7 +212,7 @@ func Build(snapshot any, ledgers map[string][]any, stallS float64, now string) m
 	for wf, raw := range workflows {
 		versions, _ := raw.([]any)
 		sort.Slice(versions, func(i, j int) bool {
-			return anyText(versions[i]) < anyText(versions[j])
+			return pyfmt.Text(versions[i]) < pyfmt.Text(versions[j])
 		})
 		workflows[wf] = versions
 	}
@@ -238,7 +231,7 @@ func Build(snapshot any, ledgers map[string][]any, stallS float64, now string) m
 			raw, _ := workflows[wf].([]any)
 			versions := []string{}
 			for _, v := range raw {
-				versions = append(versions, anyText(v))
+				versions = append(versions, pyfmt.Text(v))
 			}
 			parts = append(parts, fmt.Sprintf("%s at %s", wf, strings.Join(versions, ", ")))
 		}
@@ -292,7 +285,7 @@ func Build(snapshot any, ledgers map[string][]any, stallS float64, now string) m
 // two rack findings (workflow versions, handoff).
 func Summarize(model map[string]any) string {
 	machines, _ := model["machines"].(map[string]any)
-	provisioner := anyText(model["provisioner"])
+	provisioner := pyfmt.Text(model["provisioner"])
 	if provisioner == "" {
 		provisioner = Provisioner
 	}
@@ -311,8 +304,8 @@ func Summarize(model map[string]any) string {
 		row, _ := machines[name].(map[string]any)
 		lines = append(lines, fmt.Sprintf(
 			"%s  %s  %s  handoff=%s  %s",
-			name, anyText(row["phase"]), anyText(row["verdict"]),
-			anyText(row["handoff"]), anyText(row["evidence"])))
+			name, pyfmt.Text(row["phase"]), pyfmt.Text(row["verdict"]),
+			pyfmt.Text(row["handoff"]), pyfmt.Text(row["evidence"])))
 	}
 	workflows, _ := model["workflows"].(map[string]any)
 	wfNames := []string{}
@@ -324,7 +317,7 @@ func Summarize(model map[string]any) string {
 		raw, _ := workflows[wf].([]any)
 		versions := []string{}
 		for _, v := range raw {
-			versions = append(versions, anyText(v))
+			versions = append(versions, pyfmt.Text(v))
 		}
 		mark := "ok"
 		if len(versions) > 1 {
@@ -339,10 +332,10 @@ func Summarize(model map[string]any) string {
 	checks, _ := model["checks"].([]any)
 	for _, raw := range checks {
 		c, _ := raw.(map[string]any)
-		if anyText(c["id"]) != "handoff" {
+		if pyfmt.Text(c["id"]) != "handoff" {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("handoff: %s — %s", anyText(c["verdict"]), anyText(c["evidence"])))
+		lines = append(lines, fmt.Sprintf("handoff: %s — %s", pyfmt.Text(c["verdict"]), pyfmt.Text(c["evidence"])))
 	}
 	return strings.Join(lines, "\n")
 }

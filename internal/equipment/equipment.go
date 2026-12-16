@@ -136,7 +136,7 @@ func Meta(path string) (map[string]any, error) {
 	}
 	doc := anyMap(decode(raw, path))
 	schema := doc["schema"]
-	if str(schema) != Schema {
+	if pyfmt.PyStr(schema) != Schema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %s", path, pyfmt.PyRepr(schema), pyfmt.PyRepr(Schema))}
 	}
 	families, ok := doc["families"].([]any)
@@ -150,9 +150,9 @@ func Meta(path string) (map[string]any, error) {
 	var unknown []string
 	seen := map[string]bool{}
 	for _, name := range families {
-		if !known[str(name)] && !seen[str(name)] {
-			seen[str(name)] = true
-			unknown = append(unknown, str(name))
+		if !known[pyfmt.PyStr(name)] && !seen[pyfmt.PyStr(name)] {
+			seen[pyfmt.PyStr(name)] = true
+			unknown = append(unknown, pyfmt.PyStr(name))
 		}
 	}
 	sort.Strings(unknown)
@@ -238,7 +238,7 @@ func Load(path string) (*Census, error) {
 		dupe[key] = true
 	}
 	return &Census{
-		Revision:        toInt(header["revision"]),
+		Revision:        pyfmt.ToInt(header["revision"]),
 		Families:        stringList(header["families"]),
 		Areas:           stringList(header["areas"]),
 		DeclaredMetrics: declared,
@@ -255,7 +255,7 @@ func rowOf(raw map[string]any, family, path string) (*Row, error) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("row %q: missing %q", where, key)}
 		}
 	}
-	confidence := str(raw["confidence"])
+	confidence := pyfmt.PyStr(raw["confidence"])
 	if !contains(Confidence, confidence) {
 		return nil, &spec.Error{Msg: fmt.Sprintf(
 			"row %q: confidence %q is not one of %s - a row that does not say how it is known is a claim, not a census",
@@ -276,7 +276,7 @@ func rowOf(raw map[string]any, family, path string) (*Row, error) {
 		}
 	}
 	if family == "gpu_skus" {
-		fabric := str(raw["fabric"])
+		fabric := pyfmt.PyStr(raw["fabric"])
 		if !contains(Fabrics, fabric) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("row %q: fabric %q is not one of %s",
 				where, fabric, strings.Join(Fabrics, ", "))}
@@ -302,8 +302,8 @@ func rowOf(raw map[string]any, family, path string) (*Row, error) {
 	role := firstTruthy(raw, "role", "name", "kind", "shape")
 	model := firstTruthy(raw, "model", "gpu", "name", "kind")
 	return &Row{
-		ID: str(raw["id"]), Family: family, Role: role, Model: model,
-		Confidence: confidence, Source: source, Statement: str(raw["statement"]),
+		ID: pyfmt.PyStr(raw["id"]), Family: family, Role: role, Model: model,
+		Confidence: confidence, Source: source, Statement: pyfmt.PyStr(raw["statement"]),
 		Fields: fields,
 	}, nil
 }
@@ -317,7 +317,7 @@ func improvementOf(raw map[string]any, areas []string, path string) (*Improvemen
 			return nil, &spec.Error{Msg: fmt.Sprintf("improvement %q: missing %q", where, key)}
 		}
 	}
-	area := str(raw["area"])
+	area := pyfmt.PyStr(raw["area"])
 	if !contains(areas, area) {
 		sorted := append([]string(nil), areas...)
 		sort.Strings(sorted)
@@ -335,9 +335,9 @@ func improvementOf(raw map[string]any, areas []string, path string) (*Improvemen
 		return nil, &spec.Error{Msg: fmt.Sprintf("improvement %q: names no file to change", where)}
 	}
 	return &Improvement{
-		ID: where, Area: area, Statement: str(raw["statement"]),
-		Authority: str(raw["authority"]), Gate: gate, NewMetric: newMetric,
-		Files: files, Effect: str(raw["effect"]),
+		ID: where, Area: area, Statement: pyfmt.PyStr(raw["statement"]),
+		Authority: pyfmt.PyStr(raw["authority"]), Gate: gate, NewMetric: newMetric,
+		Files: files, Effect: pyfmt.PyStr(raw["effect"]),
 	}, nil
 }
 
@@ -534,7 +534,7 @@ func gateIDs(path string) (map[string]bool, error) {
 	}
 	out := map[string]bool{}
 	for _, row := range rows {
-		if id := str(anyMap(row)["id"]); id != "" {
+		if id := pyfmt.PyStr(anyMap(row)["id"]); id != "" {
 			out[id] = true
 		}
 	}
@@ -567,7 +567,7 @@ func familiesOf(rows []map[string]any, declared []string) map[string]map[string]
 		out[name] = map[string]any{"rows": []any{}, "sources": []any{}, "gates": []any{}, "vendors": []any{}}
 	}
 	for _, row := range rows {
-		family := str(row["family"])
+		family := pyfmt.PyStr(row["family"])
 		view, ok := out[family]
 		if !ok {
 			view = map[string]any{"rows": []any{}, "sources": []any{}, "gates": []any{}, "vendors": []any{}}
@@ -576,12 +576,12 @@ func familiesOf(rows []map[string]any, declared []string) map[string]map[string]
 		view["rows"] = append(anyList(view["rows"]), row["id"])
 		resolution := anyMap(row["resolution"])
 		for _, name := range anyList(resolution["source"]) {
-			if !containsStr(anyList(view["sources"]), str(name)) {
+			if !containsStr(anyList(view["sources"]), pyfmt.PyStr(name)) {
 				view["sources"] = append(anyList(view["sources"]), name)
 			}
 		}
 		for _, name := range anyList(resolution["gates"]) {
-			if !containsStr(anyList(view["gates"]), str(name)) {
+			if !containsStr(anyList(view["gates"]), pyfmt.PyStr(name)) {
 				view["gates"] = append(anyList(view["gates"]), name)
 			}
 		}
@@ -614,28 +614,28 @@ func checksOf(c *Census, rows, improvements []map[string]any, families map[strin
 	for _, row := range rows {
 		resolution := anyMap(row["resolution"])
 		for _, name := range anyList(resolution["source"]) {
-			sources[str(name)] = true
+			sources[pyfmt.PyStr(name)] = true
 		}
 		for _, name := range anyList(resolution["gates"]) {
-			gatesNamed[str(name)] = true
+			gatesNamed[pyfmt.PyStr(name)] = true
 		}
 		if row["family"] == "gpu_skus" {
 			fabric := anyMap(row["fields"])["fabric"]
 			hasPage := false
 			for _, name := range anyList(resolution["source"]) {
-				if strings.HasPrefix(str(name), "oci-gpu-quickstart") {
+				if strings.HasPrefix(pyfmt.PyStr(name), "oci-gpu-quickstart") {
 					hasPage = true
 				}
 			}
 			if (fabric == nil || fabric != "none") && !hasPage {
-				shapes = append(shapes, str(row["id"]))
+				shapes = append(shapes, pyfmt.PyStr(row["id"]))
 			}
 		}
 	}
 	var landed []string
 	for _, item := range improvements {
 		if item["actionable"] != true {
-			landed = append(landed, str(item["id"]))
+			landed = append(landed, pyfmt.PyStr(item["id"]))
 		}
 	}
 	kinds := kindsOf(gaps)
@@ -693,11 +693,11 @@ func kindsOf(gaps []map[string]any) map[string][]string {
 		out[kind] = []string{}
 	}
 	for _, gap := range gaps {
-		kind := str(gap["kind"])
+		kind := pyfmt.PyStr(gap["kind"])
 		if _, ok := out[kind]; !ok {
 			out[kind] = []string{}
 		}
-		out[kind] = append(out[kind], str(gap["id"]))
+		out[kind] = append(out[kind], pyfmt.PyStr(gap["id"]))
 	}
 	return out
 }
@@ -708,7 +708,7 @@ func totalsOf(c *Census, rows, improvements []map[string]any, families map[strin
 	var failed []string
 	for _, check := range checks {
 		if check["ok"] != true {
-			failed = append(failed, str(check["id"]))
+			failed = append(failed, pyfmt.PyStr(check["id"]))
 		}
 	}
 	byFamily := map[string]any{}
@@ -730,10 +730,10 @@ func totalsOf(c *Census, rows, improvements []map[string]any, families map[strin
 	for _, row := range rows {
 		resolution := anyMap(row["resolution"])
 		for _, name := range anyList(resolution["source"]) {
-			sources[str(name)] = true
+			sources[pyfmt.PyStr(name)] = true
 		}
 		for _, name := range anyList(resolution["gates"]) {
-			gates[str(name)] = true
+			gates[pyfmt.PyStr(name)] = true
 		}
 	}
 	newMetrics := 0
@@ -761,8 +761,8 @@ func Search(model map[string]any, term string) []map[string]any {
 	for _, row := range anyList(model["rows"]) {
 		rowMap := anyMap(row)
 		hay := strings.ToLower(strings.Join(append([]string{
-			str(rowMap["id"]), str(rowMap["family"]), str(rowMap["role"]),
-			str(rowMap["model"]), str(rowMap["statement"]),
+			pyfmt.PyStr(rowMap["id"]), pyfmt.PyStr(rowMap["family"]), pyfmt.PyStr(rowMap["role"]),
+			pyfmt.PyStr(rowMap["model"]), pyfmt.PyStr(rowMap["statement"]),
 		}, stringList(rowMap["source"])...), " "))
 		if strings.Contains(hay, needle) {
 			hits = append(hits, rowMap)
@@ -771,8 +771,8 @@ func Search(model map[string]any, term string) []map[string]any {
 	for _, item := range anyList(model["improvements"]) {
 		itemMap := anyMap(item)
 		hay := strings.ToLower(strings.Join([]string{
-			str(itemMap["id"]), str(itemMap["area"]), str(itemMap["statement"]),
-			str(itemMap["authority"]), str(itemMap["effect"]),
+			pyfmt.PyStr(itemMap["id"]), pyfmt.PyStr(itemMap["area"]), pyfmt.PyStr(itemMap["statement"]),
+			pyfmt.PyStr(itemMap["authority"]), pyfmt.PyStr(itemMap["effect"]),
 		}, " "))
 		if strings.Contains(hay, needle) {
 			hits = append(hits, itemMap)
@@ -788,24 +788,24 @@ func Summarize(model map[string]any, order []string) string {
 	byFamily := anyMap(totals["by_family"])
 	var parts []string
 	for _, name := range order {
-		parts = append(parts, fmt.Sprintf("%s %d", name, toInt(byFamily[name])))
+		parts = append(parts, fmt.Sprintf("%s %d", name, pyfmt.ToInt(byFamily[name])))
 	}
 	byConfidence := anyMap(totals["by_confidence"])
 	line := fmt.Sprintf(
 		"census revision %d: %d rows over %d families (%s); %d stated, %d inferred; %d authorities, %d gates; %d improvements (%d need a new census key, %d keys declared); %d gap(s)",
-		toInt(model["revision"]), toInt(totals["rows"]), toInt(totals["families"]),
+		pyfmt.ToInt(model["revision"]), pyfmt.ToInt(totals["rows"]), pyfmt.ToInt(totals["families"]),
 		strings.Join(parts, ", "),
-		toInt(byConfidence["stated"]), toInt(byConfidence["inferred"]),
-		toInt(totals["sources_cited"]), toInt(totals["gates_cited"]),
-		toInt(totals["improvements"]), toInt(totals["new_metrics"]), toInt(totals["declared_metrics"]),
-		toInt(totals["gaps"]))
+		pyfmt.ToInt(byConfidence["stated"]), pyfmt.ToInt(byConfidence["inferred"]),
+		pyfmt.ToInt(totals["sources_cited"]), pyfmt.ToInt(totals["gates_cited"]),
+		pyfmt.ToInt(totals["improvements"]), pyfmt.ToInt(totals["new_metrics"]), pyfmt.ToInt(totals["declared_metrics"]),
+		pyfmt.ToInt(totals["gaps"]))
 	gaps := anyList(model["gaps"])
 	for i, gap := range gaps {
 		if i >= 6 {
 			break
 		}
 		gapMap := anyMap(gap)
-		line += fmt.Sprintf("\n  gap %s [%s]: %s", str(gapMap["id"]), str(gapMap["family"]), str(gapMap["reason"]))
+		line += fmt.Sprintf("\n  gap %s [%s]: %s", pyfmt.PyStr(gapMap["id"]), pyfmt.PyStr(gapMap["family"]), pyfmt.PyStr(gapMap["reason"]))
 	}
 	failed := strings.Join(stringList(totals["failed_ids"]), ", ")
 	if failed != "" {
@@ -824,7 +824,7 @@ func Describe(model map[string]any, order []string) string {
 	byID := map[string]map[string]any{}
 	for _, row := range anyList(model["rows"]) {
 		rowMap := anyMap(row)
-		byID[str(rowMap["id"])] = rowMap
+		byID[pyfmt.PyStr(rowMap["id"])] = rowMap
 	}
 	for _, name := range order {
 		view := anyMap(families[name])
@@ -834,9 +834,9 @@ func Describe(model map[string]any, order []string) string {
 		}
 		lines = append(lines, fmt.Sprintf("## %s  (%d)", name, len(rowIDs)))
 		for _, rowID := range rowIDs {
-			row := byID[str(rowID)]
-			lines = append(lines, fmt.Sprintf("  %s [%s]: %s - %s", str(row["id"]), str(row["confidence"]), str(row["role"]), str(row["model"])))
-			lines = append(lines, "    "+str(row["statement"]))
+			row := byID[pyfmt.PyStr(rowID)]
+			lines = append(lines, fmt.Sprintf("  %s [%s]: %s - %s", pyfmt.PyStr(row["id"]), pyfmt.PyStr(row["confidence"]), pyfmt.PyStr(row["role"]), pyfmt.PyStr(row["model"])))
+			lines = append(lines, "    "+pyfmt.PyStr(row["statement"]))
 			resolution := anyMap(row["resolution"])
 			lines = append(lines, "    record: "+strings.Join(stringList(resolution["source"]), ", "))
 			if gates := stringList(resolution["gates"]); len(gates) > 0 {
@@ -851,9 +851,9 @@ func Describe(model map[string]any, order []string) string {
 	lines = append(lines, "## improvements")
 	for _, item := range anyList(model["improvements"]) {
 		itemMap := anyMap(item)
-		lines = append(lines, fmt.Sprintf("  %s [%s]: %s", str(itemMap["id"]), str(itemMap["area"]), str(itemMap["statement"])))
-		target := orStr(itemMap["gate"], str(itemMap["new_metric"]))
-		lines = append(lines, fmt.Sprintf("    evidence: %s  ->  %s (%s)", str(itemMap["authority"]), target, str(itemMap["effect"])))
+		lines = append(lines, fmt.Sprintf("  %s [%s]: %s", pyfmt.PyStr(itemMap["id"]), pyfmt.PyStr(itemMap["area"]), pyfmt.PyStr(itemMap["statement"])))
+		target := orStr(itemMap["gate"], pyfmt.PyStr(itemMap["new_metric"]))
+		lines = append(lines, fmt.Sprintf("    evidence: %s  ->  %s (%s)", pyfmt.PyStr(itemMap["authority"]), target, pyfmt.PyStr(itemMap["effect"])))
 		lines = append(lines, "    files: "+strings.Join(stringList(itemMap["files"]), ", "))
 	}
 	lines = append(lines, "", "## checks")
@@ -863,7 +863,7 @@ func Describe(model map[string]any, order []string) string {
 		if checkMap["ok"] != true {
 			mark = "FAIL"
 		}
-		lines = append(lines, fmt.Sprintf("  %s  %s: %s", mark, str(checkMap["id"]), str(checkMap["detail"])))
+		lines = append(lines, fmt.Sprintf("  %s  %s: %s", mark, pyfmt.PyStr(checkMap["id"]), pyfmt.PyStr(checkMap["detail"])))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -886,11 +886,11 @@ func RenderMarkdown(model map[string]any, order []string) string {
 		"when one stops resolving.",
 		"",
 		fmt.Sprintf("Census revision **%d**: **%d rows** over **%d families**, **%d stated** and **%d inferred**, carried by **%d authorities** and **%d gates**; **%d improvements** of this repo's own instrumentation (**%d** of them needing a new census key), **%d gaps**, **%d checks failed**.",
-			toInt(model["revision"]), toInt(totals["rows"]), toInt(totals["families"]),
-			toInt(byConfidence["stated"]), toInt(byConfidence["inferred"]),
-			toInt(totals["sources_cited"]), toInt(totals["gates_cited"]),
-			toInt(totals["improvements"]), toInt(totals["new_metrics"]),
-			toInt(totals["gaps"]), toInt(totals["checks_failed"])),
+			pyfmt.ToInt(model["revision"]), pyfmt.ToInt(totals["rows"]), pyfmt.ToInt(totals["families"]),
+			pyfmt.ToInt(byConfidence["stated"]), pyfmt.ToInt(byConfidence["inferred"]),
+			pyfmt.ToInt(totals["sources_cited"]), pyfmt.ToInt(totals["gates_cited"]),
+			pyfmt.ToInt(totals["improvements"]), pyfmt.ToInt(totals["new_metrics"]),
+			pyfmt.ToInt(totals["gaps"]), pyfmt.ToInt(totals["checks_failed"])),
 		"",
 		"A census is not a bill of materials: nothing here is measured, and an inferred row is",
 		"a design risk with a verification owed, not a fact.",
@@ -900,7 +900,7 @@ func RenderMarkdown(model map[string]any, order []string) string {
 	byID := map[string]map[string]any{}
 	for _, row := range anyList(model["rows"]) {
 		rowMap := anyMap(row)
-		byID[str(rowMap["id"])] = rowMap
+		byID[pyfmt.PyStr(rowMap["id"])] = rowMap
 	}
 	for _, name := range order {
 		view := anyMap(families[name])
@@ -915,7 +915,7 @@ func RenderMarkdown(model map[string]any, order []string) string {
 			"| --- | --- | --- | --- | --- | --- | --- |",
 		)
 		for _, rowID := range rowIDs {
-			row := byID[str(rowID)]
+			row := byID[pyfmt.PyStr(rowID)]
 			var record []string
 			for _, src := range stringList(anyMap(row["resolution"])["source"]) {
 				record = append(record, "`"+src+"`")
@@ -929,8 +929,8 @@ func RenderMarkdown(model map[string]any, order []string) string {
 				judgedStr = strings.Join(judged, ", ")
 			}
 			lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | %s | %s | %s | %s |",
-				str(row["id"]), cell(str(row["role"])), cell(str(row["model"])),
-				str(row["confidence"]), cell(str(row["statement"])),
+				pyfmt.PyStr(row["id"]), cell(pyfmt.PyStr(row["role"])), cell(pyfmt.PyStr(row["model"])),
+				pyfmt.PyStr(row["confidence"]), cell(pyfmt.PyStr(row["statement"])),
 				strings.Join(record, ", "), judgedStr))
 		}
 		lines = append(lines, "")
@@ -947,17 +947,17 @@ func RenderMarkdown(model map[string]any, order []string) string {
 	)
 	for _, item := range anyList(model["improvements"]) {
 		itemMap := anyMap(item)
-		target := fmt.Sprintf("`%s`", str(itemMap["gate"]))
-		if str(itemMap["gate"]) == "" {
-			target = fmt.Sprintf("metric `%s`", str(itemMap["new_metric"]))
+		target := fmt.Sprintf("`%s`", pyfmt.PyStr(itemMap["gate"]))
+		if pyfmt.PyStr(itemMap["gate"]) == "" {
+			target = fmt.Sprintf("metric `%s`", pyfmt.PyStr(itemMap["new_metric"]))
 		}
 		var files []string
 		for _, name := range stringList(itemMap["files"]) {
 			files = append(files, "`"+name+"`")
 		}
 		lines = append(lines, fmt.Sprintf("| `%s` | %s | `%s` | %s | %s | %s |",
-			str(itemMap["id"]), str(itemMap["area"]), str(itemMap["authority"]),
-			target, strings.Join(files, ", "), cell(str(itemMap["effect"]))))
+			pyfmt.PyStr(itemMap["id"]), pyfmt.PyStr(itemMap["area"]), pyfmt.PyStr(itemMap["authority"]),
+			target, strings.Join(files, ", "), cell(pyfmt.PyStr(itemMap["effect"]))))
 	}
 	lines = append(lines,
 		"",
@@ -974,7 +974,7 @@ func RenderMarkdown(model map[string]any, order []string) string {
 	if gaps := anyList(model["gaps"]); len(gaps) > 0 {
 		for _, gap := range gaps {
 			gapMap := anyMap(gap)
-			lines = append(lines, fmt.Sprintf("- `%s` [%s]: %s", str(gapMap["id"]), str(gapMap["family"]), str(gapMap["reason"])))
+			lines = append(lines, fmt.Sprintf("- `%s` [%s]: %s", pyfmt.PyStr(gapMap["id"]), pyfmt.PyStr(gapMap["family"]), pyfmt.PyStr(gapMap["reason"])))
 		}
 	} else {
 		lines = append(lines, "- none: every row resolves to a public record, a collectable vendor, and a gate that exists")
@@ -986,7 +986,7 @@ func RenderMarkdown(model map[string]any, order []string) string {
 		if checkMap["ok"] != true {
 			mark = "FAIL"
 		}
-		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", str(checkMap["id"]), mark, cell(str(checkMap["detail"]))))
+		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", pyfmt.PyStr(checkMap["id"]), mark, cell(pyfmt.PyStr(checkMap["detail"]))))
 	}
 	lines = append(lines, "")
 	return strings.Join(lines, "\n")
@@ -1043,7 +1043,7 @@ func contains(list []string, want string) bool {
 
 func containsStr(list []any, want string) bool {
 	for _, v := range list {
-		if str(v) == want {
+		if pyfmt.PyStr(v) == want {
 			return true
 		}
 	}
@@ -1053,7 +1053,7 @@ func containsStr(list []any, want string) bool {
 func firstTruthy(raw map[string]any, keys ...string) string {
 	for _, key := range keys {
 		if truthy(raw[key]) {
-			return str(raw[key])
+			return pyfmt.PyStr(raw[key])
 		}
 	}
 	return ""
@@ -1067,20 +1067,11 @@ func anySlice[T any](list []T) []any {
 	return out
 }
 
-func str(v any) string {
-	return pyfmt.PyStr(v)
-}
-
 func orStr(v any, def string) string {
 	if truthy(v) {
-		return str(v)
+		return pyfmt.PyStr(v)
 	}
 	return def
-}
-
-func toInt(v any) int {
-	n, _ := intOf(v)
-	return n
 }
 
 func intOf(v any) (int, bool) {
@@ -1143,7 +1134,7 @@ func stringList(v any) []string {
 	case []any:
 		out := make([]string, 0, len(t))
 		for _, item := range t {
-			out = append(out, str(item))
+			out = append(out, pyfmt.PyStr(item))
 		}
 		return out
 	case []string:

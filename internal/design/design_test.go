@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The build sheet: a GPU count inverts to boxes, and a planning number stays a
@@ -59,7 +60,7 @@ func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
 	for _, check := range anyList(model["checks"]) {
 		row := anyMap(check)
-		if anyText(row["id"]) == id {
+		if pyfmt.Text(row["id"]) == id {
 			return row
 		}
 	}
@@ -72,7 +73,7 @@ func allChecksOK(t *testing.T, model map[string]any) {
 	for _, check := range anyList(model["checks"]) {
 		row := anyMap(check)
 		if ok, _ := row["ok"].(bool); !ok {
-			t.Fatalf("check %s failed: %v", anyText(row["id"]), row["detail"])
+			t.Fatalf("check %s failed: %v", pyfmt.Text(row["id"]), row["detail"])
 		}
 	}
 }
@@ -95,19 +96,19 @@ func writeRequest(t *testing.T, dir string, payload map[string]any) string {
 func Test9000GPUsInvertsToTheRailAwareBillOfMaterials(t *testing.T) {
 	model := shipped(t)
 	bom := anyMap(model["bom"])
-	if toInt(model["nodes"]) != 1125 {
+	if pyfmt.ToInt(model["nodes"]) != 1125 {
 		t.Fatalf("nodes = %v, want 1125", model["nodes"])
 	}
-	if toInt(bom["nodes_per_leafset"]) != 32 {
+	if pyfmt.ToInt(bom["nodes_per_leafset"]) != 32 {
 		t.Fatalf("half of a radix-64 leaf goes down, half up: %v", bom["nodes_per_leafset"])
 	}
-	if toInt(bom["leafsets"]) != 36 || toInt(bom["rails"]) != 8 || toInt(bom["leaves"]) != 288 {
+	if pyfmt.ToInt(bom["leafsets"]) != 36 || pyfmt.ToInt(bom["rails"]) != 8 || pyfmt.ToInt(bom["leaves"]) != 288 {
 		t.Fatalf("leafsets/rails/leaves = %v/%v/%v, want 36/8/288", bom["leafsets"], bom["rails"], bom["leaves"])
 	}
-	if toInt(bom["spines"]) != 144 || toInt(bom["server_links"]) != 9000 || toInt(bom["uplink_links"]) != 9216 {
+	if pyfmt.ToInt(bom["spines"]) != 144 || pyfmt.ToInt(bom["server_links"]) != 9000 || pyfmt.ToInt(bom["uplink_links"]) != 9216 {
 		t.Fatalf("spines/links = %v/%v/%v, want 144/9000/9216", bom["spines"], bom["server_links"], bom["uplink_links"])
 	}
-	if toInt(bom["transceivers"]) != 2*(9000+9216) {
+	if pyfmt.ToInt(bom["transceivers"]) != 2*(9000+9216) {
 		t.Fatalf("transceivers = %v", bom["transceivers"])
 	}
 	allChecksOK(t, model)
@@ -116,19 +117,19 @@ func Test9000GPUsInvertsToTheRailAwareBillOfMaterials(t *testing.T) {
 func TestTheGateViewCrossChecksAgainstClosPlan(t *testing.T) {
 	model := shipped(t)
 	view := anyMap(model["gate_view"])
-	if anyText(view["status"]) != "ok" {
+	if pyfmt.Text(view["status"]) != "ok" {
 		t.Fatalf("status = %v", view["status"])
 	}
-	if toInt(view["tiers_needed"]) != 2 {
+	if pyfmt.ToInt(view["tiers_needed"]) != 2 {
 		t.Fatalf("9,000 GPUs must not need a super-spine tier: %v", view["tiers_needed"])
 	}
-	if toInt(view["leaves_needed"]) != 36 {
+	if pyfmt.ToInt(view["leaves_needed"]) != 36 {
 		t.Fatalf("clos_plan counts node-leaf relationships: %v", view["leaves_needed"])
 	}
-	if toInt(view["tier2_capacity"]) != 2048 || toInt(view["tier2_capacity"]) < toInt(model["nodes"]) {
+	if pyfmt.ToInt(view["tier2_capacity"]) != 2048 || pyfmt.ToInt(view["tier2_capacity"]) < pyfmt.ToInt(model["nodes"]) {
 		t.Fatalf("tier2 capacity = %v against %v nodes", view["tier2_capacity"], model["nodes"])
 	}
-	if !strings.Contains(anyText(view["note"]), "rails x leaf sets") {
+	if !strings.Contains(pyfmt.Text(view["note"]), "rails x leaf sets") {
 		t.Fatalf("the note must say which number is which: %v", view["note"])
 	}
 }
@@ -139,31 +140,31 @@ func TestAlternativesReportTheRadixDecision(t *testing.T) {
 	var ladder []int
 	for _, row := range anyList(model["alternatives"]) {
 		alt := anyMap(row)
-		radix := toInt(alt["radix"])
+		radix := pyfmt.ToInt(alt["radix"])
 		rows[radix] = alt
 		ladder = append(ladder, radix)
 	}
 	if strings.Join(ints(ladder), ",") != "32,64,128,144" {
 		t.Fatalf("the standard ladder, narrow to wide: %v", ladder)
 	}
-	if anyText(rows[64]["note"]) != "selected" {
+	if pyfmt.Text(rows[64]["note"]) != "selected" {
 		t.Fatalf("the ladder marks which rung the sheet builds")
 	}
-	if pyfmtBool(rows[32]["fits_at_tier2"]) || toInt(rows[32]["tier2_gpu_capacity"]) != 4096 {
+	if pyfmtBool(rows[32]["fits_at_tier2"]) || pyfmt.ToInt(rows[32]["tier2_gpu_capacity"]) != 4096 {
 		t.Fatalf("radix 32 tops out at 4,096 GPUs: %v", rows[32])
 	}
-	if toInt(rows[64]["tier2_gpu_capacity"]) != 16384 {
+	if pyfmt.ToInt(rows[64]["tier2_gpu_capacity"]) != 16384 {
 		t.Fatalf("radix 64 tier-2 GPU capacity: %v", rows[64]["tier2_gpu_capacity"])
 	}
-	if !pyfmtBool(rows[128]["fits_at_tier2"]) || toInt(rows[128]["nodes_per_leafset"]) != 64 || toInt(rows[128]["leaves"]) != 144 {
+	if !pyfmtBool(rows[128]["fits_at_tier2"]) || pyfmt.ToInt(rows[128]["nodes_per_leafset"]) != 64 || pyfmt.ToInt(rows[128]["leaves"]) != 144 {
 		t.Fatalf("radix 128: %v", rows[128])
 	}
-	if toInt(rows[144]["nodes_per_leafset"]) != 72 || toInt(rows[144]["tier2_gpu_capacity"]) != 82944 ||
-		toInt(rows[144]["leaves"]) != 128 || toInt(rows[144]["spines"]) != 64 {
+	if pyfmt.ToInt(rows[144]["nodes_per_leafset"]) != 72 || pyfmt.ToInt(rows[144]["tier2_gpu_capacity"]) != 82944 ||
+		pyfmt.ToInt(rows[144]["leaves"]) != 128 || pyfmt.ToInt(rows[144]["spines"]) != 64 {
 		t.Fatalf("radix 144: %v", rows[144])
 	}
 	for radix, row := range rows {
-		if anyText(row["platform"]) == "" {
+		if pyfmt.Text(row["platform"]) == "" {
 			t.Fatalf("radix %d names no gear", radix)
 		}
 	}
@@ -175,7 +176,7 @@ func TestBisectionIsNonblockingAndTheSheetSaysSo(t *testing.T) {
 	if !pyfmtBool(bis["nonblocking"]) {
 		t.Fatalf("the sheet claims non-blocking")
 	}
-	if toInt(bis["server_gbps"]) != 9000*400 || toInt(bis["uplink_gbps"]) != 9216*800 {
+	if pyfmt.ToInt(bis["server_gbps"]) != 9000*400 || pyfmt.ToInt(bis["uplink_gbps"]) != 9216*800 {
 		t.Fatalf("bisection = %v/%v", bis["server_gbps"], bis["uplink_gbps"])
 	}
 	if ok, _ := checkByID(t, model, "bisection.nonblocking")["ok"].(bool); !ok {
@@ -191,19 +192,19 @@ func TestTheSheetStatesTheMeshItActuallyBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("load: %v", err)
 		}
-		model, err := Build(toInt(request["target_gpus"]), request, catalogPath, gatesPath, rootDir)
+		model, err := Build(pyfmt.ToInt(request["target_gpus"]), request, catalogPath, gatesPath, rootDir)
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
-		where := anyText(model["id"])
+		where := pyfmt.Text(model["id"])
 		mesh := Mesh(anyMap(model["bom"]))
-		if toInt(mesh["reach"]) > toInt(mesh["spines"]) {
+		if pyfmt.ToInt(mesh["reach"]) > pyfmt.ToInt(mesh["spines"]) {
 			t.Fatalf("%s: reach %v over spines %v", where, mesh["reach"], mesh["spines"])
 		}
-		if toInt(mesh["lit_pairs"]) > toInt(mesh["possible_pairs"]) {
+		if pyfmt.ToInt(mesh["lit_pairs"]) > pyfmt.ToInt(mesh["possible_pairs"]) {
 			t.Fatalf("%s: lit %v over possible %v", where, mesh["lit_pairs"], mesh["possible_pairs"])
 		}
-		pct := toInt(mesh["mesh_pct"])
+		pct := pyfmt.ToInt(mesh["mesh_pct"])
 		if pct <= 0 || pct > 100 {
 			t.Fatalf("%s: mesh_pct %d", where, pct)
 		}
@@ -211,18 +212,18 @@ func TestTheSheetStatesTheMeshItActuallyBuilds(t *testing.T) {
 		if !strings.Contains(page, itoa(pct)+"%") {
 			t.Fatalf("%s: the page must show the computed percentage", where)
 		}
-		if toInt(mesh["spines"]) <= toInt(mesh["uplinks_per_leaf"]) {
-			if toInt(mesh["reach"]) != toInt(mesh["spines"]) {
+		if pyfmt.ToInt(mesh["spines"]) <= pyfmt.ToInt(mesh["uplinks_per_leaf"]) {
+			if pyfmt.ToInt(mesh["reach"]) != pyfmt.ToInt(mesh["spines"]) {
 				t.Fatalf("%s: reach != spines inside budget", where)
 			}
-			if toInt(mesh["links_per_pair"])*toInt(mesh["spines"]) != toInt(mesh["uplinks_per_leaf"]) {
+			if pyfmt.ToInt(mesh["links_per_pair"])*pyfmt.ToInt(mesh["spines"]) != pyfmt.ToInt(mesh["uplinks_per_leaf"]) {
 				t.Fatalf("%s: links per pair x spines != uplinks", where)
 			}
 		} else {
-			if toInt(mesh["reach"]) != toInt(mesh["uplinks_per_leaf"]) {
+			if pyfmt.ToInt(mesh["reach"]) != pyfmt.ToInt(mesh["uplinks_per_leaf"]) {
 				t.Fatalf("%s: reach != uplink budget over budget", where)
 			}
-			if toInt(mesh["links_per_pair"]) != 1 {
+			if pyfmt.ToInt(mesh["links_per_pair"]) != 1 {
 				t.Fatalf("%s: links per pair over budget", where)
 			}
 		}
@@ -327,7 +328,7 @@ func TestLoadRefusesARequestItCannotSize(t *testing.T) {
 }
 
 func TestCoolingFollowsKWPerRackNotTheMarketingSlide(t *testing.T) {
-	if anyText(anyMap(shipped(t)["bom"])["cooling"]) != "dlc" {
+	if pyfmt.Text(anyMap(shipped(t)["bom"])["cooling"]) != "dlc" {
 		t.Fatalf("4 nodes x 12 kW is not an air-cooled rack")
 	}
 	base, err := Load(designPath)
@@ -340,7 +341,7 @@ func TestCoolingFollowsKWPerRackNotTheMarketingSlide(t *testing.T) {
 	}
 	rack["nodes_per_rack"] = 1
 	air := modelAt(t, designPath, map[string]any{"rack": rack})
-	if anyText(anyMap(air["bom"])["cooling"]) != "air" {
+	if pyfmt.Text(anyMap(air["bom"])["cooling"]) != "air" {
 		t.Fatalf("1 node per rack must be air")
 	}
 	asm := map[string]any{}
@@ -350,7 +351,7 @@ func TestCoolingFollowsKWPerRackNotTheMarketingSlide(t *testing.T) {
 	asm["per_node_kw"] = 6.0
 	rack["nodes_per_rack"] = 3
 	mixed := modelAt(t, designPath, map[string]any{"assumptions": asm, "rack": rack})
-	if anyText(anyMap(mixed["bom"])["cooling"]) != "mixed" {
+	if pyfmt.Text(anyMap(mixed["bom"])["cooling"]) != "mixed" {
 		t.Fatalf("3 x 6 kW must be mixed")
 	}
 	raw, err := json.Marshal(anyMap(shipped(t)["assumptions"]))
@@ -363,21 +364,21 @@ func TestCoolingFollowsKWPerRackNotTheMarketingSlide(t *testing.T) {
 
 func TestTenantPlanIsArithmeticNotNegotiated(t *testing.T) {
 	tenancy := anyMap(shipped(t)["tenancy"])
-	if toInt(tenancy["tenants"]) != 24 || toInt(tenancy["vni_total"]) != 48 {
+	if pyfmt.ToInt(tenancy["tenants"]) != 24 || pyfmt.ToInt(tenancy["vni_total"]) != 48 {
 		t.Fatalf("tenancy = %v/%v", tenancy["tenants"], tenancy["vni_total"])
 	}
-	if anyText(tenancy["rt_range"]) != "65000-65023" {
+	if pyfmt.Text(tenancy["rt_range"]) != "65000-65023" {
 		t.Fatalf("rt_range = %v", tenancy["rt_range"])
 	}
 	plan := anyList(tenancy["vni_plan"])
 	firstVNIs := []string{}
 	for _, vni := range anyList(anyMap(plan[0])["vnis"]) {
-		firstVNIs = append(firstVNIs, anyText(vni))
+		firstVNIs = append(firstVNIs, pyfmt.Text(vni))
 	}
 	if strings.Join(firstVNIs, ",") != "1010,1011" {
 		t.Fatalf("first tenant VNIs: %v", plan[0])
 	}
-	if anyText(anyMap(plan[5])["vrf"]) != "vrf-t06" {
+	if pyfmt.Text(anyMap(plan[5])["vrf"]) != "vrf-t06" {
 		t.Fatalf("sixth tenant VRF: %v", plan[5])
 	}
 	if ok, _ := checkByID(t, shipped(t), "tenants.plan")["ok"].(bool); !ok {
@@ -405,7 +406,7 @@ func TestAServiceGateThatDoesNotExistFailsTheSheet(t *testing.T) {
 		t.Fatalf("build: %v", err)
 	}
 	check := checkByID(t, model, "services.gates")
-	if ok, _ := check["ok"].(bool); ok || !strings.Contains(anyText(check["detail"]), "gpu.not_a_gate") {
+	if ok, _ := check["ok"].(bool); ok || !strings.Contains(pyfmt.Text(check["detail"]), "gpu.not_a_gate") {
 		t.Fatalf("services.gates: %v", check)
 	}
 }
@@ -441,7 +442,7 @@ func TestALayerCitingAPracticeThatDoesNotExistFailsTheSheet(t *testing.T) {
 func TestTheStagesHaveToAddUp(t *testing.T) {
 	model := shipped(t)
 	stages := anyList(model["stages"])
-	if toInt(anyMap(stages[len(stages)-1])["built"]) != 1125 {
+	if pyfmt.ToInt(anyMap(stages[len(stages)-1])["built"]) != 1125 {
 		t.Fatalf("cumulative = %v", anyMap(stages[len(stages)-1])["built"])
 	}
 	if ok, _ := checkByID(t, model, "stages.cover")["ok"].(bool); !ok {
@@ -538,19 +539,19 @@ func TestPageReadsTopToBottomInIndustryTerms(t *testing.T) {
 func TestTheOCIFrontendSheetSizesTheNorthSouthPlane(t *testing.T) {
 	model := ociShipped(t)
 	bom := anyMap(model["bom"])
-	if toInt(bom["rails"]) != 2 {
+	if pyfmt.ToInt(bom["rails"]) != 2 {
 		t.Fatalf("the frontend plane carries the shape's frontend NICs: %v", bom["rails"])
 	}
-	if toInt(bom["leafsets"]) != 36 || toInt(bom["leaves"]) != 72 || toInt(bom["spines"]) != 36 {
+	if pyfmt.ToInt(bom["leafsets"]) != 36 || pyfmt.ToInt(bom["leaves"]) != 72 || pyfmt.ToInt(bom["spines"]) != 36 {
 		t.Fatalf("leafsets/leaves/spines = %v/%v/%v", bom["leafsets"], bom["leaves"], bom["spines"])
 	}
-	if toInt(bom["server_links"]) != 2250 || toInt(bom["uplink_links"]) != 2304 {
+	if pyfmt.ToInt(bom["server_links"]) != 2250 || pyfmt.ToInt(bom["uplink_links"]) != 2304 {
 		t.Fatalf("links = %v/%v", bom["server_links"], bom["uplink_links"])
 	}
-	if toInt(bom["transceivers"]) != 2*(2250+2304) {
+	if pyfmt.ToInt(bom["transceivers"]) != 2*(2250+2304) {
 		t.Fatalf("transceivers = %v", bom["transceivers"])
 	}
-	if toInt(anyMap(model["node"])["nic_gbps"]) != 100 {
+	if pyfmt.ToInt(anyMap(model["node"])["nic_gbps"]) != 100 {
 		t.Fatalf("nic_gbps = %v", anyMap(model["node"])["nic_gbps"])
 	}
 	if !pyfmtBool(anyMap(model["bisection"])["nonblocking"]) {

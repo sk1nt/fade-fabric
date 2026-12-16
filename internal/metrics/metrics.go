@@ -28,7 +28,7 @@ func asBool(text any) bool {
 	if text == nil {
 		return false
 	}
-	return trueWords[strings.ToLower(strings.TrimSpace(anyText(text)))]
+	return trueWords[strings.ToLower(strings.TrimSpace(pyfmt.Text(text)))]
 }
 
 func csvRows(text string) []map[string]string {
@@ -97,12 +97,12 @@ func allValues(text, key string) []string {
 
 func number(text any) string {
 	re := regexp.MustCompile(`-?\d+(?:\.\d+)?`)
-	m := re.FindString(anyText(text))
+	m := re.FindString(pyfmt.Text(text))
 	return m
 }
 
 func pyInt(text any) int {
-	f, err := strconv.ParseFloat(strings.TrimSpace(anyText(text)), 64)
+	f, err := strconv.ParseFloat(strings.TrimSpace(pyfmt.Text(text)), 64)
 	if err != nil {
 		return 0
 	}
@@ -327,11 +327,11 @@ func OverlayMetrics(overlayModel map[string]any) map[string]any {
 		radix = map[string]any{}
 	}
 	checks := anyList(overlayModel["checks"])
-	out["overlay.vni_count"] = toInt(radix["vni_count"])
-	out["overlay.vtep_count"] = toInt(radix["vtep_count"])
-	out["overlay.max_vni_vtep_radix"] = toInt(radix["max_vni_vtep_radix"])
-	out["overlay.max_vtep_vni_radix"] = toInt(radix["max_vtep_vni_radix"])
-	out["overlay.max_bum_fanout"] = toInt(radix["max_bum_fanout"])
+	out["overlay.vni_count"] = pyfmt.ToInt(radix["vni_count"])
+	out["overlay.vtep_count"] = pyfmt.ToInt(radix["vtep_count"])
+	out["overlay.max_vni_vtep_radix"] = pyfmt.ToInt(radix["max_vni_vtep_radix"])
+	out["overlay.max_vtep_vni_radix"] = pyfmt.ToInt(radix["max_vtep_vni_radix"])
+	out["overlay.max_bum_fanout"] = pyfmt.ToInt(radix["max_bum_fanout"])
 	fail, warn := 0, 0
 	for _, c := range checks {
 		cm, _ := c.(map[string]any)
@@ -356,7 +356,7 @@ func OverlayMetrics(overlayModel map[string]any) map[string]any {
 		if cm == nil {
 			continue
 		}
-		name := anyText(cm["check"])
+		name := pyfmt.Text(cm["check"])
 		if strings.HasPrefix(name, "overlay.vni_not_reserved") {
 			reserved++
 		}
@@ -383,13 +383,13 @@ func TopoMetrics(topo map[string]any) map[string]any {
 	if radix == nil {
 		radix = map[string]any{}
 	}
-	out["topo.link_count"] = toInt(radix["link_count"])
-	out["topo.switch_uplink_min"] = toInt(radix["switch_uplink_min"])
-	out["topo.switch_downlink_max"] = toInt(radix["switch_downlink_max"])
+	out["topo.link_count"] = pyfmt.ToInt(radix["link_count"])
+	out["topo.switch_uplink_min"] = pyfmt.ToInt(radix["switch_uplink_min"])
+	out["topo.switch_downlink_max"] = pyfmt.ToInt(radix["switch_downlink_max"])
 	out["topo.switch_oversubscription_max"] = radix["switch_oversubscription_max"]
-	out["topo.node_gpu_max_per_root_complex"] = toInt(radix["node_gpu_max_per_root_complex"])
-	out["topo.node_gpu_min_pcie_width"] = toInt(radix["node_gpu_min_pcie_width"])
-	out["topo.node_gpu_min_pcie_gen"] = toInt(radix["node_gpu_min_pcie_gen"])
+	out["topo.node_gpu_max_per_root_complex"] = pyfmt.ToInt(radix["node_gpu_max_per_root_complex"])
+	out["topo.node_gpu_min_pcie_width"] = pyfmt.ToInt(radix["node_gpu_min_pcie_width"])
+	out["topo.node_gpu_min_pcie_gen"] = pyfmt.ToInt(radix["node_gpu_min_pcie_gen"])
 	for _, name := range []string{"nvlink", "xgmi"} {
 		fan := radix["node_gpu_min_"+name+"_fanout"]
 		if fan != nil {
@@ -428,10 +428,10 @@ func TopoMetrics(topo map[string]any) map[string]any {
 	}
 	clos, _ := topo["clos"].(map[string]any)
 	if clos != nil && clos["status"] == "ok" {
-		out["topo.clos_tiers_needed"] = toInt(clos["tiers_needed"])
+		out["topo.clos_tiers_needed"] = pyfmt.ToInt(clos["tiers_needed"])
 		out["topo.clos_super_spine_needed"] = boolInt(pyfmt.PyBool(clos["super_spine_needed"]))
-		out["topo.clos_tier2_capacity"] = toInt(clos["tier2_capacity"])
-		out["topo.clos_nodes_over_tier2"] = toInt(clos["nodes_over_tier2"])
+		out["topo.clos_tier2_capacity"] = pyfmt.ToInt(clos["tier2_capacity"])
+		out["topo.clos_nodes_over_tier2"] = pyfmt.ToInt(clos["nodes_over_tier2"])
 		out["topo.clos_leaf_uplinks_fit"] = boolInt(pyfmt.PyBool(clos["leaf_uplinks_fit"]))
 	}
 	return out
@@ -459,7 +459,7 @@ func DpuMetrics(dpu map[string]any) map[string]any {
 		if pyfmt.PyBool(dm["dpu_capable"]) {
 			capable++
 		}
-		families[anyText(dm["family"])] = true
+		families[pyfmt.Text(dm["family"])] = true
 	}
 	fail := 0
 	for _, c := range checks {
@@ -473,13 +473,13 @@ func DpuMetrics(dpu map[string]any) map[string]any {
 	out["dpu.families"] = toAny(sortedBool(families))
 	out["dpu.switchdev"] = pyfmt.PyBool(mode["switchdev"])
 	out["dpu.representor_count"] = len(anyList(mode["representors"]))
-	out["dpu.offloaded_flows"] = toInt(offload["offloaded_flows"])
-	out["dpu.tc_flower_rules"] = toInt(offload["tc_flower"])
+	out["dpu.offloaded_flows"] = pyfmt.ToInt(offload["offloaded_flows"])
+	out["dpu.tc_flower_rules"] = pyfmt.ToInt(offload["tc_flower"])
 	out["dpu.peermem_loaded"] = pyfmt.PyBool(gdr["peermem_loaded"])
 	out["dpu.gds_tools_present"] = pyfmt.PyBool(gdr["gds_tools_present"])
 	out["dpu.nvme_fabrics"] = pyfmt.PyBool(gdr["nvme_fabrics"])
 	out["dpu.gpu_mig_enabled"] = pyfmt.PyBool(gdr["gpu_mig_enabled"])
-	out["dpu.arm_side_reachable"] = strings.TrimSpace(anyText(mode["arm_side_reachable"])) != ""
+	out["dpu.arm_side_reachable"] = strings.TrimSpace(pyfmt.Text(mode["arm_side_reachable"])) != ""
 	out["dpu.check_fail_count"] = fail
 	out["_substrate"] = map[string]any{"dpu": deployed, "gdr": true}
 	if !deployed {
@@ -507,7 +507,7 @@ func TenancyMetrics(tenancy map[string]any) map[string]any {
 			continue
 		}
 		vnisMissing += len(anyList(rm["vnis_missing"]))
-		if anyText(rm["vrf"]) != "" && !pyfmt.PyBool(rm["vrf_present"]) {
+		if pyfmt.Text(rm["vrf"]) != "" && !pyfmt.PyBool(rm["vrf_present"]) {
 			vrfMissing++
 		}
 	}
@@ -525,8 +525,8 @@ func TenancyMetrics(tenancy map[string]any) map[string]any {
 	out["tenancy.vrf_missing"] = vrfMissing
 	out["tenancy.rt_overlaps"] = len(anyList(iso["rt_overlaps"]))
 	out["tenancy.shared_bridges"] = len(anyList(iso["shared_bridges"]))
-	out["tenancy.shared_egress_vrfs"] = toInt(iso["shared_egress_vrfs"])
-	out["tenancy.tc_classes"] = toInt(qos["tc_classes"])
+	out["tenancy.shared_egress_vrfs"] = pyfmt.ToInt(iso["shared_egress_vrfs"])
+	out["tenancy.tc_classes"] = pyfmt.ToInt(qos["tc_classes"])
 	out["tenancy.dscp_map_present"] = pyfmt.PyBool(qos["dscp_tc_map_present"])
 	out["tenancy.pfc_configured"] = pyfmt.PyBool(qos["pfc_configured"])
 	out["tenancy.check_fail_count"] = fail
@@ -576,13 +576,13 @@ func SwMetrics(model map[string]any) map[string]any {
 	for _, target := range targets {
 		row := rowOf(target, "nccl")
 		if pyfmt.PyBool(row["present"]) {
-			ncclVersions[anyText(row["version"])] = true
+			ncclVersions[pyfmt.Text(row["version"])] = true
 		}
 	}
 	nosVersions := map[string]bool{}
 	for _, target := range targets {
 		tm, _ := target.(map[string]any)
-		if v := anyText(tm["nos_version"]); v != "" {
+		if v := pyfmt.Text(tm["nos_version"]); v != "" {
 			nosVersions[v] = true
 		}
 	}
@@ -719,7 +719,7 @@ func RebarMetrics(model map[string]any) map[string]any {
 		if mm == nil {
 			continue
 		}
-		verdict := anyText(orAny(mm["verdict"], "ok"))
+		verdict := pyfmt.Text(orAny(mm["verdict"], "ok"))
 		counts[verdict]++
 		if mm["handoff"] == "open" {
 			handoffOpen++
@@ -729,7 +729,7 @@ func RebarMetrics(model map[string]any) map[string]any {
 	workflows := anyMap(model["workflows"])
 	for _, vs := range workflows {
 		for _, v := range anyList(vs) {
-			versions[anyText(v)] = true
+			versions[pyfmt.Text(v)] = true
 		}
 	}
 	out["rebar.machine_count"] = len(machines)
@@ -783,9 +783,9 @@ func EvpnMetrics(nosByTarget, factsByTarget map[string]any) map[string]any {
 	}
 	for _, nos := range nosByTarget {
 		nm, _ := nos.(map[string]any)
-		rows := overlay.ParseTable(anyText(overlay.NosValue(nm, "evpn.routes_mac")["text"]))
+		rows := overlay.ParseTable(pyfmt.Text(overlay.NosValue(nm, "evpn.routes_mac")["text"]))
 		if len(rows) > 0 {
-			prev := toInt(out["evpn.nos_mac_routes_max"])
+			prev := pyfmt.ToInt(out["evpn.nos_mac_routes_max"])
 			if len(rows) > prev {
 				out["evpn.nos_mac_routes_max"] = len(rows)
 			} else if out["evpn.nos_mac_routes_max"] == nil {
@@ -810,13 +810,13 @@ func BenchMetrics(bench map[string]any) map[string]any {
 	for _, row := range collectives {
 		rm, _ := row.(map[string]any)
 		if rm != nil && rm["busbw_gbps"] != nil {
-			busbw = append(busbw, toFloat(rm["busbw_gbps"]))
+			busbw = append(busbw, pyfmt.ToFloat(rm["busbw_gbps"]))
 		}
 	}
 	for _, row := range append(peak, rows...) {
 		rm, _ := row.(map[string]any)
 		if rm != nil && rm["busbw_gbps"] != nil {
-			busbw = append(busbw, toFloat(rm["busbw_gbps"]))
+			busbw = append(busbw, pyfmt.ToFloat(rm["busbw_gbps"]))
 		}
 	}
 	if len(busbw) > 0 {
@@ -827,13 +827,13 @@ func BenchMetrics(bench map[string]any) map[string]any {
 	for _, row := range collectives {
 		rm, _ := row.(map[string]any)
 		if rm != nil && rm["algbw_latency_us"] != nil {
-			latencies = append(latencies, toFloat(rm["algbw_latency_us"]))
+			latencies = append(latencies, pyfmt.ToFloat(rm["algbw_latency_us"]))
 		}
 	}
 	for _, row := range rows {
 		rm, _ := row.(map[string]any)
 		if rm != nil && rm["time_us"] != nil {
-			latencies = append(latencies, toFloat(rm["time_us"]))
+			latencies = append(latencies, pyfmt.ToFloat(rm["time_us"]))
 		}
 	}
 	if len(latencies) > 0 {
@@ -850,7 +850,7 @@ func BenchMetrics(bench map[string]any) map[string]any {
 	for _, row := range peak {
 		rm, _ := row.(map[string]any)
 		if rm != nil && (rm["op"] == "all_reduce" || rm["op"] == "allreduce") && rm["busbw_gbps"] != nil {
-			peaks = append(peaks, toFloat(rm["busbw_gbps"]))
+			peaks = append(peaks, pyfmt.ToFloat(rm["busbw_gbps"]))
 		}
 	}
 	if len(peaks) > 0 {
@@ -975,7 +975,7 @@ func sumI(values []string) int {
 func mapValuesInt(m map[string]any) []int {
 	out := make([]int, 0, len(m))
 	for _, v := range m {
-		out = append(out, toInt(v))
+		out = append(out, pyfmt.ToInt(v))
 	}
 	return out
 }
@@ -983,7 +983,7 @@ func mapValuesInt(m map[string]any) []int {
 func collectInt(rows []map[string]any, key string) []int {
 	out := make([]int, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, toInt(r[key]))
+		out = append(out, pyfmt.ToInt(r[key]))
 	}
 	return out
 }
@@ -991,7 +991,7 @@ func collectInt(rows []map[string]any, key string) []int {
 func collectIntFloat(rows []map[string]any, key string) []int {
 	out := make([]int, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, int(toFloat(r[key])))
+		out = append(out, int(pyfmt.ToFloat(r[key])))
 	}
 	return out
 }
@@ -1074,19 +1074,9 @@ func anyList(v any) []any {
 func textList(v any) []string {
 	var out []string
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
 }
 
 func orAny(vals ...any) any {
@@ -1113,31 +1103,6 @@ func sortedBool(set map[string]bool) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	case string:
-		n, _ := strconv.Atoi(t)
-		return n
-	default:
-		return 0
-	}
-}
-
-func toFloat(v any) float64 {
-	switch t := v.(type) {
-	case int:
-		return float64(t)
-	case float64:
-		return t
-	default:
-		return 0
-	}
 }
 
 func nilIfEmpty(s string) any {

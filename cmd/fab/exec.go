@@ -16,6 +16,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 	"github.com/sk1nt/fade-fabric/internal/swmatrix"
@@ -192,7 +193,7 @@ func execSign(opts *options, packageDir string) int {
 		fmt.Fprintf(os.Stderr, "fab exec sign: %v\n", err)
 		return exitError
 	}
-	signature := anyText(claim["signature"])
+	signature := pyfmt.Text(claim["signature"])
 	if signature == "unsigned" {
 		signature = "unsigned"
 	} else if len(signature) > 16 {
@@ -271,7 +272,7 @@ func execVerify(opts *options, packageDir string) int {
 		return exitError
 	}
 	fmt.Println(strings.Join(verificationLines(payload), "\n"))
-	code, ok := commission.ExitCodes[anyText(payload["verdict"])]
+	code, ok := commission.ExitCodes[pyfmt.Text(payload["verdict"])]
 	if !ok {
 		return exitError
 	}
@@ -309,7 +310,7 @@ func execImport(opts *options) int {
 // verificationLines is the terminal form of a verify payload: the verdict
 // line, then one line per check with its detail truncated to 150.
 func verificationLines(payload map[string]any) []string {
-	lines := []string{fmt.Sprintf("verify[%s]: %s", anyText(payload["site"]), strings.ToUpper(anyText(payload["verdict"])))}
+	lines := []string{fmt.Sprintf("verify[%s]: %s", pyfmt.Text(payload["site"]), strings.ToUpper(pyfmt.Text(payload["verdict"])))}
 	for _, raw := range anyList(payload["checks"]) {
 		row := anyMap(raw)
 		// Python renders the detail through json.dumps, so a string detail
@@ -322,7 +323,7 @@ func verificationLines(payload map[string]any) []string {
 		if len(detail) > 150 {
 			detail = detail[:150]
 		}
-		lines = append(lines, fmt.Sprintf("  %-10s %s :: %s", strings.ToUpper(anyText(row["verdict"])), anyText(row["check"]), detail))
+		lines = append(lines, fmt.Sprintf("  %-10s %s :: %s", strings.ToUpper(pyfmt.Text(row["verdict"])), pyfmt.Text(row["check"]), detail))
 	}
 	return lines
 }
@@ -341,7 +342,7 @@ func liveCollector(opts *options, scoped []spec.Target, vendors map[string]any, 
 		})
 		expectations := orEmpty(loadJSONFile(opts.expectations))
 		design := loadJSONFile(opts.design)
-		profile := anyText(scope["gates_profile"])
+		profile := pyfmt.Text(scope["gates_profile"])
 		gateList, err := gates.GatesFor(gatesRaw, profile)
 		if err != nil {
 			return nil, err
@@ -398,8 +399,8 @@ func liveCollector(opts *options, scoped []spec.Target, vendors map[string]any, 
 			}
 			var fails []string
 			for _, raw := range anyList(overlayModel["checks"]) {
-				if anyText(anyMap(raw)["verdict"]) == "fail" {
-					fails = append(fails, anyText(anyMap(raw)["check"]))
+				if pyfmt.Text(anyMap(raw)["verdict"]) == "fail" {
+					fails = append(fails, pyfmt.Text(anyMap(raw)["check"]))
 				}
 			}
 			overlayFails[name] = anyOf(fails)
@@ -423,7 +424,7 @@ func liveCollector(opts *options, scoped []spec.Target, vendors map[string]any, 
 // bus-bw samples the acceptance contract judges.
 func witnessBench(targets []spec.Target, opts *options) commission.BenchRunner {
 	return func(scope map[string]any, target string) []map[string]any {
-		runs := toInt(scope["witness_runs"])
+		runs := pyfmt.ToInt(scope["witness_runs"])
 		if runs == 0 {
 			runs = 2
 		}
@@ -448,7 +449,7 @@ func witnessBench(targets []spec.Target, opts *options) commission.BenchRunner {
 			for _, raw := range anyList(parsed["collectives"]) {
 				rowMap := anyMap(raw)
 				if rowMap["busbw_gbps"] != nil {
-					busbws = append(busbws, toFloat(rowMap["busbw_gbps"]))
+					busbws = append(busbws, pyfmt.ToFloat(rowMap["busbw_gbps"]))
 				}
 			}
 			var minBW any

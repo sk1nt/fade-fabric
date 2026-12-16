@@ -88,7 +88,7 @@ func Meta(path string) (map[string]any, error) {
 	}
 	doc := anyMap(raw)
 	schema := doc["schema"]
-	if anyText(schema) != Schema {
+	if pyfmt.Text(schema) != Schema {
 		return nil, &spec.Error{Msg: fmt.Sprintf("%s: schema %s is not %q", path, pyfmt.PyRepr(schema), Schema)}
 	}
 	areas := doc["areas"]
@@ -141,7 +141,7 @@ func Load(path string) ([]*Practice, error) {
 // entry is one entry as data, with every way it can be wrong raised as a
 // SpecError.
 func entry(raw map[string]any, declared map[string]bool) (*Practice, error) {
-	where := anyText(raw["id"])
+	where := pyfmt.Text(raw["id"])
 	if where == "" {
 		where = "?"
 	}
@@ -150,7 +150,7 @@ func entry(raw map[string]any, declared map[string]bool) (*Practice, error) {
 			return nil, &spec.Error{Msg: fmt.Sprintf("practice %q: missing %q", where, key)}
 		}
 	}
-	area := anyText(raw["area"])
+	area := pyfmt.Text(raw["area"])
 	if !declared[area] {
 		names := make([]string, 0, len(declared))
 		for name := range declared {
@@ -159,7 +159,7 @@ func entry(raw map[string]any, declared map[string]bool) (*Practice, error) {
 		sort.Strings(names)
 		return nil, &spec.Error{Msg: fmt.Sprintf("practice %q: area %q is not declared in the file's \"areas\" list (%s)", where, area, strings.Join(names, ", "))}
 	}
-	tier := anyText(raw["tier"])
+	tier := pyfmt.Text(raw["tier"])
 	if !contains(Tiers, tier) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("practice %q: tier %q is not one of %s", where, tier, strings.Join(Tiers, ", "))}
 	}
@@ -205,8 +205,8 @@ func entry(raw map[string]any, declared map[string]bool) (*Practice, error) {
 		return nil, &spec.Error{Msg: fmt.Sprintf("practice %q: \"enforce\" keys %s are not %s", where, strings.Join(unknown, ", "), strings.Join(EnforceKeys, ", "))}
 	}
 	return &Practice{
-		ID: anyText(raw["id"]), Area: area, Tier: tier,
-		Authority: anyText(raw["authority"]), Statement: anyText(raw["statement"]),
+		ID: pyfmt.Text(raw["id"]), Area: area, Tier: tier,
+		Authority: pyfmt.Text(raw["authority"]), Statement: pyfmt.Text(raw["statement"]),
 		Lingo: lingo, Enforce: bound,
 	}, nil
 }
@@ -227,7 +227,7 @@ func gateIDs(path string) (map[string]bool, error) {
 	}
 	out := map[string]bool{}
 	for _, row := range rows {
-		id := anyText(anyMap(row)["id"])
+		id := pyfmt.Text(anyMap(row)["id"])
 		if id != "" {
 			out[id] = true
 		}
@@ -398,7 +398,7 @@ func prefixed(key string, names []string) []string {
 func areasOf(rows []map[string]any) map[string]map[string]any {
 	out := map[string]map[string]any{}
 	for _, row := range rows {
-		area := anyText(row["area"])
+		area := pyfmt.Text(row["area"])
 		view, ok := out[area]
 		if !ok {
 			view = map[string]any{
@@ -430,8 +430,8 @@ func areasOf(rows []map[string]any) map[string]map[string]any {
 func dangling(gaps []map[string]any, kinds []string) []string {
 	var out []string
 	for _, gap := range gaps {
-		if contains(kinds, anyText(gap["kind"])) {
-			out = append(out, anyText(gap["id"]))
+		if contains(kinds, pyfmt.Text(gap["kind"])) {
+			out = append(out, pyfmt.Text(gap["id"]))
 		}
 	}
 	return out
@@ -441,7 +441,7 @@ func dangling(gaps []map[string]any, kinds []string) []string {
 func checksOf(rows []map[string]any, gates map[string]bool, authorities map[string]map[string]any, gaps []map[string]any) []map[string]any {
 	cited := map[string]bool{}
 	for _, row := range rows {
-		cited[anyText(row["authority"])] = true
+		cited[pyfmt.Text(row["authority"])] = true
 	}
 	var uncited []string
 	for id := range authorities {
@@ -452,17 +452,17 @@ func checksOf(rows []map[string]any, gates map[string]bool, authorities map[stri
 	sort.Strings(uncited)
 	tiers := map[string]bool{}
 	for _, row := range rows {
-		tiers[anyText(row["tier"])] = true
+		tiers[pyfmt.Text(row["tier"])] = true
 	}
 	var unenforced []string
 	for _, row := range rows {
-		if anyText(row["status"]) == "unenforced" {
-			unenforced = append(unenforced, anyText(row["id"]))
+		if pyfmt.Text(row["status"]) == "unenforced" {
+			unenforced = append(unenforced, pyfmt.Text(row["id"]))
 		}
 	}
 	areasUsed := map[string]bool{}
 	for _, row := range rows {
-		areasUsed[anyText(row["area"])] = true
+		areasUsed[pyfmt.Text(row["area"])] = true
 	}
 	paths := dangling(gaps, []string{"benches", "probes", "docs", "runbooks"})
 	gateCount := 0
@@ -512,7 +512,7 @@ func totalsOf(rows []map[string]any, areas map[string]map[string]any, gaps []map
 	for _, tier := range Tiers {
 		n := 0
 		for _, row := range rows {
-			if anyText(row["tier"]) == tier {
+			if pyfmt.Text(row["tier"]) == tier {
 				n++
 			}
 		}
@@ -522,7 +522,7 @@ func totalsOf(rows []map[string]any, areas map[string]map[string]any, gaps []map
 	for _, status := range Statuses {
 		n := 0
 		for _, row := range rows {
-			if anyText(row["status"]) == status {
+			if pyfmt.Text(row["status"]) == status {
 				n++
 			}
 		}
@@ -555,9 +555,9 @@ func Search(model map[string]any, term string) []map[string]any {
 		r := anyMap(row)
 		res := anyMap(r["resolution"])
 		hay := strings.ToLower(strings.Join([]string{
-			anyText(r["id"]), anyText(r["area"]), anyText(r["tier"]),
-			anyText(r["statement"]), anyText(r["authority"]),
-			anyText(r["authority_title"]),
+			pyfmt.Text(r["id"]), pyfmt.Text(r["area"]), pyfmt.Text(r["tier"]),
+			pyfmt.Text(r["statement"]), pyfmt.Text(r["authority"]),
+			pyfmt.Text(r["authority_title"]),
 			strings.Join(textSlice(r["lingo"]), " "),
 			strings.Join(textSlice(anyMap(res["gates"])["present"]), " "),
 			strings.Join(textSlice(anyMap(res["benches"])["present"]), " "),
@@ -574,17 +574,17 @@ func Summarize(model map[string]any) string {
 	totals := anyMap(model["totals"])
 	byStatus := anyMap(totals["by_status"])
 	line := fmt.Sprintf("%d practices over %d areas; %d enforced by a gate, %d by a bench only, %d documented only, %d unenforced; %d gaps",
-		toInt(totals["practices"]), toInt(totals["areas"]),
-		toInt(byStatus["enforced"]), toInt(byStatus["bench-only"]),
-		toInt(byStatus["documented"]), toInt(byStatus["unenforced"]),
-		toInt(totals["gaps"]))
+		pyfmt.ToInt(totals["practices"]), pyfmt.ToInt(totals["areas"]),
+		pyfmt.ToInt(byStatus["enforced"]), pyfmt.ToInt(byStatus["bench-only"]),
+		pyfmt.ToInt(byStatus["documented"]), pyfmt.ToInt(byStatus["unenforced"]),
+		pyfmt.ToInt(totals["gaps"]))
 	gaps := anyList(model["gaps"])
 	if len(gaps) > 6 {
 		gaps = gaps[:6]
 	}
 	for _, gap := range gaps {
 		g := anyMap(gap)
-		line += fmt.Sprintf("\n  gap %s [%s]: %s", anyText(g["id"]), anyText(g["area"]), anyText(g["reason"]))
+		line += fmt.Sprintf("\n  gap %s [%s]: %s", pyfmt.Text(g["id"]), pyfmt.Text(g["area"]), pyfmt.Text(g["reason"]))
 	}
 	return line
 }
@@ -596,8 +596,8 @@ func Describe(model map[string]any) string {
 	byTier := anyMap(totals["by_tier"])
 	lines := []string{
 		fmt.Sprintf("%d practices, %d areas, %d gaps (tiers: baseline %d, recommended %d, advanced %d)",
-			toInt(totals["practices"]), toInt(totals["areas"]), toInt(totals["gaps"]),
-			toInt(byTier["baseline"]), toInt(byTier["recommended"]), toInt(byTier["advanced"])),
+			pyfmt.ToInt(totals["practices"]), pyfmt.ToInt(totals["areas"]), pyfmt.ToInt(totals["gaps"]),
+			pyfmt.ToInt(byTier["baseline"]), pyfmt.ToInt(byTier["recommended"]), pyfmt.ToInt(byTier["advanced"])),
 	}
 	areas := anyMap(model["areas"])
 	names := make([]string, 0, len(areas))
@@ -610,18 +610,18 @@ func Describe(model map[string]any) string {
 		lines = append(lines, fmt.Sprintf("## %s  (%d)", area, len(anyList(view["entries"]))))
 		for _, row := range anyList(model["entries"]) {
 			r := anyMap(row)
-			if anyText(r["area"]) != area {
+			if pyfmt.Text(r["area"]) != area {
 				continue
 			}
-			lines = append(lines, fmt.Sprintf("  %s [%s/%s]: %s", anyText(r["id"]), anyText(r["tier"]), anyText(r["status"]), anyText(r["statement"])))
+			lines = append(lines, fmt.Sprintf("  %s [%s/%s]: %s", pyfmt.Text(r["id"]), pyfmt.Text(r["tier"]), pyfmt.Text(r["status"]), pyfmt.Text(r["statement"])))
 			lines = append(lines, "    judged by: "+strings.Join(textSlice(r["lingo"]), ", "))
-			lines = append(lines, "    authority: "+anyText(r["authority"]))
+			lines = append(lines, "    authority: "+pyfmt.Text(r["authority"]))
 			lines = append(lines, "    fails on: "+failsCell(r))
 		}
 	}
 	for _, gap := range anyList(model["gaps"]) {
 		g := anyMap(gap)
-		lines = append(lines, fmt.Sprintf("gap %s [%s]: %s", anyText(g["id"]), anyText(g["area"]), anyText(g["reason"])))
+		lines = append(lines, fmt.Sprintf("gap %s [%s]: %s", pyfmt.Text(g["id"]), pyfmt.Text(g["area"]), pyfmt.Text(g["reason"])))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -665,8 +665,8 @@ func RenderMarkdown(model map[string]any) string {
 		"[`config/gates.json`](../config/gates.json), a bench, a probe, a doc, a runbook.",
 		"",
 		fmt.Sprintf("Catalog: **%d practices** over **%d areas**, **%d gates**, **%d** judged by a gate, **%d** by a bench only, **%d** documented only, **%d** unenforced, **%d gaps**. Regenerate with `make gen-docs`.",
-			toInt(totals["practices"]), toInt(totals["areas"]), toInt(totals["gates_cited"]), toInt(byStatus["enforced"]),
-			toInt(byStatus["bench-only"]), toInt(byStatus["documented"]), toInt(byStatus["unenforced"]), toInt(totals["gaps"])),
+			pyfmt.ToInt(totals["practices"]), pyfmt.ToInt(totals["areas"]), pyfmt.ToInt(totals["gates_cited"]), pyfmt.ToInt(byStatus["enforced"]),
+			pyfmt.ToInt(byStatus["bench-only"]), pyfmt.ToInt(byStatus["documented"]), pyfmt.ToInt(byStatus["unenforced"]), pyfmt.ToInt(totals["gaps"])),
 		"",
 		"A practice is `enforced` when a gate can fail it, `bench-only` when only a",
 		"measurement does, `documented` when prose is the only answer, `unenforced` when",
@@ -691,20 +691,20 @@ func RenderMarkdown(model map[string]any) string {
 		)
 		for _, row := range anyList(model["entries"]) {
 			r := anyMap(row)
-			if anyText(r["area"]) != area {
+			if pyfmt.Text(r["area"]) != area {
 				continue
 			}
-			authority := anyText(r["authority_title"])
+			authority := pyfmt.Text(r["authority_title"])
 			if authority == "" {
-				authority = anyText(r["authority"])
+				authority = pyfmt.Text(r["authority"])
 			}
 			cite := cell(authority)
-			if url := anyText(r["authority_url"]); url != "" {
+			if url := pyfmt.Text(r["authority_url"]); url != "" {
 				cite = "[" + cell(authority) + "](" + url + ")"
 			}
 			lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | %s | %s | %s |",
-				anyText(r["id"]), anyText(r["tier"]), anyText(r["status"]),
-				cell(anyText(r["statement"])), cite, cell(failsCell(r))))
+				pyfmt.Text(r["id"]), pyfmt.Text(r["tier"]), pyfmt.Text(r["status"]),
+				cell(pyfmt.Text(r["statement"])), cite, cell(failsCell(r))))
 		}
 		lines = append(lines, "")
 	}
@@ -712,7 +712,7 @@ func RenderMarkdown(model map[string]any) string {
 	if len(anyList(model["gaps"])) > 0 {
 		for _, gap := range anyList(model["gaps"]) {
 			g := anyMap(gap)
-			lines = append(lines, fmt.Sprintf("- `%s` [%s]: %s", anyText(g["id"]), anyText(g["area"]), anyText(g["reason"])))
+			lines = append(lines, fmt.Sprintf("- `%s` [%s]: %s", pyfmt.Text(g["id"]), pyfmt.Text(g["area"]), pyfmt.Text(g["reason"])))
 		}
 	} else {
 		lines = append(lines, "- none: every practice resolves to an authority and to a process that can fail it")
@@ -724,7 +724,7 @@ func RenderMarkdown(model map[string]any) string {
 		if !pyfmt.PyBool(c["ok"]) {
 			mark = "FAIL"
 		}
-		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", anyText(c["id"]), mark, cell(anyText(c["detail"]))))
+		lines = append(lines, fmt.Sprintf("| `%s` | %s: %s |", pyfmt.Text(c["id"]), mark, cell(pyfmt.Text(c["detail"]))))
 	}
 	lines = append(lines, "")
 	return strings.Join(lines, "\n")
@@ -758,20 +758,10 @@ func anyList(v any) []any {
 	return nil
 }
 
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return pyfmt.PyStr(v)
-}
-
 func stringList(v any) []string {
 	out := []string{}
 	for _, item := range anyList(v) {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }
@@ -795,27 +785,13 @@ func anySlice(strs []string) []any {
 	return toAny(strs)
 }
 
-func toInt(v any) int {
-	if n, ok := v.(json.Number); ok {
-		i, _ := n.Int64()
-		return int(i)
-	}
-	if f, ok := v.(float64); ok {
-		return int(f)
-	}
-	if i, ok := v.(int); ok {
-		return i
-	}
-	return 0
-}
-
 func contains(list []string, name string) bool {
 	return containsStr(toAny(list), name)
 }
 
 func containsStr(list []any, name string) bool {
 	for _, item := range list {
-		if anyText(item) == name {
+		if pyfmt.Text(item) == name {
 			return true
 		}
 	}

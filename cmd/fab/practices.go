@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/practices"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // runPractices is `fab practices`: the catalog of expected practices,
@@ -32,17 +33,17 @@ func runPractices(opts *options) int {
 		printJSON(model)
 	case opts.search != "":
 		hits := practices.Search(model, opts.search)
-		fmt.Printf("%d of %d practices match %q\n", len(hits), toInt(totals["practices"]), opts.search)
+		fmt.Printf("%d of %d practices match %q\n", len(hits), pyfmt.ToInt(totals["practices"]), opts.search)
 		for _, row := range hits {
-			title := anyText(row["authority_title"])
+			title := pyfmt.Text(row["authority_title"])
 			if title == "" {
 				title = "MISSING"
 			}
-			fmt.Printf("  %s  [%s/%s]  %s\n", anyText(row["id"]),
-				anyText(row["area"]), anyText(row["tier"]), anyText(row["status"]))
-			fmt.Printf("    %s\n", anyText(row["statement"]))
+			fmt.Printf("  %s  [%s/%s]  %s\n", pyfmt.Text(row["id"]),
+				pyfmt.Text(row["area"]), pyfmt.Text(row["tier"]), pyfmt.Text(row["status"]))
+			fmt.Printf("    %s\n", pyfmt.Text(row["statement"]))
 			fmt.Printf("    judged by: %s\n", strings.Join(textSlice(row["lingo"]), ", "))
-			fmt.Printf("    authority: %s (%s)\n", anyText(row["authority"]), title)
+			fmt.Printf("    authority: %s (%s)\n", pyfmt.Text(row["authority"]), title)
 			res := anyMap(row["resolution"])
 			for _, key := range practices.EnforceKeys {
 				bucket := anyMap(res[key])
@@ -69,11 +70,11 @@ func runPractices(opts *options) int {
 				if len(lingo) > 4 {
 					lingo = lingo[:4]
 				}
-				fmt.Printf("  %s: %s %s\n", anyText(r["id"]), anyText(r["status"]), strings.Join(lingo, ", "))
+				fmt.Printf("  %s: %s %s\n", pyfmt.Text(r["id"]), pyfmt.Text(r["status"]), strings.Join(lingo, ", "))
 			}
 		}
 	}
-	if toInt(totals["gaps"]) != 0 {
+	if pyfmt.ToInt(totals["gaps"]) != 0 {
 		return exitIncomplete
 	}
 	return exitOK

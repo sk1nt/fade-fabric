@@ -9,6 +9,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 	"github.com/sk1nt/fade-fabric/internal/swmatrix"
@@ -112,7 +113,7 @@ func checksByID(model map[string]any) map[string]map[string]any {
 	out := map[string]map[string]any{}
 	for _, row := range anyList(model["checks"]) {
 		c := anyMap(row)
-		out[str(c["id"])] = c
+		out[pyfmt.Text(c["id"])] = c
 	}
 	return out
 }
@@ -120,7 +121,7 @@ func checksByID(model map[string]any) map[string]map[string]any {
 func gapText(model map[string]any) string {
 	parts := []string{}
 	for _, gap := range anyList(model["gaps"]) {
-		parts = append(parts, str(gap))
+		parts = append(parts, pyfmt.Text(gap))
 	}
 	return strings.Join(parts, "\n")
 }
@@ -129,30 +130,30 @@ func TestMergesTwoNodesIntoOneFabric(t *testing.T) {
 	targets, artifacts := fleet()
 	built := Build(targets, artifacts)
 	totals := anyMap(built["totals"])
-	if toInt(totals["targets"]) != 2 || toInt(totals["nodes"]) != 2 || toInt(totals["gpus"]) != 4 {
+	if pyfmt.ToInt(totals["targets"]) != 2 || pyfmt.ToInt(totals["nodes"]) != 2 || pyfmt.ToInt(totals["gpus"]) != 4 {
 		t.Fatalf("totals wrong: %v", totals)
 	}
-	if toFloat(totals["bandwidth_gbps"]) != 6400.0 {
+	if pyfmt.ToFloat(totals["bandwidth_gbps"]) != 6400.0 {
 		t.Fatalf("bandwidth: %v", totals["bandwidth_gbps"])
 	}
 	fabrics := map[string]bool{}
 	gpus := []int{}
 	for _, group := range anyList(built["fabrics"]) {
 		g := anyMap(group)
-		fabrics[str(g["fabric"])] = true
-		gpus = append(gpus, toInt(g["gpus"]))
+		fabrics[pyfmt.Text(g["fabric"])] = true
+		gpus = append(gpus, pyfmt.ToInt(g["gpus"]))
 	}
 	if !fabrics["rack-a"] || !fabrics["rack-b"] || len(gpus) != 2 {
 		t.Fatalf("fabrics: %v", built["fabrics"])
 	}
 	stagesModel := anyMap(built["stages"])
-	if toInt(anyMap(stagesModel["node"])["max_gpus_per_root_complex"]) != 2 {
+	if pyfmt.ToInt(anyMap(stagesModel["node"])["max_gpus_per_root_complex"]) != 2 {
 		t.Fatal("node stage wrong")
 	}
-	if toInt(anyMap(stagesModel["leaf"])["max_downlinks"]) != 32 {
+	if pyfmt.ToInt(anyMap(stagesModel["leaf"])["max_downlinks"]) != 32 {
 		t.Fatal("leaf stage wrong")
 	}
-	if toInt(anyMap(stagesModel["clos"])["tiers_needed"]) != 2 {
+	if pyfmt.ToInt(anyMap(stagesModel["clos"])["tiers_needed"]) != 2 {
 		t.Fatal("clos stage wrong")
 	}
 }
@@ -165,21 +166,21 @@ func TestOneSwitchCaptureIsMergedNotDuplicated(t *testing.T) {
 		t.Fatalf("switches: %v", sw)
 	}
 	leaf := anyMap(sw["leaf-1"])
-	if toInt(leaf["radix"]) != 48 || toInt(leaf["downlinks"]) != 32 {
+	if pyfmt.ToInt(leaf["radix"]) != 48 || pyfmt.ToInt(leaf["downlinks"]) != 32 {
 		t.Fatalf("leaf: %v", leaf)
 	}
-	if toInt(anyMap(built["totals"])["links"]) != 2 {
+	if pyfmt.ToInt(anyMap(built["totals"])["links"]) != 2 {
 		t.Fatalf("links: %v", built["links"])
 	}
 	nodeRow := anyMap(anyMap(built["nodes"])["gpu-01"])
 	ports := anyList(nodeRow["switch_ports"])
-	if len(ports) != 1 || str(anyMap(ports[0])["switch"]) != "leaf-1" || str(anyMap(ports[0])["port"]) != "Ethernet32" {
+	if len(ports) != 1 || pyfmt.Text(anyMap(ports[0])["switch"]) != "leaf-1" || pyfmt.Text(anyMap(ports[0])["port"]) != "Ethernet32" {
 		t.Fatalf("switch_ports: %v", ports)
 	}
 	// One link captured by both ends is one link.
 	anyMap(artifacts["gpu-02"]["topo"])["links"] = anyMap(artifacts["gpu-01"]["topo"])["links"]
 	deduped := Build(targets, artifacts)
-	if toInt(anyMap(deduped["totals"])["links"]) != 1 {
+	if pyfmt.ToInt(anyMap(deduped["totals"])["links"]) != 1 {
 		t.Fatalf("deduped links: %v", deduped["links"])
 	}
 }
@@ -194,13 +195,13 @@ func TestMeasuredCollectiveQuotedWithVersions(t *testing.T) {
 		}
 	}
 	checks := checksByID(built)
-	if str(checks["model.collectives"]["verdict"]) != "pass" {
+	if pyfmt.Text(checks["model.collectives"]["verdict"]) != "pass" {
 		t.Fatal("collectives verdict")
 	}
-	if str(checks["model.adjacency"]["verdict"]) != "pass" {
+	if pyfmt.Text(checks["model.adjacency"]["verdict"]) != "pass" {
 		t.Fatal("adjacency verdict")
 	}
-	if str(checks["model.wiring"]["verdict"]) != "pass" {
+	if pyfmt.Text(checks["model.wiring"]["verdict"]) != "pass" {
 		t.Fatal("wiring verdict")
 	}
 }
@@ -215,7 +216,7 @@ func TestNoGPUsIsAGapNotAZero(t *testing.T) {
 	if !strings.Contains(gapText(built), "gpu-02: role gpu-node, 0 GPUs reported") {
 		t.Fatalf("gaps: %v", built["gaps"])
 	}
-	if toInt(anyMap(built["totals"])["gpus"]) != 2 {
+	if pyfmt.ToInt(anyMap(built["totals"])["gpus"]) != 2 {
 		t.Fatalf("gpus: %v", built["totals"])
 	}
 }
@@ -236,13 +237,13 @@ func TestVersionSkewSurvivesIntoDescription(t *testing.T) {
 		"missing": []any{},
 	}
 	built := Build(targets, artifacts)
-	if toInt(anyMap(built["totals"])["software_skew"]) != 1 {
+	if pyfmt.ToInt(anyMap(built["totals"])["software_skew"]) != 1 {
 		t.Fatalf("skew: %v", built["totals"])
 	}
 	if !strings.Contains(gapText(built), "software skew: nccl") {
 		t.Fatalf("gaps: %v", built["gaps"])
 	}
-	if str(checksByID(built)["model.software"]["verdict"]) != "fail" {
+	if pyfmt.Text(checksByID(built)["model.software"]["verdict"]) != "fail" {
 		t.Fatal("software verdict")
 	}
 }
@@ -266,10 +267,10 @@ func TestRefusesToInventAnUnderlay(t *testing.T) {
 		t.Fatal("collective missing")
 	}
 	totals := anyMap(built["totals"])
-	if toInt(totals["links"]) != 0 || toInt(totals["vnis"]) != 0 {
+	if pyfmt.ToInt(totals["links"]) != 0 || pyfmt.ToInt(totals["vnis"]) != 0 {
 		t.Fatalf("totals: %v", totals)
 	}
-	if str(checksByID(built)["model.adjacency"]["verdict"]) != "skip" {
+	if pyfmt.Text(checksByID(built)["model.adjacency"]["verdict"]) != "skip" {
 		t.Fatal("adjacency verdict")
 	}
 	if !strings.Contains(gapText(built), "no switch adjacency") {
@@ -306,21 +307,21 @@ func TestRealCaptureDescribesOnlyOneNode(t *testing.T) {
 	}
 	built := Build(targets, artifacts)
 	nodeRow := anyMap(anyMap(built["nodes"])[name])
-	if toInt(nodeRow["gpus"]) != 2 || str(nodeRow["vendor"]) != "nvidia" {
+	if pyfmt.ToInt(nodeRow["gpus"]) != 2 || pyfmt.Text(nodeRow["vendor"]) != "nvidia" {
 		t.Fatalf("node: %v", nodeRow)
 	}
 	pcie := anyMap(nodeRow["pcie"])
-	if toInt(pcie["width"]) != 16 || toInt(pcie["gen"]) != 5 {
+	if pyfmt.ToInt(pcie["width"]) != 16 || pyfmt.ToInt(pcie["gen"]) != 5 {
 		t.Fatalf("pcie: %v", pcie)
 	}
-	if str(nodeRow["bandwidth_basis"]) != "interfaces" {
+	if pyfmt.Text(nodeRow["bandwidth_basis"]) != "interfaces" {
 		t.Fatalf("basis: %v", nodeRow["bandwidth_basis"])
 	}
-	if toFloat(nodeRow["interface_gbps"]) <= 0 {
+	if pyfmt.ToFloat(nodeRow["interface_gbps"]) <= 0 {
 		t.Fatalf("interface_gbps: %v", nodeRow["interface_gbps"])
 	}
 	totals := anyMap(built["totals"])
-	if toInt(totals["links"]) != 0 || toInt(totals["switches"]) != 0 {
+	if pyfmt.ToInt(totals["links"]) != 0 || pyfmt.ToInt(totals["switches"]) != 0 {
 		t.Fatalf("totals: %v", totals)
 	}
 	if !strings.Contains(gapText(built), "no switch adjacency") {
@@ -342,7 +343,7 @@ func TestNoArtifactsTargetNamedInGaps(t *testing.T) {
 	targets, artifacts := fleet()
 	delete(artifacts, "gpu-02")
 	built := Build(targets, artifacts)
-	if toInt(anyMap(built["totals"])["captured"]) != 1 {
+	if pyfmt.ToInt(anyMap(built["totals"])["captured"]) != 1 {
 		t.Fatalf("captured: %v", built["totals"])
 	}
 	if !strings.Contains(gapText(built), "gpu-02: no artifacts in this run") {

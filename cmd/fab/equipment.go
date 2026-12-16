@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/equipment"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // runEquipment is `fab equipment`: the equipment census of a cloud
@@ -34,25 +35,25 @@ func runEquipment(opts *options) int {
 		printJSON(model)
 	case opts.search != "":
 		hits := equipment.Search(model, opts.search)
-		fmt.Printf("%d of %d rows match %q\n", len(hits), toInt(totals["rows"]), opts.search)
+		fmt.Printf("%d of %d rows match %q\n", len(hits), pyfmt.ToInt(totals["rows"]), opts.search)
 		for _, row := range hits {
 			if _, isRow := row["family"]; isRow {
-				fmt.Printf("  %s  [%s/%s]  %s\n", anyText(row["id"]),
-					anyText(row["family"]), anyText(row["confidence"]), anyText(row["model"]))
-				fmt.Printf("    %s\n", anyText(row["statement"]))
+				fmt.Printf("  %s  [%s/%s]  %s\n", pyfmt.Text(row["id"]),
+					pyfmt.Text(row["family"]), pyfmt.Text(row["confidence"]), pyfmt.Text(row["model"]))
+				fmt.Printf("    %s\n", pyfmt.Text(row["statement"]))
 				record := strings.Join(textSlice(anyMap(row["resolution"])["source"]), ", ")
 				if record == "" {
 					record = "MISSING"
 				}
 				fmt.Printf("    record: %s\n", record)
 			} else {
-				target := anyText(row["gate"])
+				target := pyfmt.Text(row["gate"])
 				if target == "" {
-					target = anyText(row["new_metric"])
+					target = pyfmt.Text(row["new_metric"])
 				}
-				fmt.Printf("  %s  [improvement/%s]  %s\n", anyText(row["id"]),
-					anyText(row["area"]), anyText(row["authority"]))
-				fmt.Printf("    %s\n", anyText(row["statement"]))
+				fmt.Printf("  %s  [improvement/%s]  %s\n", pyfmt.Text(row["id"]),
+					pyfmt.Text(row["area"]), pyfmt.Text(row["authority"]))
+				fmt.Printf("    %s\n", pyfmt.Text(row["statement"]))
 				fmt.Printf("    target: %s\n", target)
 			}
 		}
@@ -69,7 +70,7 @@ func runEquipment(opts *options) int {
 			fmt.Println(equipment.Describe(model, order))
 		}
 	}
-	if toInt(totals["gaps"]) != 0 || toInt(totals["checks_failed"]) != 0 {
+	if pyfmt.ToInt(totals["gaps"]) != 0 || pyfmt.ToInt(totals["checks_failed"]) != 0 {
 		return exitIncomplete
 	}
 	return exitOK

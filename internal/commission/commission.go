@@ -29,12 +29,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/gates"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 const (
@@ -143,7 +143,7 @@ func LoadScope(packageDir string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if anyText(raw["schema"]) != ScopeSchema {
+	if pyfmt.Text(raw["schema"]) != ScopeSchema {
 		return nil, fmt.Errorf("%s: scope.json schema must be %s", packageDir, ScopeSchema)
 	}
 	for _, key := range []string{"site", "targets", "gates_profile"} {
@@ -169,16 +169,16 @@ func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error
 		return "", err
 	}
 	lines := []string{
-		fmt.Sprintf("# Commissioning: %s", anyText(scope["site"])),
+		fmt.Sprintf("# Commissioning: %s", pyfmt.Text(scope["site"])),
 		"",
-		anyText(scope["description"]),
+		pyfmt.Text(scope["description"]),
 		"",
-		fmt.Sprintf("- fabric: `%s`", anyText(scope["fabric"])),
+		fmt.Sprintf("- fabric: `%s`", pyfmt.Text(scope["fabric"])),
 		fmt.Sprintf("- targets in scope (%d): %s", len(anyList(scope["targets"])), strings.Join(textList(scope["targets"]), ", ")),
 		fmt.Sprintf("- gate profile: `%s`  (%d gates must pass, %d must not skip)",
-			anyText(scope["gates_profile"]), len(anyList(accept["must_pass"])), len(anyList(accept["must_not_skip"]))),
-		fmt.Sprintf("- burn-in: %d min, %d witness runs", toInt(scope["burnin_minutes"]), toInt(scope["witness_runs"])),
-		fmt.Sprintf("- baseline run: `%s`", orDefault(anyText(scope["baseline_run"]), "to be established by the first accepted verify")),
+			pyfmt.Text(scope["gates_profile"]), len(anyList(accept["must_pass"])), len(anyList(accept["must_not_skip"]))),
+		fmt.Sprintf("- burn-in: %d min, %d witness runs", pyfmt.ToInt(scope["burnin_minutes"]), pyfmt.ToInt(scope["witness_runs"])),
+		fmt.Sprintf("- baseline run: `%s`", orDefault(pyfmt.Text(scope["baseline_run"]), "to be established by the first accepted verify")),
 		fmt.Sprintf("- pinned provenance: %s", pinnedText),
 		"",
 		"## What is being claimed",
@@ -199,12 +199,12 @@ func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error
 		if evidenceText == "" {
 			evidenceText = "-"
 		}
-		owner := anyText(row["owner"])
+		owner := pyfmt.Text(row["owner"])
 		if owner == "" {
 			owner = "-"
 		}
 		lines = append(lines, fmt.Sprintf("| %s | %s | %s | %s | %s | %s |",
-			anyText(row["id"]), anyText(row["text"]), anyText(row["phase"]), owner, evidenceText, gateText))
+			pyfmt.Text(row["id"]), pyfmt.Text(row["text"]), pyfmt.Text(row["phase"]), owner, evidenceText, gateText))
 	}
 	lines = append(lines,
 		"",
@@ -224,16 +224,16 @@ func RenderScopeMarkdown(scope, checklist, accept map[string]any) (string, error
 // phases take --targets, so a --site on a phase line would be a command the
 // CLI rejects at the first line.
 func RenderHowTo(scope map[string]any) string {
-	site := anyText(scope["site"])
+	site := pyfmt.Text(scope["site"])
 	targets := strings.Join(textList(scope["targets"]), ",")
 	if targets == "" {
 		targets = "<targets>"
 	}
-	witness := toInt(scope["witness_runs"])
+	witness := pyfmt.ToInt(scope["witness_runs"])
 	if witness == 0 {
 		witness = 2
 	}
-	burnin := toInt(scope["burnin_minutes"])
+	burnin := pyfmt.ToInt(scope["burnin_minutes"])
 	if burnin == 0 {
 		burnin = 30
 	}
@@ -289,7 +289,7 @@ func MarkItem(checklist map[string]any, itemID string, done bool, owner, note st
 	items := anyList(checklist["items"])
 	for _, raw := range items {
 		item := anyMap(raw)
-		if anyText(item["id"]) != itemID {
+		if pyfmt.Text(item["id"]) != itemID {
 			continue
 		}
 		if done {
@@ -332,13 +332,13 @@ func ChecklistProgress(checklist map[string]any) map[string]any {
 		if isRequired {
 			required = append(required, item)
 		}
-		if anyText(item["status"]) == "done" {
+		if pyfmt.Text(item["status"]) == "done" {
 			done++
 			if isRequired {
 				requiredDone++
 			}
 		} else if isRequired {
-			openRequired = append(openRequired, anyText(item["id"]))
+			openRequired = append(openRequired, pyfmt.Text(item["id"]))
 		}
 	}
 	if openRequired == nil {
@@ -462,7 +462,7 @@ func MakeClaim(packageDir, claimant, note, run string, checklist, scope map[stri
 // VerifyClaimSignature returns (verdict, reason): signed | unsigned |
 // unverifiable | tampered.
 func VerifyClaimSignature(claim map[string]any) (string, string) {
-	signature := anyText(claim["signature"])
+	signature := pyfmt.Text(claim["signature"])
 	if claim["signature"] == nil || signature == "unsigned" {
 		return "unsigned", "no FABRIC_SIGNING_KEY at sign time; the claim is recorded, not authenticated"
 	}
@@ -497,7 +497,7 @@ func CheckEvidenceHashes(claim map[string]any, evidenceDir string) []map[string]
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		digest := anyText(hashes[name])
+		digest := pyfmt.Text(hashes[name])
 		path := filepath.Join(evidenceDir, name)
 		if !fileExists(path) {
 			out = append(out, map[string]any{
@@ -623,10 +623,10 @@ func (v *Verification) ToDict() map[string]any {
 
 // Lines is the terminal form of the verdict, one line per check.
 func (v *Verification) Lines() []string {
-	out := []string{fmt.Sprintf("verify[%s]: %s", anyText(v.Scope["site"]), strings.ToUpper(v.Verdict()))}
+	out := []string{fmt.Sprintf("verify[%s]: %s", pyfmt.Text(v.Scope["site"]), strings.ToUpper(v.Verdict()))}
 	for _, check := range v.Checks {
 		text, _ := Brief(check["detail"], 160)
-		out = append(out, fmt.Sprintf("  %-10s %s :: %s", strings.ToUpper(anyText(check["verdict"])), anyText(check["check"]), text))
+		out = append(out, fmt.Sprintf("  %-10s %s :: %s", strings.ToUpper(pyfmt.Text(check["verdict"])), pyfmt.Text(check["check"]), text))
 	}
 	return out
 }
@@ -711,7 +711,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 	}
 	for _, pair := range [][2]string{{"scope_sha256", scopeSHA}, {"acceptance_sha256", acceptSHA}} {
 		name, expected := pair[0], pair[1]
-		claimed := anyText(claim[name])
+		claimed := pyfmt.Text(claim[name])
 		if claimed == expected {
 			v.Add("package."+name, "pass", "matches the claim")
 		} else {
@@ -733,7 +733,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 		}}
 	}
 	for _, row := range evidenceRows {
-		v.Add(fmt.Sprintf("evidence[%s]", anyText(row["evidence"])), row["verdict"], row["reason"])
+		v.Add(fmt.Sprintf("evidence[%s]", pyfmt.Text(row["evidence"])), row["verdict"], row["reason"])
 	}
 
 	if opts.Collector == nil {
@@ -763,9 +763,9 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	profile := anyText(accept["gates_profile"])
+	profile := pyfmt.Text(accept["gates_profile"])
 	if profile == "" {
-		profile = anyText(scope["gates_profile"])
+		profile = pyfmt.Text(scope["gates_profile"])
 	}
 	gateList, err := gates.GatesFor(gatesRaw, profile)
 	if err != nil {
@@ -775,20 +775,20 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 	mustNotSkip := textSet(accept["must_not_skip"])
 	for _, target := range sortedKeys(metricsByTarget) {
 		metrics := orMap(metricsByTarget[target])
-		report := gates.Evaluate(metrics, gateList, anyText(scope["gates_profile"]), true, target)
+		report := gates.Evaluate(metrics, gateList, pyfmt.Text(scope["gates_profile"]), true, target)
 		byID := map[string]map[string]any{}
 		for _, raw := range report.Gates {
 			row := anyMap(raw)
-			byID[anyText(row["id"])] = row
+			byID[pyfmt.Text(row["id"])] = row
 		}
 		var failed, skipped []string
 		for _, gate := range sortedText(mustPass) {
-			if row := byID[gate]; row == nil || anyText(row["verdict"]) != "pass" {
+			if row := byID[gate]; row == nil || pyfmt.Text(row["verdict"]) != "pass" {
 				failed = append(failed, gate)
 			}
 		}
 		for _, gate := range sortedText(mustNotSkip) {
-			if row := byID[gate]; row != nil && anyText(row["verdict"]) == "skip" {
+			if row := byID[gate]; row != nil && pyfmt.Text(row["verdict"]) == "skip" {
 				skipped = append(skipped, gate)
 			}
 		}
@@ -837,7 +837,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 
 	benchAccept := anyList(accept["bench"])
 	if len(benchAccept) > 0 && opts.BenchRunner != nil {
-		runs := toInt(scope["witness_runs"])
+		runs := pyfmt.ToInt(scope["witness_runs"])
 		if runs == 0 {
 			runs = 2
 		}
@@ -855,7 +855,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 
 	drift := orMap(accept["drift"])
 	if opts.BaselineMetrics != nil && truthy(drift["tolerance_pct"]) {
-		tolerance := toFloat(drift["tolerance_pct"])
+		tolerance := pyfmt.ToFloat(drift["tolerance_pct"])
 		driftWatched := textSet(drift["metrics"])
 		for _, target := range sortedKeys(metricsByTarget) {
 			metrics := orMap(metricsByTarget[target])
@@ -870,12 +870,12 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 			if len(watched) == 0 {
 				watched = textSet(nil)
 				for _, row := range rows {
-					watched[anyText(row["metric"])] = true
+					watched[pyfmt.Text(row["metric"])] = true
 				}
 			}
 			var bad []map[string]any
 			for _, row := range rows {
-				if watched[anyText(row["metric"])] {
+				if watched[pyfmt.Text(row["metric"])] {
 					bad = append(bad, row)
 				}
 			}
@@ -900,7 +900,7 @@ func Verify(packageDir string, opts VerifyOpts) (map[string]any, error) {
 	}
 	burninAccept := orMap(accept["burnin"])
 	if len(burninAccept) > 0 {
-		scopeMinutes := toInt(scope["burnin_minutes"])
+		scopeMinutes := pyfmt.ToInt(scope["burnin_minutes"])
 		if scopeMinutes == 0 {
 			scopeMinutes = 30
 		}
@@ -933,7 +933,7 @@ func benchVerdict(samples []map[string]any, acceptRows []any, witnessRuns int, b
 	var problems []string
 	for _, raw := range acceptRows {
 		row := anyMap(raw)
-		metric := anyText(row["metric"])
+		metric := pyfmt.Text(row["metric"])
 		var values []float64
 		complete := true
 		for _, sample := range samples {
@@ -942,7 +942,7 @@ func benchVerdict(samples []map[string]any, acceptRows []any, witnessRuns int, b
 				complete = false
 				continue
 			}
-			values = append(values, toFloat(value))
+			values = append(values, pyfmt.ToFloat(value))
 		}
 		if !complete {
 			problems = append(problems, metric+": not measured in every run")
@@ -957,12 +957,12 @@ func benchVerdict(samples []map[string]any, acceptRows []any, witnessRuns int, b
 				maxValue = value
 			}
 		}
-		if rowHas(row, "min_value") && minValue < toFloat(row["min_value"]) {
+		if rowHas(row, "min_value") && minValue < pyfmt.ToFloat(row["min_value"]) {
 			problems = append(problems, fmt.Sprintf("%s: min observed %s < required %s",
 				metric, artifact.PythonFloat(minValue), pyNumber(row["min_value"])))
 		}
 		spread := (maxValue - minValue) / max64(minValue, 1e-9) * 100.0
-		tolerance := toFloat(row["tolerance_pct"])
+		tolerance := pyfmt.ToFloat(row["tolerance_pct"])
 		if !rowHas(row, "tolerance_pct") {
 			tolerance = 15.0
 		}
@@ -971,7 +971,7 @@ func benchVerdict(samples []map[string]any, acceptRows []any, witnessRuns int, b
 				metric, spread, pyNumber(row["tolerance_pct"])))
 		}
 		if len(baseline) > 0 && baseline[metric] != nil {
-			prior := toFloat(baseline[metric])
+			prior := pyfmt.ToFloat(baseline[metric])
 			worst := 0.0
 			if prior != 0 {
 				for _, value := range values {
@@ -997,23 +997,23 @@ func burninVerdict(burnin, accept map[string]any, scopeMinutes int) map[string]a
 		return map[string]any{"incomplete": "no burn-in artifact: the soak is the acceptance claim on thermals"}
 	}
 	var problems []string
-	minutes := toInt(accept["minutes_min"])
+	minutes := pyfmt.ToInt(accept["minutes_min"])
 	if !rowHas(accept, "minutes_min") {
 		minutes = scopeMinutes
 	}
-	if toFloat(burnin["duration_s"]) < float64(minutes)*60 {
+	if pyfmt.ToFloat(burnin["duration_s"]) < float64(minutes)*60 {
 		problems = append(problems, fmt.Sprintf("soak %s < %d min", pyNumber(orDefault(burnin["duration_s"], 0)), minutes))
 	}
-	if burnin["max_gpu_temp_c"] != nil && toFloat(burnin["max_gpu_temp_c"]) > toFloat(orDefault(accept["max_gpu_temp_c"], 90)) {
+	if burnin["max_gpu_temp_c"] != nil && pyfmt.ToFloat(burnin["max_gpu_temp_c"]) > pyfmt.ToFloat(orDefault(accept["max_gpu_temp_c"], 90)) {
 		problems = append(problems, fmt.Sprintf("max temp %s C > %s C",
 			pyNumber(burnin["max_gpu_temp_c"]), pyNumber(orDefault(accept["max_gpu_temp_c"], 90))))
 	}
-	if toInt(burnin["throttle_events"]) > toInt(orDefault(accept["throttle_events_max"], 0)) {
+	if pyfmt.ToInt(burnin["throttle_events"]) > pyfmt.ToInt(orDefault(accept["throttle_events_max"], 0)) {
 		problems = append(problems, fmt.Sprintf("%d throttle events > %d",
-			toInt(burnin["throttle_events"]), toInt(orDefault(accept["throttle_events_max"], 0))))
+			pyfmt.ToInt(burnin["throttle_events"]), pyfmt.ToInt(orDefault(accept["throttle_events_max"], 0))))
 	}
-	if toInt(burnin["xid_count"]) > toInt(orDefault(accept["xid_max"], 0)) {
-		problems = append(problems, fmt.Sprintf("%d Xid errors during soak", toInt(burnin["xid_count"])))
+	if pyfmt.ToInt(burnin["xid_count"]) > pyfmt.ToInt(orDefault(accept["xid_max"], 0)) {
+		problems = append(problems, fmt.Sprintf("%d Xid errors during soak", pyfmt.ToInt(burnin["xid_count"])))
 	}
 	if len(problems) > 0 {
 		return map[string]any{"fail": strings.Join(problems, "; ")}
@@ -1024,7 +1024,7 @@ func burninVerdict(burnin, accept map[string]any, scopeMinutes int) map[string]a
 // EvidenceRoot locates the run directory the claim points at: the results
 // tree's day/run directory for the site, else the package's own evidence dir.
 func EvidenceRoot(packageDir string, claim map[string]any, resultsRoot string) string {
-	run := anyText(claim["run"])
+	run := pyfmt.Text(claim["run"])
 	day, runID := "", ""
 	if strings.Contains(run, "/") {
 		parts := strings.SplitN(run, "/", 2)
@@ -1035,7 +1035,7 @@ func EvidenceRoot(packageDir string, claim map[string]any, resultsRoot string) s
 	}
 	var roots []string
 	if resultsRoot != "" {
-		roots = append(roots, filepath.Join(resultsRoot, day, anyText(claim["site"])+"-"+runID))
+		roots = append(roots, filepath.Join(resultsRoot, day, pyfmt.Text(claim["site"])+"-"+runID))
 	}
 	roots = append(roots, filepath.Join(packageDir, "evidence"))
 	for _, root := range roots {
@@ -1092,10 +1092,10 @@ func finish(v *Verification, packageDir string) (map[string]any, error) {
 
 func verificationMarkdown(payload map[string]any) (string, error) {
 	lines := []string{
-		fmt.Sprintf("# Verification: %s - %s", anyText(payload["site"]), strings.ToUpper(anyText(payload["verdict"]))),
+		fmt.Sprintf("# Verification: %s - %s", pyfmt.Text(payload["site"]), strings.ToUpper(pyfmt.Text(payload["verdict"]))),
 		"",
-		fmt.Sprintf("- verified at %s by `%s`", anyText(payload["verified_at"]), anyText(payload["verifier"])),
-		fmt.Sprintf("- scope `scope.json` sha256 `%s…`", cut(anyText(payload["scope_sha256"]), 16)),
+		fmt.Sprintf("- verified at %s by `%s`", pyfmt.Text(payload["verified_at"]), pyfmt.Text(payload["verifier"])),
+		fmt.Sprintf("- scope `scope.json` sha256 `%s…`", cut(pyfmt.Text(payload["scope_sha256"]), 16)),
 		"",
 		"| verdict | check | detail |",
 		"| ------- | ----- | ------ |",
@@ -1106,7 +1106,7 @@ func verificationMarkdown(payload map[string]any) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		lines = append(lines, fmt.Sprintf("| %s | %s | %s |", anyText(check["verdict"]), anyText(check["check"]), detail))
+		lines = append(lines, fmt.Sprintf("| %s | %s | %s |", pyfmt.Text(check["verdict"]), pyfmt.Text(check["check"]), detail))
 	}
 	if reasons := textList(payload["reasons"]); len(reasons) > 0 {
 		lines = append(lines, "", "## Blocking", "")
@@ -1130,7 +1130,7 @@ func Bundle(packageDir, outDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	site := anyText(scope["site"])
+	site := pyfmt.Text(scope["site"])
 	target := filepath.Join(outDir, site+"-commission.tar.gz")
 	fh, err := os.Create(target)
 	if err != nil {
@@ -1392,51 +1392,6 @@ func orDefault(v any, fallback any) any {
 	return fallback
 }
 
-func anyText(v any) string {
-	switch t := v.(type) {
-	case nil:
-		return ""
-	case string:
-		return t
-	case bool:
-		if t {
-			return "True"
-		}
-		return "False"
-	case float64:
-		return artifact.PythonFloat(t)
-	case int:
-		return fmt.Sprintf("%d", t)
-	}
-	return fmt.Sprint(v)
-}
-
-func toInt(v any) int {
-	switch t := v.(type) {
-	case float64:
-		return int(t)
-	case int:
-		return t
-	case string:
-		n, _ := strconv.Atoi(t)
-		return n
-	}
-	return 0
-}
-
-func toFloat(v any) float64 {
-	switch t := v.(type) {
-	case float64:
-		return t
-	case int:
-		return float64(t)
-	case string:
-		f, _ := strconv.ParseFloat(t, 64)
-		return f
-	}
-	return 0
-}
-
 // pyNumber renders a number the way an f-string does: ints as ints, floats by
 // repr.
 func pyNumber(v any) string {
@@ -1448,7 +1403,7 @@ func pyNumber(v any) string {
 	case int:
 		return fmt.Sprintf("%d", t)
 	}
-	return anyText(v)
+	return pyfmt.Text(v)
 }
 
 func cut(s string, n int) string {

@@ -28,6 +28,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/domains"
 	"github.com/sk1nt/fade-fabric/internal/probe"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/rebar"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 	"github.com/sk1nt/fade-fabric/internal/stackup"
@@ -685,7 +686,7 @@ func runBench(opts *options) int {
 		}
 		// `rejected` is its own verdict: the box was loaded, so the number was
 		// never measured.
-		verdict := benchVerdict(anyText(parsed["status"]))
+		verdict := benchVerdict(pyfmt.Text(parsed["status"]))
 		state, err := collect.LoadState(layout.Artifact(t.Name, "state.json"), t.Name, layout.Day, layout.RunID)
 		if err != nil {
 			// `collect._load_state` builds a RunState when state.json is absent, so a bench
@@ -696,11 +697,11 @@ func runBench(opts *options) int {
 			Status:    "done",
 			Verdict:   verdict,
 			Artifacts: []string{"bench/" + opts.bench + ".json"},
-			Reason:    anyText(parsed["reason"]),
+			Reason:    pyfmt.Text(parsed["reason"]),
 			Detail:    map[string]any{"rc": row.RC},
 		})
 		_ = state.Save(layout.Artifact(t.Name, "state.json"))
-		fmt.Printf("%s: bench %s %s%s\n", t.Name, opts.bench, verdict, suffix(anyText(parsed["reason"])))
+		fmt.Printf("%s: bench %s %s%s\n", t.Name, opts.bench, verdict, suffix(pyfmt.Text(parsed["reason"])))
 		if coverage, ok := parsed["coverage"].(map[string]any); ok {
 			measured := strings.Join(textList(coverage["ops_measured"]), ", ")
 			skipped := textList(coverage["ops_skipped"])
@@ -779,20 +780,20 @@ func runBurnin(opts *options) int {
 			state = collect.NewRunState(t.Name, layout.Day, layout.RunID)
 		}
 		verdict := "skip"
-		if anyText(soak["status"]) == "ok" {
+		if pyfmt.Text(soak["status"]) == "ok" {
 			verdict = "pass"
 		}
 		state.Record("burnin", collect.RecordState{
 			Status:    "done",
 			Verdict:   verdict,
 			Artifacts: []string{"burnin/soak.json"},
-			Reason:    anyText(soak["reason"]),
+			Reason:    pyfmt.Text(soak["reason"]),
 			Detail:    map[string]any{"duration_s": soak["duration_s"]},
 		})
 		_ = state.Save(layout.Artifact(t.Name, "state.json"))
 		fmt.Printf("%s: soak %vs max_temp=%vC throttle=%v xid=%s\n",
 			t.Name, soak["duration_s"], soak["max_gpu_temp_c"], soak["throttle_events"],
-			empty(anyText(soak["xid_count"]), "none"))
+			empty(pyfmt.Text(soak["xid_count"]), "none"))
 		if verdict == "skip" {
 			worst = exitIncomplete
 		}
@@ -917,7 +918,7 @@ func runPreflight(args []string) int {
 		return exitError
 	}
 	os.Stdout.Write(raw)
-	if status, _ := payload["inventory"].(map[string]any); anyText(status["status"]) == "fail" {
+	if status, _ := payload["inventory"].(map[string]any); pyfmt.Text(status["status"]) == "fail" {
 		return exitRejected
 	}
 	return exitOK
@@ -969,7 +970,7 @@ func textList(v any) []string {
 	}
 	out := make([]string, 0, len(list))
 	for _, item := range list {
-		out = append(out, anyText(item))
+		out = append(out, pyfmt.Text(item))
 	}
 	return out
 }
@@ -980,16 +981,6 @@ func anyList(v any) []any {
 	}
 	l, _ := v.([]any)
 	return l
-}
-
-func anyText(v any) string {
-	if v == nil {
-		return ""
-	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return fmt.Sprint(v)
 }
 
 func suffix(reason string) string {
@@ -1276,7 +1267,7 @@ func runStackup(opts *options, args []string) int {
 		swTargets, _ := swModel["targets"].(map[string]any)
 		swTarget, _ := swTargets[name].(map[string]any)
 		offSet := stackup.OffSet(events, swTarget)
-		verdict := stackup.Judge(events, stackup.StackComponents, offSet, anyText(gatesDoc["verdict"]), stallS, "")
+		verdict := stackup.Judge(events, stackup.StackComponents, offSet, pyfmt.Text(gatesDoc["verdict"]), stallS, "")
 		judged[name] = verdict
 		switch verdict.Phase {
 		case "quarantined":
@@ -1472,7 +1463,7 @@ func runMasBrief(opts *options) int {
 			events,
 			stackup.StackComponents,
 			stackup.OffSet(events, swTarget),
-			anyText(gatesDoc["verdict"]),
+			pyfmt.Text(gatesDoc["verdict"]),
 			stackup.DefaultStallS,
 			"",
 		)

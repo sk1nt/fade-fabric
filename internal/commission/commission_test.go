@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The canonical bytes and the signature below were produced by the Python
@@ -230,7 +231,7 @@ func TestCheckEvidenceHashes(t *testing.T) {
 	}
 	byName := map[string]string{}
 	for _, row := range rows {
-		byName[anyText(row["evidence"])] = anyText(row["verdict"])
+		byName[pyfmt.Text(row["evidence"])] = pyfmt.Text(row["verdict"])
 	}
 	if byName["facts.json"] != "pass" || byName["gone.json"] != "fail" {
 		t.Fatalf("verdicts = %v", byName)
@@ -363,7 +364,7 @@ func TestVerifyOfflineSignedClaimDegradesToIncomplete(t *testing.T) {
 	var sigRow map[string]any
 	for _, raw := range anyList(payload["checks"]) {
 		row := anyMap(raw)
-		if anyText(row["check"]) == "claim.signature" {
+		if pyfmt.Text(row["check"]) == "claim.signature" {
 			sigRow = row
 		}
 	}

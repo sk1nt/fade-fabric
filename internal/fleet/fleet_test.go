@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/design"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The fleet answer is arithmetic, and arithmetic is what a test can actually
@@ -166,7 +167,7 @@ func checkByID(t *testing.T, model map[string]any, id string) map[string]any {
 	t.Helper()
 	for _, check := range anyList(model["checks"]) {
 		row := anyMap(check)
-		if anyText(row["id"]) == id {
+		if pyfmt.Text(row["id"]) == id {
 			return row
 		}
 	}
@@ -179,7 +180,7 @@ func allChecksOK(t *testing.T, model map[string]any) {
 	for _, check := range anyList(model["checks"]) {
 		row := anyMap(check)
 		if ok, _ := row["ok"].(bool); !ok {
-			t.Fatalf("check %s failed: %v", anyText(row["id"]), row["detail"])
+			t.Fatalf("check %s failed: %v", pyfmt.Text(row["id"]), row["detail"])
 		}
 	}
 }
@@ -219,13 +220,13 @@ func TestTwoSignalsOverAThousandUnitsAreExactlyTheirProduct(t *testing.T) {
 	// 1,000 units x 50% connected x 2 batch = 1,000 reporting units
 	events := float64((24 + 144) * 1000)
 	payload := float64(24*1000*100 + 144*1000*200)
-	approx(t, toFloat(ingest["events_per_day"]), events, 0.05)
-	approx(t, toFloat(ingest["bytes_per_day"]), payload, 0.05)
-	approx(t, toFloat(ingest["events_per_second"]), events/86400.0, 0.1)
-	approx(t, toFloat(ingest["bytes_per_year"]), payload*365.0, 0.05)
-	approx(t, toFloat(ingest["lake_bytes_per_year"]), payload*365.0/4.0, 0.05)
+	approx(t, pyfmt.ToFloat(ingest["events_per_day"]), events, 0.05)
+	approx(t, pyfmt.ToFloat(ingest["bytes_per_day"]), payload, 0.05)
+	approx(t, pyfmt.ToFloat(ingest["events_per_second"]), events/86400.0, 0.1)
+	approx(t, pyfmt.ToFloat(ingest["bytes_per_year"]), payload*365.0, 0.05)
+	approx(t, pyfmt.ToFloat(ingest["lake_bytes_per_year"]), payload*365.0/4.0, 0.05)
 	perDomain := anyMap(ingest["per_domain"])
-	if toInt(anyMap(perDomain["asset"])["signals"]) != 2 {
+	if pyfmt.ToInt(anyMap(perDomain["asset"])["signals"]) != 2 {
 		t.Fatalf("asset domain should carry 2 signals")
 	}
 }
@@ -234,10 +235,10 @@ func TestRetentionIsTheContractTierTimesTheDailyBytes(t *testing.T) {
 	model := toyBuild(t)
 	ingest := anyMap(model["ingest"])
 	tiers := anyMap(ingest["retention_by_tier"])
-	approx(t, toFloat(tiers["hot"]), 144*1000*200*90, 0.05)
-	approx(t, toFloat(tiers["warm"]), 24*1000*100*730, 0.05)
-	approx(t, toFloat(tiers["cold"]), 0.0, 0.05)
-	approx(t, toFloat(ingest["retention_bytes"]), toFloat(tiers["hot"])+toFloat(tiers["warm"]), 0.05)
+	approx(t, pyfmt.ToFloat(tiers["hot"]), 144*1000*200*90, 0.05)
+	approx(t, pyfmt.ToFloat(tiers["warm"]), 24*1000*100*730, 0.05)
+	approx(t, pyfmt.ToFloat(tiers["cold"]), 0.0, 0.05)
+	approx(t, pyfmt.ToFloat(ingest["retention_bytes"]), pyfmt.ToFloat(tiers["hot"])+pyfmt.ToFloat(tiers["warm"]), 0.05)
 	if ok, _ := checkByID(t, model, "retention.monotonic")["ok"].(bool); !ok {
 		t.Fatalf("retention.monotonic should pass")
 	}
@@ -248,7 +249,7 @@ func TestTheTierRuleIsEnforcedAtLoad(t *testing.T) {
 	rewriteJSON(t, tel, func(doc map[string]any) {
 		for _, item := range anyList(doc["signals"]) {
 			row := anyMap(item)
-			if anyText(row["id"]) == "asset.pressure" {
+			if pyfmt.Text(row["id"]) == "asset.pressure" {
 				row["retention_days"] = 2555
 			}
 		}
@@ -349,16 +350,16 @@ func TestTheShippedEstateDerivesItsGPUCountFromItsLoad(t *testing.T) {
 	compute := anyMap(model["compute"])
 	total := 0.0
 	for _, item := range anyList(compute["workloads"]) {
-		total += toFloat(anyMap(item)["gpu_hours_per_month"])
+		total += pyfmt.ToFloat(anyMap(item)["gpu_hours_per_month"])
 	}
-	approx(t, toFloat(compute["gpu_hours_per_month"]), total, 0.05)
-	raw := total / toFloat(compute["hours_available_per_gpu"])
-	approx(t, toFloat(compute["gpus_from_load"]), raw, 0.01)
-	if got := RoundUpTo(raw*(1.0+toFloat(compute["headroom_pct"])/100.0), toInt(compute["gpu_round_to"])); got != toInt(compute["gpus"]) {
-		t.Fatalf("gpus = %d, want %d", toInt(compute["gpus"]), got)
+	approx(t, pyfmt.ToFloat(compute["gpu_hours_per_month"]), total, 0.05)
+	raw := total / pyfmt.ToFloat(compute["hours_available_per_gpu"])
+	approx(t, pyfmt.ToFloat(compute["gpus_from_load"]), raw, 0.01)
+	if got := RoundUpTo(raw*(1.0+pyfmt.ToFloat(compute["headroom_pct"])/100.0), pyfmt.ToInt(compute["gpu_round_to"])); got != pyfmt.ToInt(compute["gpus"]) {
+		t.Fatalf("gpus = %d, want %d", pyfmt.ToInt(compute["gpus"]), got)
 	}
-	if toInt(compute["gpus"]) < PodGPUMin || toInt(compute["gpus"]) > PodGPUMax {
-		t.Fatalf("gpus %d outside the pod range", toInt(compute["gpus"]))
+	if pyfmt.ToInt(compute["gpus"]) < PodGPUMin || pyfmt.ToInt(compute["gpus"]) > PodGPUMax {
+		t.Fatalf("gpus %d outside the pod range", pyfmt.ToInt(compute["gpus"]))
 	}
 	if ok, _ := checkByID(t, model, "sizing.consistent")["ok"].(bool); !ok {
 		t.Fatalf("sizing.consistent should pass")
@@ -372,7 +373,7 @@ func TestTheShippedEstateDerivesItsGPUCountFromItsLoad(t *testing.T) {
 	if cluster["gpus"] != bom["gpu_capacity"] {
 		t.Fatalf("cluster gpus %v != bom gpu_capacity %v", cluster["gpus"], bom["gpu_capacity"])
 	}
-	if toInt(bom["nodes"])*8 != toInt(cluster["gpus"]) {
+	if pyfmt.ToInt(bom["nodes"])*8 != pyfmt.ToInt(cluster["gpus"]) {
 		t.Fatalf("nodes x 8 != cluster gpus")
 	}
 }
@@ -418,14 +419,14 @@ func TestTheDepotsOnTheSheetHaveAReorderPointAndAFillRate(t *testing.T) {
 	byName := map[string]map[string]any{}
 	for _, item := range rows {
 		row := anyMap(item)
-		byName[anyText(row["name"])] = row
-		daily := toFloat(row["annual_demand_units"]) / 365.0
-		approx(t, toFloat(row["daily_demand_units"]), daily, 0.01)
-		approx(t, toFloat(row["sigma_over_lead_time"]),
-			math.Sqrt(daily*toFloat(row["lead_time_days"])), 0.1)
-		approx(t, toFloat(row["reorder_point"]),
-			daily*toFloat(row["lead_time_days"])+toFloat(row["safety_stock_units"]), 0.5)
-		fill := toFloat(row["implied_fill_rate"])
+		byName[pyfmt.Text(row["name"])] = row
+		daily := pyfmt.ToFloat(row["annual_demand_units"]) / 365.0
+		approx(t, pyfmt.ToFloat(row["daily_demand_units"]), daily, 0.01)
+		approx(t, pyfmt.ToFloat(row["sigma_over_lead_time"]),
+			math.Sqrt(daily*pyfmt.ToFloat(row["lead_time_days"])), 0.1)
+		approx(t, pyfmt.ToFloat(row["reorder_point"]),
+			daily*pyfmt.ToFloat(row["lead_time_days"])+pyfmt.ToFloat(row["safety_stock_units"]), 0.5)
+		fill := pyfmt.ToFloat(row["implied_fill_rate"])
 		if !(fill > 0.0 && fill <= 1.0) {
 			t.Fatalf("fill rate %v out of band", fill)
 		}
@@ -433,7 +434,7 @@ func TestTheDepotsOnTheSheetHaveAReorderPointAndAFillRate(t *testing.T) {
 	// A longer lane costs more stock at the same service factor.
 	pune := byName["pune-in"]
 	dortmund := byName["dortmund-de"]
-	if toFloat(pune["sigma_over_lead_time"]) <= toFloat(dortmund["sigma_over_lead_time"]) {
+	if pyfmt.ToFloat(pune["sigma_over_lead_time"]) <= pyfmt.ToFloat(dortmund["sigma_over_lead_time"]) {
 		t.Fatalf("42-day lane should carry more sigma than the 18-day lane")
 	}
 	if ok, _ := checkByID(t, model, "depot.rop_positive")["ok"].(bool); !ok {
@@ -518,21 +519,21 @@ func TestTheCohortTableAnswersWhereNotToSell(t *testing.T) {
 	unitsTotal := 0
 	for _, item := range rows {
 		row := anyMap(item)
-		verdicts[anyText(row["verdict"])] = true
+		verdicts[pyfmt.Text(row["verdict"])] = true
 		failures, err := ExpectedFailuresPerYear(
-			toFloat(row["age_years"]), toFloat(row["weibull_shape"]), toFloat(row["weibull_scale_years"]))
+			pyfmt.ToFloat(row["age_years"]), pyfmt.ToFloat(row["weibull_shape"]), pyfmt.ToFloat(row["weibull_scale_years"]))
 		if err != nil {
 			t.Fatal(err)
 		}
-		approx(t, toFloat(row["expected_failures_per_unit_year"]), failures, 1e-4)
-		wtp := toFloat(row["willingness_to_pay_per_unit_year"])
-		approx(t, toFloat(row["premium_to_willingness"]),
-			toFloat(row["premium_per_unit_year"])/wtp, 0.001)
-		want := VerdictFor(toFloat(row["premium_per_unit_year"]), wtp, toFloat(terms["monitor_band_pct"]))
-		if anyText(row["verdict"]) != want {
-			t.Fatalf("cohort %s verdict %s, want %s", anyText(row["id"]), anyText(row["verdict"]), want)
+		approx(t, pyfmt.ToFloat(row["expected_failures_per_unit_year"]), failures, 1e-4)
+		wtp := pyfmt.ToFloat(row["willingness_to_pay_per_unit_year"])
+		approx(t, pyfmt.ToFloat(row["premium_to_willingness"]),
+			pyfmt.ToFloat(row["premium_per_unit_year"])/wtp, 0.001)
+		want := VerdictFor(pyfmt.ToFloat(row["premium_per_unit_year"]), wtp, pyfmt.ToFloat(terms["monitor_band_pct"]))
+		if pyfmt.Text(row["verdict"]) != want {
+			t.Fatalf("cohort %s verdict %s, want %s", pyfmt.Text(row["id"]), pyfmt.Text(row["verdict"]), want)
 		}
-		unitsTotal += toInt(row["units"])
+		unitsTotal += pyfmt.ToInt(row["units"])
 	}
 	for _, verdict := range Verdicts {
 		if !verdicts[verdict] {
@@ -540,7 +541,7 @@ func TestTheCohortTableAnswersWhereNotToSell(t *testing.T) {
 		}
 	}
 	counts := anyMap(terms["verdict_counts"])
-	if toInt(counts["decline"]) < 1 {
+	if pyfmt.ToInt(counts["decline"]) < 1 {
 		t.Fatalf("a sheet with nothing to decline is marketing")
 	}
 	if ok, _ := checkByID(t, model, "contract.separated")["ok"].(bool); !ok {
@@ -549,7 +550,7 @@ func TestTheCohortTableAnswersWhereNotToSell(t *testing.T) {
 	unitsByVerdict := anyMap(terms["units_by_verdict"])
 	sum := 0
 	for _, verdict := range Verdicts {
-		sum += toInt(unitsByVerdict[verdict])
+		sum += pyfmt.ToInt(unitsByVerdict[verdict])
 	}
 	if sum != unitsTotal {
 		t.Fatalf("units by verdict %d != cohort units %d", sum, unitsTotal)
@@ -561,14 +562,14 @@ func TestTheCohortTableAnswersWhereNotToSell(t *testing.T) {
 func TestTheShippedSheetPassesEveryCheck(t *testing.T) {
 	model := shipped(t)
 	allChecksOK(t, model)
-	if anyText(model["schema"]) != Schema {
-		t.Fatalf("schema %s", anyText(model["schema"]))
+	if pyfmt.Text(model["schema"]) != Schema {
+		t.Fatalf("schema %s", pyfmt.Text(model["schema"]))
 	}
 	estate := anyMap(model["estate"])
-	if toInt(estate["installed_base"]) != 300000 {
+	if pyfmt.ToInt(estate["installed_base"]) != 300000 {
 		t.Fatalf("installed base %v", estate["installed_base"])
 	}
-	if toInt(estate["countries"]) != 26 {
+	if pyfmt.ToInt(estate["countries"]) != 26 {
 		t.Fatalf("countries %v", estate["countries"])
 	}
 	for _, country := range stringList(estate["country_list"]) {
@@ -584,7 +585,7 @@ func TestTheShippedSheetPassesEveryCheck(t *testing.T) {
 		t.Fatalf("want 6 domains, got %d", len(anyMap(ingest["per_domain"])))
 	}
 	totals := anyMap(model["totals"])
-	if toFloat(totals["events_per_day"]) != toFloat(ingest["events_per_day"]) {
+	if pyfmt.ToFloat(totals["events_per_day"]) != pyfmt.ToFloat(ingest["events_per_day"]) {
 		t.Fatalf("totals events/day should be the ingest figure")
 	}
 }
@@ -625,8 +626,8 @@ func TestARequestThatDisagreesWithTheLoadFailsSizing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if anyText(model["schema"]) != Schema {
-		t.Fatalf("schema %s", anyText(model["schema"]))
+	if pyfmt.Text(model["schema"]) != Schema {
+		t.Fatalf("schema %s", pyfmt.Text(model["schema"]))
 	}
 	if ok, _ := checkByID(t, model, "sizing.consistent")["ok"].(bool); ok {
 		t.Fatalf("sizing.consistent should fail at 96 GPUs")
@@ -638,15 +639,15 @@ func TestTheCLIContractIsTheAnswerAndTheExitCode(t *testing.T) {
 	allChecksOK(t, model)
 	cluster := anyMap(model["cluster"])
 	ingest := anyMap(model["ingest"])
-	if toInt(cluster["gpus"]) <= 0 {
+	if pyfmt.ToInt(cluster["gpus"]) <= 0 {
 		t.Fatalf("cluster should carry GPUs")
 	}
-	if toFloat(ingest["bytes_per_day"]) <= 0 {
+	if pyfmt.ToFloat(ingest["bytes_per_day"]) <= 0 {
 		t.Fatalf("ingest should carry bytes/day")
 	}
 	tiers := anyMap(ingest["retention_by_tier"])
 	for name, value := range tiers {
-		if toFloat(value) <= 0 {
+		if pyfmt.ToFloat(value) <= 0 {
 			t.Fatalf("tier %s carries no bytes: %v", name, value)
 		}
 	}

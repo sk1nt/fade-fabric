@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 const goldenNow = "2026-12-15T02:00:00Z"
@@ -58,11 +59,11 @@ func TestVerdictsAndHandoff(t *testing.T) {
 	machines, _ := model["machines"].(map[string]any)
 	verdict := func(name string) string {
 		row, _ := machines[name].(map[string]any)
-		return anyText(row["verdict"])
+		return pyfmt.Text(row["verdict"])
 	}
 	handoff := func(name string) string {
 		row, _ := machines[name].(map[string]any)
-		return anyText(row["handoff"])
+		return pyfmt.Text(row["handoff"])
 	}
 	if got := verdict("helios-01"); got != "stuck" {
 		t.Errorf("helios-01 verdict = %q, want stuck", got)
@@ -83,7 +84,7 @@ func TestVerdictsAndHandoff(t *testing.T) {
 	}
 	blindMachines, _ := blind["machines"].(map[string]any)
 	row, _ := blindMachines["helios-03"].(map[string]any)
-	if got := anyText(row["handoff"]); got != "unmeasured" {
+	if got := pyfmt.Text(row["handoff"]); got != "unmeasured" {
 		t.Errorf("helios-03 handoff without ledger = %q, want unmeasured", got)
 	}
 }

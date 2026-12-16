@@ -9,6 +9,7 @@ import (
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/model"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 )
 
@@ -95,14 +96,14 @@ func runModel(opts *options) int {
 		lines := []string{
 			fmt.Sprintf("run(s): %s", orJoined(runs, "none captured")),
 			model.Summarize(built),
-			fmt.Sprintf("gates: %d fail, %d skip", toInt(totals["gate_fails"]), toInt(totals["gate_skips"])),
+			fmt.Sprintf("gates: %d fail, %d skip", pyfmt.ToInt(totals["gate_fails"]), pyfmt.ToInt(totals["gate_skips"])),
 		}
 		for _, check := range anyList(built["checks"]) {
 			c := anyMap(check)
-			lines = append(lines, fmt.Sprintf("  %-5s %s: %s", anyText(c["verdict"]), anyText(c["id"]), anyText(c["detail"])))
+			lines = append(lines, fmt.Sprintf("  %-5s %s: %s", pyfmt.Text(c["verdict"]), pyfmt.Text(c["id"]), pyfmt.Text(c["detail"])))
 		}
 		for _, gap := range anyList(built["gaps"]) {
-			lines = append(lines, fmt.Sprintf("  gap   %s", anyText(gap)))
+			lines = append(lines, fmt.Sprintf("  gap   %s", pyfmt.Text(gap)))
 		}
 		text = strings.Join(lines, "\n")
 	}
@@ -119,8 +120,8 @@ func runModel(opts *options) int {
 
 	fails := []string{}
 	for _, check := range anyList(built["checks"]) {
-		if anyText(anyMap(check)["verdict"]) == "fail" {
-			fails = append(fails, anyText(anyMap(check)["id"]))
+		if pyfmt.Text(anyMap(check)["verdict"]) == "fail" {
+			fails = append(fails, pyfmt.Text(anyMap(check)["id"]))
 		}
 	}
 	if len(fails) > 0 {
@@ -286,7 +287,7 @@ func allDigits(s string) bool {
 
 func orName(facts map[string]any, def string) string {
 	if facts != nil {
-		if host := anyText(facts["host"]); host != "" {
+		if host := pyfmt.Text(facts["host"]); host != "" {
 			return host
 		}
 	}

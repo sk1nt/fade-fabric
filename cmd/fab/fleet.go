@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/fleet"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // runFleet is `fab fleet`: the fleet-telemetry answer, from the signal
@@ -35,7 +36,7 @@ func runFleet(opts *options) int {
 	for _, check := range anyList(model["checks"]) {
 		row := anyMap(check)
 		if ok, _ := row["ok"].(bool); !ok {
-			fails = append(fails, anyText(row["id"]))
+			fails = append(fails, pyfmt.Text(row["id"]))
 		}
 	}
 	if len(fails) > 0 {

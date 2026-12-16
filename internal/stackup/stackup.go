@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/sk1nt/fade-fabric/internal/collect"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // Events is the set the ledger accepts, in lifecycle order. `admit` is the only event
@@ -234,11 +235,6 @@ func LastEvents(events []Event) map[string]Event {
 	return last
 }
 
-func anyText(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
 // OffSet names the stack components whose censed version is not the version the ledger
 // declared at completion: any of them quarantines, whatever the ledger says.
 func OffSet(events []Event, swTarget map[string]any) []string {
@@ -253,14 +249,14 @@ func OffSet(events []Event, swTarget map[string]any) []string {
 	for component, version := range declared {
 		var censed string
 		if component == "nos" {
-			censed = anyText(swTarget["nos_version"])
+			censed = pyfmt.Text(swTarget["nos_version"])
 			if censed == "" {
 				censed = "absent"
 			}
 		} else {
 			row, _ := components[component].(map[string]any)
 			if present, _ := row["present"].(bool); present {
-				censed = anyText(row["version"])
+				censed = pyfmt.Text(row["version"])
 				if censed == "" {
 					censed = "absent"
 				}

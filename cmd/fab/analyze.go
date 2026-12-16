@@ -15,6 +15,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/spec"
 	"github.com/sk1nt/fade-fabric/internal/swmatrix"
@@ -216,7 +217,7 @@ func runMap(opts *options) int {
 			Status:    "done",
 			Verdict:   verdict,
 			Artifacts: []string{"overlay.json", "topo.json", "dpu.json", "tenancy.json", "sw.json", "domains.json", "triage.json"},
-			Reason:    anyText(reason),
+			Reason:    pyfmt.Text(reason),
 			Detail: map[string]any{
 				"vnis":        len(anyList(overlayModel["vnis"])),
 				"vteps":       len(anyList(overlayModel["vteps"])),
@@ -229,7 +230,7 @@ func runMap(opts *options) int {
 
 		radixMap, _ := overlayModel["radix"].(map[string]any)
 		fmt.Printf("%s: %d VNIs, %d VTEPs, max BUM fan-out %d\n", name,
-			len(anyList(overlayModel["vnis"])), len(anyList(overlayModel["vteps"])), toInt(radixMap["max_bum_fanout"]))
+			len(anyList(overlayModel["vnis"])), len(anyList(overlayModel["vteps"])), pyfmt.ToInt(radixMap["max_bum_fanout"]))
 		if path := layout.Artifact(name, "topo.json"); fileExists(path) {
 			if m := readArtifact(path); m != nil {
 				fmt.Printf("    %s\n", radix.Summarize(m))
@@ -351,7 +352,7 @@ func runVerify(opts *options) int {
 		if blocking := report.Blocking(); len(blocking) > 0 {
 			var ids []string
 			for _, row := range blocking {
-				ids = append(ids, anyText(row["id"]))
+				ids = append(ids, pyfmt.Text(row["id"]))
 			}
 			reason = "blocking fails: " + strings.Join(ids, ", ")
 		}
@@ -359,7 +360,7 @@ func runVerify(opts *options) int {
 			Status:    "done",
 			Verdict:   verdict,
 			Artifacts: []string{"metrics.json", "gates.json"},
-			Reason:    anyText(reason),
+			Reason:    pyfmt.Text(reason),
 			Detail:    report.Summary,
 		})
 		state.Save(filepath.Join(dir, "state.json"))
@@ -371,7 +372,7 @@ func runVerify(opts *options) int {
 		}
 		if len(report.Blocking()) > 0 {
 			worst = max(worst, exitRejected)
-		} else if toInt(report.Summary["fail"]) != 0 || !report.Measured() {
+		} else if pyfmt.ToInt(report.Summary["fail"]) != 0 || !report.Measured() {
 			worst = max(worst, exitIncomplete)
 		}
 		if opts.explainSkips {
@@ -412,7 +413,7 @@ func recordedProfile(layout collect.Layout, name string, gatesRaw map[string]any
 	if gatesDoc == nil {
 		return ""
 	}
-	recorded := anyText(gatesDoc["profile"])
+	recorded := pyfmt.Text(gatesDoc["profile"])
 	profiles, _ := gatesRaw["profiles"].(map[string]any)
 	if recorded != "" {
 		if _, ok := profiles[recorded]; ok {
@@ -519,8 +520,8 @@ func runDiff(opts *options) int {
 		rows := gates.CompareToBaseline(metricsDoc, prior, tolerance)
 		fmt.Printf("%s: %d metric(s) moved >%g%%\n", name, len(rows), tolerance)
 		for _, row := range rows[:min(20, len(rows))] {
-			fmt.Printf("    %s: %s -> %s (%+.1f%%)\n", anyText(row["metric"]),
-				pyStr(row["prior"]), pyStr(row["observed"]), toFloat(row["pct"]))
+			fmt.Printf("    %s: %s -> %s (%+.1f%%)\n", pyfmt.Text(row["metric"]),
+				pyStr(row["prior"]), pyStr(row["observed"]), pyfmt.ToFloat(row["pct"]))
 		}
 		if len(rows) > 0 {
 			worst = max(worst, exitIncomplete)
@@ -539,26 +540,4 @@ func pyStr(v any) string {
 		return "None"
 	}
 	return fmt.Sprint(v)
-}
-
-func toInt(v any) int {
-	switch t := v.(type) {
-	case int:
-		return t
-	case float64:
-		return int(t)
-	default:
-		return 0
-	}
-}
-
-func toFloat(v any) float64 {
-	switch t := v.(type) {
-	case int:
-		return float64(t)
-	case float64:
-		return t
-	default:
-		return 0
-	}
 }

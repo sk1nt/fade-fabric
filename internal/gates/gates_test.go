@@ -11,6 +11,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/tenancy"
 )
@@ -196,7 +197,7 @@ func TestMissingSubstrateSkipsAndNeverPasses(t *testing.T) {
 			if row["verdict"] != "skip" {
 				t.Fatalf("%s verdict %v", id, row["verdict"])
 			}
-			if !strings.Contains(anyText(row["reason"]), "substrate absent") {
+			if !strings.Contains(pyfmt.Text(row["reason"]), "substrate absent") {
 				t.Fatalf("%s reason %v", id, row["reason"])
 			}
 		}
@@ -209,7 +210,7 @@ func TestMissingMetricSkipsWithAReason(t *testing.T) {
 	gates, _ := GatesFor(raw, "fabric")
 	report := Evaluate(flat, gates, "fabric", true, "")
 	for id, row := range rowsOf(report) {
-		if row["verdict"] == "skip" && anyText(row["reason"]) == "" {
+		if row["verdict"] == "skip" && pyfmt.Text(row["reason"]) == "" {
 			t.Fatalf("%s skip with no reason", id)
 		}
 	}
@@ -254,10 +255,10 @@ func TestReportCountsAreTheRows(t *testing.T) {
 	gates, _ := GatesFor(raw, "vtep")
 	report := Evaluate(flat, gates, "vtep", true, "")
 	summary := report.Summary
-	if toInt(summary["total"]) != len(report.Gates) {
+	if pyfmt.ToInt(summary["total"]) != len(report.Gates) {
 		t.Fatal("total != rows")
 	}
-	if toInt(summary["pass"])+toInt(summary["fail"])+toInt(summary["warn"])+toInt(summary["skip"]) != toInt(summary["total"]) {
+	if pyfmt.ToInt(summary["pass"])+pyfmt.ToInt(summary["fail"])+pyfmt.ToInt(summary["warn"])+pyfmt.ToInt(summary["skip"]) != pyfmt.ToInt(summary["total"]) {
 		t.Fatal("counts do not sum")
 	}
 	v := report.Verdict()
@@ -296,7 +297,7 @@ func TestAFailReasonStatesTheRelationThatHolds(t *testing.T) {
 	if rows["gpu.pcie_width"]["reason"] != "observed 4 < 16" {
 		t.Fatalf("pcie reason %v", rows["gpu.pcie_width"]["reason"])
 	}
-	if !strings.Contains(anyText(rows["gpu.persistence"]["reason"]), "is not truthy") {
+	if !strings.Contains(pyfmt.Text(rows["gpu.persistence"]["reason"]), "is not truthy") {
 		t.Fatalf("persistence reason %v", rows["gpu.persistence"]["reason"])
 	}
 	if rows["net.mtu_jumbo"]["reason"] != "observed 1280 < 9000" {
@@ -308,10 +309,10 @@ func TestReportThatMeasuredNothingIsUnmeasuredNeverPass(t *testing.T) {
 	raw := gatesRaw(t)
 	gates, _ := GatesFor(raw, "fabric")
 	report := Evaluate(map[string]any{}, gates, "fabric", true, "")
-	if toInt(report.Summary["pass"]) != 0 {
+	if pyfmt.ToInt(report.Summary["pass"]) != 0 {
 		t.Fatal("pass != 0")
 	}
-	if toInt(report.Summary["skip"]) != toInt(report.Summary["total"]) {
+	if pyfmt.ToInt(report.Summary["skip"]) != pyfmt.ToInt(report.Summary["total"]) {
 		t.Fatal("skip != total")
 	}
 	if report.Measured() {
@@ -352,18 +353,18 @@ func TestMissingMetricsDocumentNotSubstrateAbsent(t *testing.T) {
 	raw := gatesRaw(t)
 	gpu, _ := GatesFor(raw, "gpu-node")
 	absent := Evaluate(map[string]any{}, gpu, "gpu-node", false, "runner")
-	if toInt(absent.Summary["total"]) <= 0 {
+	if pyfmt.ToInt(absent.Summary["total"]) <= 0 {
 		t.Fatal("total <= 0")
 	}
-	if toInt(absent.Summary["skip_not_collected"]) != toInt(absent.Summary["total"]) {
+	if pyfmt.ToInt(absent.Summary["skip_not_collected"]) != pyfmt.ToInt(absent.Summary["total"]) {
 		t.Fatal("skip_not_collected != total")
 	}
-	if toInt(absent.Summary["skip_no_substrate"]) != 0 {
+	if pyfmt.ToInt(absent.Summary["skip_no_substrate"]) != 0 {
 		t.Fatal("skip_no_substrate != 0")
 	}
 	reasons := map[string]bool{}
 	for _, row := range absent.Gates {
-		reasons[anyText(row["reason"])] = true
+		reasons[pyfmt.Text(row["reason"])] = true
 	}
 	if len(reasons) != 1 || !reasons["no metrics document for runner"] {
 		t.Fatalf("reasons %v", reasons)
@@ -378,15 +379,15 @@ func TestMissingMetricsDocumentNotSubstrateAbsent(t *testing.T) {
 		}
 	}
 	deployed := Evaluate(map[string]any{"_substrate": substrate}, gpu, "gpu-node", true, "runner")
-	if toInt(deployed.Summary["skip_no_substrate"]) <= 0 {
+	if pyfmt.ToInt(deployed.Summary["skip_no_substrate"]) <= 0 {
 		t.Fatal("skip_no_substrate <= 0")
 	}
-	if toInt(deployed.Summary["skip_not_collected"]) >= toInt(absent.Summary["skip_not_collected"]) {
+	if pyfmt.ToInt(deployed.Summary["skip_not_collected"]) >= pyfmt.ToInt(absent.Summary["skip_not_collected"]) {
 		t.Fatal("skip_not_collected not reduced")
 	}
 	found := false
 	for _, row := range deployed.Gates {
-		if strings.HasPrefix(anyText(row["reason"]), "substrate absent:") {
+		if strings.HasPrefix(pyfmt.Text(row["reason"]), "substrate absent:") {
 			found = true
 		}
 	}
@@ -419,7 +420,7 @@ func TestPTPGateAnswersAQuestion(t *testing.T) {
 	if row["verdict"] != "warn" {
 		t.Fatalf("verdict %v", row["verdict"])
 	}
-	if !strings.Contains(anyText(row["why"]), "chrony") {
+	if !strings.Contains(pyfmt.Text(row["why"]), "chrony") {
 		t.Fatalf("why %v", row["why"])
 	}
 	unprobed := Evaluate(map[string]any{"_substrate": map[string]any{"ptp": false}}, ptp, "fabric", true, "")
@@ -427,7 +428,7 @@ func TestPTPGateAnswersAQuestion(t *testing.T) {
 	if urow["verdict"] != "skip" {
 		t.Fatalf("verdict %v", urow["verdict"])
 	}
-	if !strings.Contains(anyText(urow["reason"]), "ptp") {
+	if !strings.Contains(pyfmt.Text(urow["reason"]), "ptp") {
 		t.Fatalf("reason %v", urow["reason"])
 	}
 }

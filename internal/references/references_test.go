@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"testing"
 )
 
@@ -96,8 +97,8 @@ func buildModel(t *testing.T, corpusText string, dir string, gates any) map[stri
 func verdictOf(model map[string]any, id string) string {
 	for _, row := range anyList(model["checks"]) {
 		check := anyMap(row)
-		if anyText(check["id"]) == id {
-			return anyText(check["verdict"])
+		if pyfmt.Text(check["id"]) == id {
+			return pyfmt.Text(check["verdict"])
 		}
 	}
 	return ""
@@ -122,17 +123,17 @@ func TestTheShippedCorpusIsAJoin(t *testing.T) {
 		t.Errorf("coverage.gates = %s", verdictOf(model, "coverage.gates"))
 	}
 	totals := anyMap(model["totals"])
-	if toInt(totals["gates_cited"]) < 40 {
-		t.Errorf("gates_cited = %d, want >= 40", toInt(totals["gates_cited"]))
+	if pyfmt.ToInt(totals["gates_cited"]) < 40 {
+		t.Errorf("gates_cited = %d, want >= 40", pyfmt.ToInt(totals["gates_cited"]))
 	}
 	for _, row := range anyList(model["entries"]) {
 		entry := anyMap(row)
 		resolution := anyMap(entry["resolution"])
 		if len(stringList(anyMap(resolution["missing"]))) != 0 {
-			t.Errorf("%s missing: %v", anyText(entry["id"]), resolution["missing"])
+			t.Errorf("%s missing: %v", pyfmt.Text(entry["id"]), resolution["missing"])
 		}
 		if len(stringList(anyMap(resolution["present"])["gates"])) == 0 {
-			t.Errorf("%s enforces nothing", anyText(entry["id"]))
+			t.Errorf("%s enforces nothing", pyfmt.Text(entry["id"]))
 		}
 	}
 }
@@ -179,8 +180,8 @@ func TestARenamedGateBecomesAGap(t *testing.T) {
 	if verdictOf(model, "join.gates") != "fail" {
 		t.Errorf("join.gates = %s", verdictOf(model, "join.gates"))
 	}
-	if toInt(anyMap(model["totals"])["gaps"]) < 1 {
-		t.Errorf("totals.gaps = %d", toInt(anyMap(model["totals"])["gaps"]))
+	if pyfmt.ToInt(anyMap(model["totals"])["gaps"]) < 1 {
+		t.Errorf("totals.gaps = %d", pyfmt.ToInt(anyMap(model["totals"])["gaps"]))
 	}
 }
 
@@ -394,14 +395,14 @@ func TestNothingFetchedIsUnknownNeverCurrent(t *testing.T) {
 	}
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
 	for _, row := range anyList(model["entries"]) {
-		if anyText(anyMap(row)["verdict"]) != "unknown" {
+		if pyfmt.Text(anyMap(row)["verdict"]) != "unknown" {
 			t.Fatalf("verdict = %s", anyMap(row)["verdict"])
 		}
 	}
 	verdicts := anyMap(anyMap(model["totals"])["verdicts"])
 	for _, v := range Verdicts {
-		if toInt(verdicts[v]) != 0 {
-			t.Errorf("verdicts[%s] = %d", v, toInt(verdicts[v]))
+		if pyfmt.ToInt(verdicts[v]) != 0 {
+			t.Errorf("verdicts[%s] = %d", v, pyfmt.ToInt(verdicts[v]))
 		}
 	}
 	if !strings.Contains(Summarize(model), "nothing fetched") {
@@ -424,23 +425,23 @@ func TestAFetchSeparatesCurrentStaleUnpinnedAndUnknown(t *testing.T) {
 	}
 	for _, row := range anyList(checked["entries"]) {
 		entry := anyMap(row)
-		if anyText(entry["verdict"]) != want[anyText(entry["id"])] {
-			t.Errorf("%s = %s, want %s", anyText(entry["id"]), entry["verdict"], want[anyText(entry["id"])])
+		if pyfmt.Text(entry["verdict"]) != want[pyfmt.Text(entry["id"])] {
+			t.Errorf("%s = %s, want %s", pyfmt.Text(entry["id"]), entry["verdict"], want[pyfmt.Text(entry["id"])])
 		}
 	}
 	verdicts := anyMap(anyMap(checked["totals"])["verdicts"])
 	for k, v := range map[string]int{"current": 1, "stale": 1, "unknown": 1, "unpinned": 1} {
-		if toInt(verdicts[k]) != v {
-			t.Errorf("verdicts[%s] = %d, want %d", k, toInt(verdicts[k]), v)
+		if pyfmt.ToInt(verdicts[k]) != v {
+			t.Errorf("verdicts[%s] = %d, want %d", k, pyfmt.ToInt(verdicts[k]), v)
 		}
 	}
 	for _, row := range anyList(checked["checks"]) {
 		check := anyMap(row)
-		if anyText(check["id"]) == "fetch.status" {
-			if anyText(check["verdict"]) != "pass" {
+		if pyfmt.Text(check["id"]) == "fetch.status" {
+			if pyfmt.Text(check["verdict"]) != "pass" {
 				t.Errorf("fetch.status = %s", check["verdict"])
 			}
-			if !strings.Contains(anyText(check["detail"]), "4 source(s) fetched") {
+			if !strings.Contains(pyfmt.Text(check["detail"]), "4 source(s) fetched") {
 				t.Errorf("detail = %s", check["detail"])
 			}
 		}
@@ -451,14 +452,14 @@ func TestCheckNeverMutatesTheModelItWasGiven(t *testing.T) {
 	model := buildModel(t, pinnedCorpus(t), t.TempDir(), map[string]any{"gates": []any{map[string]any{"id": "gpu.count"}}})
 	Check(model, fetcher(map[string]string{"https://example.com/a": "1.2.3"}, nil), 30, false)
 	for _, row := range anyList(model["entries"]) {
-		if anyText(anyMap(row)["verdict"]) != "unknown" {
+		if pyfmt.Text(anyMap(row)["verdict"]) != "unknown" {
 			t.Fatalf("mutated: %s", anyMap(row)["verdict"])
 		}
 	}
 	verdicts := anyMap(anyMap(model["totals"])["verdicts"])
 	for _, v := range Verdicts {
-		if toInt(verdicts[v]) != 0 {
-			t.Errorf("mutated verdicts[%s] = %d", v, toInt(verdicts[v]))
+		if pyfmt.ToInt(verdicts[v]) != 0 {
+			t.Errorf("mutated verdicts[%s] = %d", v, pyfmt.ToInt(verdicts[v]))
 		}
 	}
 }
@@ -471,15 +472,15 @@ func TestOfflineReportsEverySourceUnknown(t *testing.T) {
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
 	checked := Check(model, nil, 30, true)
 	for _, row := range anyList(checked["entries"]) {
-		if anyText(anyMap(row)["verdict"]) != "unknown" {
+		if pyfmt.Text(anyMap(row)["verdict"]) != "unknown" {
 			t.Fatalf("verdict = %s", anyMap(row)["verdict"])
 		}
 	}
 	verdicts := anyMap(anyMap(checked["totals"])["verdicts"])
-	if toInt(verdicts["current"]) != 0 {
-		t.Errorf("current = %d", toInt(verdicts["current"]))
+	if pyfmt.ToInt(verdicts["current"]) != 0 {
+		t.Errorf("current = %d", pyfmt.ToInt(verdicts["current"]))
 	}
-	if toInt(verdicts["unknown"]) != toInt(anyMap(checked["totals"])["entries"]) {
+	if pyfmt.ToInt(verdicts["unknown"]) != pyfmt.ToInt(anyMap(checked["totals"])["entries"]) {
 		t.Errorf("unknown != entries")
 	}
 }
@@ -489,7 +490,7 @@ func TestFetchRefusesASourceThatIsNotHTTPS(t *testing.T) {
 	if truthy(row["ok"]) {
 		t.Fatal("ok = true")
 	}
-	if !strings.Contains(anyText(row["reason"]), "https") {
+	if !strings.Contains(pyfmt.Text(row["reason"]), "https") {
 		t.Errorf("reason = %s", row["reason"])
 	}
 }
@@ -531,7 +532,7 @@ func TestSearchFindsTheSubjectNotOnlyTheTitle(t *testing.T) {
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
 	hits := map[string]bool{}
 	for _, row := range Search(model, "vxlan") {
-		hits[anyText(row["id"])] = true
+		hits[pyfmt.Text(row["id"])] = true
 	}
 	if !hits["rfc-7348-vxlan"] || !hits["rfc-8365-evpn-vxlan"] {
 		t.Errorf("missing vxlan hits: %v", hits)
@@ -549,14 +550,14 @@ func TestSearchMatchesEveryWordAndTheGateItEnforces(t *testing.T) {
 	model := Build(entries, decodeFile(gatesPath(t)), repoRoot(t), nil)
 	ids := map[string]bool{}
 	for _, row := range Search(model, "tenant shaping") {
-		ids[anyText(row["id"])] = true
+		ids[pyfmt.Text(row["id"])] = true
 	}
 	if !ids["linux-htb-shaping"] {
 		t.Errorf("linux-htb-shaping missing")
 	}
 	gateHits := map[string]bool{}
 	for _, row := range Search(model, "tenancy.egress_shape") {
-		gateHits[anyText(row["id"])] = true
+		gateHits[pyfmt.Text(row["id"])] = true
 	}
 	if len(gateHits) != 2 || !gateHits["linux-htb-shaping"] || !gateHits["k8s-resource-quotas"] {
 		t.Errorf("gate hits = %v", gateHits)
@@ -634,7 +635,7 @@ func TestTheCorpusIsUnderChangeControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if anyText(header["schema"]) != Schema {
+	if pyfmt.Text(header["schema"]) != Schema {
 		t.Errorf("schema = %s", header["schema"])
 	}
 	rev, _ := header["revision"].(int)
@@ -649,7 +650,7 @@ func TestTheCorpusIsUnderChangeControl(t *testing.T) {
 	if verdictOf(model, "corpus.revision") != "pass" {
 		t.Errorf("corpus.revision = %s", verdictOf(model, "corpus.revision"))
 	}
-	if toInt(model["revision"]) != rev {
+	if pyfmt.ToInt(model["revision"]) != rev {
 		t.Errorf("model revision = %v", model["revision"])
 	}
 }
@@ -683,7 +684,7 @@ func TestAPinMoveRecordsWhenAndWhy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(anyText(loaded[0].History[0]["note"]), "accepted from the fetch") {
+	if !strings.HasPrefix(pyfmt.Text(loaded[0].History[0]["note"]), "accepted from the fetch") {
 		t.Errorf("note = %v", loaded[0].History[0]["note"])
 	}
 }
@@ -715,7 +716,7 @@ func TestEveryPinnedAuthorityCarriesAHistory(t *testing.T) {
 				t.Errorf("%s is pinned with no history", entry.ID)
 			}
 			for _, row := range entry.History {
-				if anyText(row["date"]) == "" || anyText(row["note"]) == "" {
+				if pyfmt.Text(row["date"]) == "" || pyfmt.Text(row["note"]) == "" {
 					t.Errorf("%s history row missing date or note", entry.ID)
 				}
 			}
@@ -746,7 +747,7 @@ func TestThePageShowsTheRevisionAndThePinHistory(t *testing.T) {
 	}
 	for _, entry := range entries {
 		for _, row := range entry.History {
-			if !strings.Contains(page, anyText(row["date"])) {
+			if !strings.Contains(page, pyfmt.Text(row["date"])) {
 				t.Errorf("missing history date %s", row["date"])
 			}
 		}

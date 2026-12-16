@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
 // The versioned documents: HLD and LLD derived from the SSoT, a version
@@ -157,22 +158,22 @@ func TestVersionHeaderNamesSchemaRevisionAndHash(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := tc.doc(t)
-			if anyText(doc["schema"]) != tc.schema {
+			if pyfmt.Text(doc["schema"]) != tc.schema {
 				t.Fatalf("schema = %v, want %s", doc["schema"], tc.schema)
 			}
 			s := anyMap(doc["ssot"])
-			if toInt(s["revision"]) != 5 {
+			if pyfmt.ToInt(s["revision"]) != 5 {
 				t.Fatalf("ssot revision = %v, want 5", s["revision"])
 			}
-			if len(anyText(s["hash"])) != 64 {
-				t.Fatalf("ssot hash = %q, want a sha256 hex", anyText(s["hash"]))
+			if len(pyfmt.Text(s["hash"])) != 64 {
+				t.Fatalf("ssot hash = %q, want a sha256 hex", pyfmt.Text(s["hash"]))
 			}
 			page := RenderHLD(doc, "")
 			if tc.name == "lld" {
 				page = RenderLLD(doc, "")
 			}
 			header := strings.SplitN(page, "\n", 2)[0]
-			for _, want := range []string{tc.schema, "ssot rev 5", "sha256 " + anyText(s["hash"])} {
+			for _, want := range []string{tc.schema, "ssot rev 5", "sha256 " + pyfmt.Text(s["hash"])} {
 				if !strings.Contains(header, want) {
 					t.Fatalf("header %q missing %q", header, want)
 				}

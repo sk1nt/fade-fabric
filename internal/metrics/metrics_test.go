@@ -10,6 +10,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
+	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/radix"
 	"github.com/sk1nt/fade-fabric/internal/tenancy"
 )
@@ -87,32 +88,32 @@ func flatFixture(t *testing.T) map[string]any {
 
 func TestGPUIdentityFromCapture(t *testing.T) {
 	flat := flatFixture(t)
-	if toInt(flat["gpu.count"]) != 2 {
+	if pyfmt.ToInt(flat["gpu.count"]) != 2 {
 		t.Fatalf("gpu.count %v", flat["gpu.count"])
 	}
 	if flat["gpu.nccl_present"] != true {
 		t.Fatalf("nccl_present %v", flat["gpu.nccl_present"])
 	}
-	if anyText(flat["gpu.cuda_dirs"]) == "" {
+	if pyfmt.Text(flat["gpu.cuda_dirs"]) == "" {
 		t.Fatal("cuda_dirs empty")
 	}
-	if toInt(flat["gpu.min_pcie_width"]) != 16 {
+	if pyfmt.ToInt(flat["gpu.min_pcie_width"]) != 16 {
 		t.Fatalf("min_pcie_width %v", flat["gpu.min_pcie_width"])
 	}
-	if toFloat(flat["gpu.temp_max_c"]) <= 0 {
+	if pyfmt.ToFloat(flat["gpu.temp_max_c"]) <= 0 {
 		t.Fatalf("temp_max_c %v", flat["gpu.temp_max_c"])
 	}
 }
 
 func TestNodeLimitsCoverBothULimitFormats(t *testing.T) {
 	flat := flatFixture(t)
-	if toInt(flat["node.memlock_kb"]) != 8192 {
+	if pyfmt.ToInt(flat["node.memlock_kb"]) != 8192 {
 		t.Fatalf("memlock_kb %v", flat["node.memlock_kb"])
 	}
-	if toInt(flat["node.nproc"]) <= 0 {
+	if pyfmt.ToInt(flat["node.nproc"]) <= 0 {
 		t.Fatalf("nproc %v", flat["node.nproc"])
 	}
-	if toFloat(flat["node.mem_total_gb"]) <= 100 {
+	if pyfmt.ToFloat(flat["node.mem_total_gb"]) <= 100 {
 		t.Fatalf("mem_total_gb %v", flat["node.mem_total_gb"])
 	}
 }
@@ -193,13 +194,13 @@ func TestDPUCountIsNumberOnlyWhenDeployed(t *testing.T) {
 	if anyMap(deployed["_substrate"])["dpu"] != true {
 		t.Fatal("dpu substrate false")
 	}
-	if toInt(deployed["dpu.representor_count"]) != 2 {
+	if pyfmt.ToInt(deployed["dpu.representor_count"]) != 2 {
 		t.Fatalf("representor_count %v", deployed["dpu.representor_count"])
 	}
-	if toInt(deployed["dpu.offloaded_flows"]) != 0 {
+	if pyfmt.ToInt(deployed["dpu.offloaded_flows"]) != 0 {
 		t.Fatalf("offloaded_flows %v", deployed["dpu.offloaded_flows"])
 	}
-	if toInt(deployed["dpu.tc_flower_rules"]) != 0 {
+	if pyfmt.ToInt(deployed["dpu.tc_flower_rules"]) != 0 {
 		t.Fatalf("tc_flower_rules %v", deployed["dpu.tc_flower_rules"])
 	}
 }
@@ -220,17 +221,17 @@ func TestOneTargetFabricDoesNotClaimNoVersionSkew(t *testing.T) {
 		}
 	}
 	one := SwMetrics(model("gpu-01"))
-	if toInt(one["sw.targets_reporting"]) != 1 {
+	if pyfmt.ToInt(one["sw.targets_reporting"]) != 1 {
 		t.Fatalf("reporting %v", one["sw.targets_reporting"])
 	}
 	if _, ok := one["sw.skew_count"]; ok {
 		t.Fatal("skew_count present")
 	}
 	two := SwMetrics(model("gpu-01", "gpu-02"))
-	if toInt(two["sw.targets_reporting"]) != 2 {
+	if pyfmt.ToInt(two["sw.targets_reporting"]) != 2 {
 		t.Fatalf("reporting %v", two["sw.targets_reporting"])
 	}
-	if toInt(two["sw.skew_count"]) != 0 {
+	if pyfmt.ToInt(two["sw.skew_count"]) != 0 {
 		t.Fatalf("skew_count %v", two["sw.skew_count"])
 	}
 }
