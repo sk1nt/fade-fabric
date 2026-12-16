@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/equipment"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -21,12 +22,12 @@ func runEquipment(opts *options) int {
 	census, err := equipment.Load(opts.equipment)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	model, order, err := equipment.Build(census, opts.references, opts.gates, opts.templates, ".")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	totals := jsonx.Map(model["totals"])
 	switch {
@@ -61,7 +62,7 @@ func runEquipment(opts *options) int {
 	case opts.out != "":
 		if err := os.WriteFile(opts.out, []byte(equipment.RenderMarkdown(model, order)), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Printf("wrote %s\n", opts.out)
 	default:
@@ -72,7 +73,7 @@ func runEquipment(opts *options) int {
 		}
 	}
 	if pyfmt.ToInt(totals["gaps"]) != 0 || pyfmt.ToInt(totals["checks_failed"]) != 0 {
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
-	return exitOK
+	return exitcode.OK
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 	"github.com/sk1nt/fade-fabric/internal/references"
@@ -29,7 +30,7 @@ func runReferences(opts *options) int {
 	gatesDoc := readArtifactN(opts.gates)
 	if gatesDoc == nil {
 		fmt.Fprintf(os.Stderr, "fab: missing file: %s\n", opts.gates)
-		return exitError
+		return exitcode.Error
 	}
 	revision, _ := header["revision"].(int)
 	model := references.Build(entries, gatesDoc, ".", &revision)
@@ -72,7 +73,7 @@ func runReferences(opts *options) int {
 	case opts.out != "":
 		if err := os.WriteFile(opts.out, []byte(references.RenderMarkdown(model)), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Printf("wrote %s\n", opts.out)
 	default:
@@ -87,12 +88,12 @@ func runReferences(opts *options) int {
 	}
 
 	verdicts := jsonx.Map(totals["verdicts"])
-	worst := exitOK
+	worst := exitcode.OK
 	if pyfmt.ToInt(totals["gaps"]) > 0 {
-		worst = exitIncomplete
+		worst = exitcode.Incomplete
 	}
 	if opts.check && (pyfmt.ToInt(verdicts["stale"]) > 0 || pyfmt.ToInt(verdicts["unknown"]) > 0 || pyfmt.ToInt(verdicts["unpinned"]) > 0) {
-		worst = max(worst, exitIncomplete)
+		exitcode.Accumulate(&worst, exitcode.Incomplete)
 	}
 	return worst
 }
@@ -102,17 +103,17 @@ func runReferences(opts *options) int {
 func corpusError(err error, path string) int {
 	if os.IsNotExist(err) || strings.Contains(err.Error(), "no such file") {
 		fmt.Fprintf(os.Stderr, "fab: missing file: %s\n", path)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Fprintf(os.Stderr, "fab: inventory: %v\n", err)
-	return exitError
+	return exitcode.Error
 }
 
 func printJSON(v any) {
 	b, err := artifact.Encode(v)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-		os.Exit(exitError)
+		os.Exit(exitcode.Error)
 	}
 	os.Stdout.Write(b)
 }

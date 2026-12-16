@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/design"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
@@ -21,7 +22,7 @@ func runDesign(opts *options) int {
 	cfg, err := design.Load(opts.designs)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: inventory: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	gpus := opts.gpus
 	if gpus == 0 {
@@ -35,7 +36,7 @@ func runDesign(opts *options) int {
 	model, err := design.Build(gpus, cfg, opts.practices, opts.gates, ".")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: inventory: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	if opts.hld || opts.lld {
 		return runDesignDocs(opts, model)
@@ -46,7 +47,7 @@ func runDesign(opts *options) int {
 	case opts.out != "":
 		if err := os.WriteFile(opts.out, []byte(design.RenderMarkdown(model)), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Printf("wrote %s\n", opts.out)
 	default:
@@ -61,9 +62,9 @@ func runDesign(opts *options) int {
 	}
 	if len(fails) > 0 {
 		fmt.Fprintf(os.Stderr, "check failed: %s\n", strings.Join(fails, ", "))
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // runDesignDocs renders the versioned HLD/LLD from the SSoT: the references
@@ -74,7 +75,7 @@ func runDesignDocs(opts *options, model map[string]any) int {
 		opts.expectations, opts.templates, opts.gates, opts.references)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: ssot: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	var page string
 	switch {
@@ -84,7 +85,7 @@ func runDesignDocs(opts *options, model map[string]any) int {
 			readArtifactN(opts.templates), readArtifactN(opts.references))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: hld: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		page = design.RenderHLD(doc, "")
 	case opts.lld:
@@ -92,18 +93,18 @@ func runDesignDocs(opts *options, model map[string]any) int {
 			loadJSONFile(opts.expectations), readArtifactN(opts.gates))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: lld: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		page = design.RenderLLD(doc, "")
 	}
 	if opts.out != "" {
 		if err := os.WriteFile(opts.out, []byte(page), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Printf("wrote %s\n", opts.out)
-		return exitOK
+		return exitcode.OK
 	}
 	fmt.Print(page)
-	return exitOK
+	return exitcode.OK
 }

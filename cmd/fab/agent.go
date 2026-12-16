@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/sk1nt/fade-fabric/internal/agent"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
 )
 
@@ -20,7 +21,7 @@ func runAgent(opts *options) int {
 	}
 	if _, ok := agent.Prompts[phase]; !ok {
 		fmt.Fprintf(os.Stderr, "fab agent: unknown phase %q\n", phase)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	backend := opts.agentBackend
 	if backend == "" {
@@ -28,7 +29,7 @@ func runAgent(opts *options) int {
 	}
 	if backend != "omp" && backend != "basalt" {
 		fmt.Fprintf(os.Stderr, "fab agent: unknown backend %q\n", backend)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	model := opts.agentModel
 	if model == "" {
@@ -40,13 +41,13 @@ func runAgent(opts *options) int {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	worst := exitOK
+	worst := exitcode.OK
 	for _, name := range names {
 		dir := runs[name]
 		record, err := agent.Ask(dir, phase, backend, model, opts.agentURL, opts.agentExtra, "", agent.DefaultTimeout)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab agent: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		rc := 0
 		if n, ok := record["rc"].(int); ok {
@@ -55,7 +56,7 @@ func runAgent(opts *options) int {
 		fmt.Printf("--- %s %s via %s/%s rc=%d\n", name, phase, backend, model, rc)
 		fmt.Println(pyfmt.Clip(agent.Render(record), 4000))
 		if rc != 0 {
-			worst = exitIncomplete
+			worst = exitcode.Incomplete
 		}
 	}
 	return worst

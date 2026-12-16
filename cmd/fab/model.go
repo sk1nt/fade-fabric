@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sk1nt/fade-fabric/internal/artifact"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/model"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
@@ -23,7 +24,7 @@ func runModel(opts *options) int {
 	inventory, err := selectTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab model: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	known := map[string]spec.Target{}
 	for _, t := range inventory {
@@ -87,7 +88,7 @@ func runModel(opts *options) int {
 		enc, err := artifact.Encode(built)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		text = strings.TrimRight(string(enc), "\n")
 	case opts.walkthrough:
@@ -112,7 +113,7 @@ func runModel(opts *options) int {
 	if opts.out != "" {
 		if err := os.WriteFile(opts.out, []byte(text+"\n"), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Printf("wrote %s\n", opts.out)
 	} else {
@@ -127,9 +128,9 @@ func runModel(opts *options) int {
 	}
 	if len(fails) > 0 {
 		fmt.Fprintf(os.Stderr, "check failed: %s\n", strings.Join(fails, ", "))
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // targetArtifacts is everything the run knows about one target, keyed the way

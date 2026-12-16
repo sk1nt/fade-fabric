@@ -13,6 +13,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/commission"
 	"github.com/sk1nt/fade-fabric/internal/domains"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
@@ -54,7 +55,7 @@ func runExec(opts *options, sub string) int {
 		return execImport(opts)
 	default:
 		fmt.Fprintf(os.Stderr, "fab exec: unknown subcommand %q\n", sub)
-		return exitRejected
+		return exitcode.Rejected
 	}
 }
 
@@ -71,7 +72,7 @@ func execInit(opts *options, packageDir string) int {
 	targets, err := selectTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	profile := opts.profile
 	if profile == "" {
@@ -87,7 +88,7 @@ func execInit(opts *options, packageDir string) int {
 	}
 	if err := os.MkdirAll(packageDir, 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	names := make([]string, 0, len(targets))
 	for _, t := range targets {
@@ -108,79 +109,79 @@ func execInit(opts *options, packageDir string) int {
 	scopeDict := scope.ToDict()
 	if err := collect.WriteJSON(filepath.Join(packageDir, "scope.json"), scopeDict); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	accept := commission.DefaultAcceptance(profile)
 	if err := collect.WriteJSON(filepath.Join(packageDir, "acceptance.json"), accept); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	checklist, err := commission.NewChecklist(defaultChecklist(targets, minutes))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	if err := collect.WriteJSON(filepath.Join(packageDir, "checklist.json"), checklist); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	scopeMarkdown, err := commission.RenderScopeMarkdown(scopeDict, checklist, accept)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	if err := os.WriteFile(filepath.Join(packageDir, "SCOPE.md"), []byte(scopeMarkdown), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	if err := os.WriteFile(filepath.Join(packageDir, "HOWTO.md"), []byte(commission.RenderHowTo(scopeDict)), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec init: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Printf("created %s\n", packageDir)
 	fmt.Printf("  hand it over with: fab exec bundle --site %s\n", opts.site)
-	return exitOK
+	return exitcode.OK
 }
 
 func execStatus(packageDir string) int {
 	status, err := commission.Status(packageDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec status: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	printJSON(status)
-	return exitOK
+	return exitcode.OK
 }
 
 func execChecklist(opts *options, packageDir string) int {
 	checklist, err := artifact.ReadMap(filepath.Join(packageDir, "checklist.json"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec checklist: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	evidence := splitList(opts.evidence)
 	if _, err := commission.MarkItem(checklist, opts.item, opts.done, opts.owner, opts.note, evidence); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec checklist: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	if err := collect.WriteJSON(filepath.Join(packageDir, "checklist.json"), checklist); err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec checklist: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	printJSON(commission.ChecklistProgress(checklist))
-	return exitOK
+	return exitcode.OK
 }
 
 func execSign(opts *options, packageDir string) int {
 	scope, err := commission.LoadScope(packageDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec sign: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	checklist, err := artifact.ReadMap(filepath.Join(packageDir, "checklist.json"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec sign: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	run := opts.run
 	if run == "" {
@@ -192,7 +193,7 @@ func execSign(opts *options, packageDir string) int {
 	claim, err := commission.MakeClaim(packageDir, opts.claimant, opts.note, run, checklist, scope, "")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec sign: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	signature := pyfmt.Text(claim["signature"])
 	if signature == "unsigned" {
@@ -206,7 +207,7 @@ func execSign(opts *options, packageDir string) int {
 		"signature": signature,
 		"evidence":  len(orMap(claim["evidence_hashes"])),
 	})
-	return exitOK
+	return exitcode.OK
 }
 
 func execVerify(opts *options, packageDir string) int {
@@ -215,7 +216,7 @@ func execVerify(opts *options, packageDir string) int {
 		raw, err := artifact.ReadMap(opts.baseline)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab exec verify: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		baseline = raw
 	}
@@ -224,17 +225,17 @@ func execVerify(opts *options, packageDir string) int {
 	if !opts.offline {
 		if !fileExists(opts.hosts) {
 			fmt.Fprintln(os.Stderr, "fab: --offline was not asked for and config/hosts.json is absent")
-			return exitError
+			return exitcode.Error
 		}
 		targets, err := spec.LoadTargets(opts.hosts)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab exec verify: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		scope, err := commission.LoadScope(packageDir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab exec verify: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		inScope := textSet(scope["targets"])
 		var scoped []spec.Target
@@ -246,7 +247,7 @@ func execVerify(opts *options, packageDir string) int {
 		gatesRaw, err := gates.LoadGates("config/gates.json")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab exec verify: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		vendors, err := spec.LoadTemplates(opts.templates)
 		if err != nil {
@@ -260,7 +261,7 @@ func execVerify(opts *options, packageDir string) int {
 	gatesRaw, err := gates.LoadGates("config/gates.json")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec verify: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	payload, err := commission.Verify(packageDir, commission.VerifyOpts{
 		Collector:       collector,
@@ -270,12 +271,12 @@ func execVerify(opts *options, packageDir string) int {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec verify: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Println(strings.Join(verificationLines(payload), "\n"))
 	code, ok := commission.ExitCodes[pyfmt.Text(payload["verdict"])]
 	if !ok {
-		return exitError
+		return exitcode.Error
 	}
 	return code
 }
@@ -288,10 +289,10 @@ func execBundle(opts *options, packageDir string) int {
 	target, err := commission.Bundle(packageDir, out)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec bundle: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Printf("wrote %s\n", target)
-	return exitOK
+	return exitcode.OK
 }
 
 func execImport(opts *options) int {
@@ -302,10 +303,10 @@ func execImport(opts *options) int {
 	destination, err := commission.ImportBundle(opts.bundlePath, into)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab exec import: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Printf("imported to %s\nnext: fab exec verify --site %s\n", destination, filepath.Base(destination))
-	return exitOK
+	return exitcode.OK
 }
 
 // verificationLines is the terminal form of a verify payload: the verdict

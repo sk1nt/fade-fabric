@@ -10,6 +10,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/overlay"
@@ -99,7 +100,7 @@ func runReport(opts *options) int {
 		if opts.out != "" {
 			if err := os.WriteFile(opts.out, []byte(text), 0o644); err != nil {
 				fmt.Fprintf(os.Stderr, "fab report: %v\n", err)
-				return exitError
+				return exitcode.Error
 			}
 			fmt.Printf("wrote %s\n", opts.out)
 		} else {
@@ -108,7 +109,7 @@ func runReport(opts *options) int {
 			fmt.Print(text + "\n")
 		}
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // renderReport is cli._render_report: the header, the phase summary, the gate
@@ -189,7 +190,7 @@ func runSw(opts *options) int {
 		run := strings.TrimPrefix(filepath.Base(dir), name+"-")
 		fmt.Printf("--- %s (%s/%s)\n%s\n", name, day, run, swmatrix.Summarize(model))
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // runView prints one derived model of every run on disk, the way `fab overlay`,
@@ -199,7 +200,7 @@ func runView(opts *options, file string, summarize func(map[string]any) string) 
 	runs := discoverRuns(opts.results)
 	if len(runs) == 0 {
 		fmt.Fprintf(os.Stderr, "fab: no runs under %s\n", opts.results)
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
 	names := make([]string, 0, len(runs))
 	for name := range runs {
@@ -216,7 +217,7 @@ func runView(opts *options, file string, summarize func(map[string]any) string) 
 		run := strings.TrimPrefix(filepath.Base(dir), name+"-")
 		fmt.Printf("--- %s (%s/%s)\n%s\n", name, day, run, summarize(model))
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 func runOverlay(opts *options) int { return runView(opts, "overlay.json", overlay.Summarize) }
@@ -251,8 +252,8 @@ func runBaseline(opts *options) int {
 	}
 	if err := collect.WriteJSON(out, payload); err != nil {
 		fmt.Fprintf(os.Stderr, "fab baseline: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Printf("wrote %s (%d targets)\n", out, len(payload))
-	return exitOK
+	return exitcode.OK
 }

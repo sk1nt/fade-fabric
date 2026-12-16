@@ -27,6 +27,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/artifact"
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/domains"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/probe"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
@@ -34,13 +35,6 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/spec"
 	"github.com/sk1nt/fade-fabric/internal/stackup"
 	"github.com/sk1nt/fade-fabric/internal/triage"
-)
-
-const (
-	exitOK         = 0
-	exitIncomplete = 1
-	exitRejected   = 2
-	exitError      = 3
 )
 
 // options is the flag set the two live phases share.
@@ -119,7 +113,7 @@ type options struct {
 func main() {
 	if len(os.Args) < 2 {
 		usage()
-		os.Exit(exitRejected)
+		os.Exit(exitcode.Rejected)
 	}
 	reordered := reorderArgs(os.Args[1:])
 	command := reordered[0]
@@ -127,8 +121,7 @@ func main() {
 	opts := &options{}
 	if command != "preflight" && command != "stackup" && command != "rebar" && command != "exec" {
 		if err := parseFlags(opts, args); err != nil {
-			fmt.Fprintf(os.Stderr, "fab %s: %v\n", command, err)
-			os.Exit(exitRejected)
+			exitcode.Reject(command, err)
 		}
 	}
 	switch command {
@@ -193,7 +186,7 @@ func main() {
 	case "exec":
 		if len(args) == 0 {
 			usage()
-			os.Exit(exitRejected)
+			os.Exit(exitcode.Rejected)
 		}
 		// The subcommand is the first non-flag token, wherever the flags sit:
 		// reorderArgs may have moved flags in front of the verb, and a flag
@@ -225,7 +218,7 @@ func main() {
 		}
 		if sub == "" {
 			usage()
-			os.Exit(exitRejected)
+			os.Exit(exitcode.Rejected)
 		}
 		if sub == "import" {
 			var kept []string
@@ -256,16 +249,16 @@ func main() {
 		}
 		if err := parseFlags(opts, rest); err != nil {
 			fmt.Fprintf(os.Stderr, "fab exec: %v\n", err)
-			os.Exit(exitRejected)
+			os.Exit(exitcode.Rejected)
 		}
 		os.Exit(runExec(opts, sub))
 	case "-h", "--help", "help":
 		usage()
-		os.Exit(exitOK)
+		os.Exit(exitcode.OK)
 	default:
 		fmt.Fprintf(os.Stderr, "fab: unknown command %q\n", command)
 		usage()
-		os.Exit(exitRejected)
+		os.Exit(exitcode.Rejected)
 	}
 }
 
@@ -610,7 +603,7 @@ func runProbe(opts *options) int {
 	targets, vendors, err := inventoryTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab probe: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	layout := layoutFor(opts)
 	ctlDir := opts.ctlDir
@@ -618,7 +611,7 @@ func runProbe(opts *options) int {
 		ctlDir, err = os.MkdirTemp("", "fabgo-ctl-")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab probe: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		defer os.RemoveAll(ctlDir)
 	}
@@ -637,7 +630,7 @@ func runProbe(opts *options) int {
 	} else if err := os.WriteFile(filepath.Join(layout.Root, "hosts.json"), raw, 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "fab probe: hosts.json: %v\n", err)
 	}
-	worst := exitOK
+	worst := exitcode.OK
 	names := make([]string, 0, len(results))
 	for name := range results {
 		names = append(names, name)
@@ -647,7 +640,7 @@ func runProbe(opts *options) int {
 		result := results[name]
 		fmt.Printf("%s: inventory %s%s\n", name, result.Status, suffix(result.Reason))
 		if result.Status != "ok" {
-			worst = exitIncomplete
+			worst = exitcode.Incomplete
 		}
 	}
 	fmt.Printf("run: %s/%s  artifacts: %s\n", layout.Day, layout.RunID, layout.Root)
@@ -658,7 +651,7 @@ func runBench(opts *options) int {
 	targets, _, err := inventoryTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab bench: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	layout := layoutFor(opts)
 	ctlDir := opts.ctlDir
@@ -666,7 +659,7 @@ func runBench(opts *options) int {
 		ctlDir, err = os.MkdirTemp("", "fabgo-ctl-")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab bench: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		defer os.RemoveAll(ctlDir)
 	}
@@ -675,14 +668,14 @@ func runBench(opts *options) int {
 		env["FABRIC_I_KNOW_LOAD_IS_SHARED"] = "1"
 	}
 	args := benchArgv(opts)
-	worst := exitOK
+	worst := exitcode.OK
 	for _, t := range targets {
 		row := collect.RunBench(t, opts.bench, env, args, 1800, ctlDir)
 		parsed := collect.ParseBench(row.Text)
 		dir := filepath.Join(layout.DirFor(t.Name), "bench")
 		if err := collect.WriteJSON(filepath.Join(dir, opts.bench+".json"), parsed); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: bench %s: %v\n", t.Name, opts.bench, err)
-			worst = exitError
+			worst = exitcode.Error
 			continue
 		}
 		// `rejected` is its own verdict: the box was loaded, so the number was
@@ -712,7 +705,7 @@ func runBench(opts *options) int {
 			}
 		}
 		if verdict != "pass" {
-			worst = exitIncomplete
+			worst = exitcode.Incomplete
 		}
 	}
 	return worst
@@ -756,7 +749,7 @@ func runBurnin(opts *options) int {
 	targets, _, err := inventoryTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab burnin: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	layout := layoutFor(opts)
 	ctlDir := opts.ctlDir
@@ -764,16 +757,16 @@ func runBurnin(opts *options) int {
 		ctlDir, err = os.MkdirTemp("", "fabgo-ctl-")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab burnin: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		defer os.RemoveAll(ctlDir)
 	}
-	worst := exitOK
+	worst := exitcode.OK
 	for _, t := range targets {
 		soak := collect.Soak(t, opts.minutes, opts.sampleS, opts.bench, ctlDir, true)
 		if err := collect.WriteJSON(filepath.Join(layout.DirFor(t.Name), "burnin", "soak.json"), soak); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: burnin: %v\n", t.Name, err)
-			worst = exitError
+			worst = exitcode.Error
 			continue
 		}
 		state, err := collect.LoadState(layout.Artifact(t.Name, "state.json"), t.Name, layout.Day, layout.RunID)
@@ -796,7 +789,7 @@ func runBurnin(opts *options) int {
 			t.Name, soak["duration_s"], soak["max_gpu_temp_c"], soak["throttle_events"],
 			empty(pyfmt.Text(soak["xid_count"]), "none"))
 		if verdict == "skip" {
-			worst = exitIncomplete
+			worst = exitcode.Incomplete
 		}
 	}
 	return worst
@@ -820,7 +813,7 @@ func runLifecycle(opts *options) int {
 	}
 	if idx < 0 {
 		fmt.Fprintf(os.Stderr, "fab run: --to must be one of %s\n", strings.Join(order, ", "))
-		return exitRejected
+		return exitcode.Rejected
 	}
 	in := func(phase string) bool {
 		for _, p := range order[:idx+1] {
@@ -836,19 +829,19 @@ func runLifecycle(opts *options) int {
 	opts.day, opts.runid = layout.Day, layout.RunID
 	// The lifecycle's inventory is the two probes the derive phases read.
 	opts.probes = "facts,overlay"
-	if code := runProbe(opts); code == exitRejected {
+	if code := runProbe(opts); code == exitcode.Rejected {
 		return code
 	}
 	if in("map") {
-		if code := runMap(opts); code > exitOK {
+		if code := runMap(opts); code > exitcode.OK {
 			fmt.Fprintf(os.Stderr, "fab run: map exited %d\n", code)
 		}
 	}
 	if !in("verify") {
-		return exitOK
+		return exitcode.OK
 	}
 	code := runVerify(opts)
-	if code == exitRejected {
+	if code == exitcode.Rejected {
 		fmt.Fprintln(os.Stderr, "fab: verify is RED; bench and burn-in refuse to run on an untrustworthy fabric")
 		return code
 	}
@@ -878,7 +871,7 @@ func runPreflight(args []string) int {
 	merged := append(rest, args...)
 	if err := parseFlags(opts, merged); err != nil {
 		fmt.Fprintf(os.Stderr, "fab preflight: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	payload := map[string]any{
 		"schema":     "fade-fabric.preflight.v1",
@@ -916,13 +909,13 @@ func runPreflight(args []string) int {
 	raw, err := artifact.Encode(payload)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab preflight: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	os.Stdout.Write(raw)
 	if status, _ := payload["inventory"].(map[string]any); pyfmt.Text(status["status"]) == "fail" {
-		return exitRejected
+		return exitcode.Rejected
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // transportCensus is the preflight answer: which transports this inventory
@@ -1020,7 +1013,7 @@ func runDomains(opts *options) int {
 	runs := discoverRuns(opts.results)
 	if len(runs) == 0 {
 		fmt.Fprintf(os.Stderr, "fab: no runs under %s\n", opts.results)
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
 	names := make([]string, 0, len(runs))
 	for name := range runs {
@@ -1037,7 +1030,7 @@ func runDomains(opts *options) int {
 		run := strings.TrimPrefix(filepath.Base(dir), name+"-")
 		fmt.Printf("--- %s (%s/%s)\n%s", name, day, run, domains.Summarize(model))
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // runTriage prints the MRC spraying-incident triage of every run on disk: which domain
@@ -1046,7 +1039,7 @@ func runTriage(opts *options) int {
 	runs := discoverRuns(opts.results)
 	if len(runs) == 0 {
 		fmt.Fprintf(os.Stderr, "fab: no runs under %s\n", opts.results)
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
 	names := make([]string, 0, len(runs))
 	for name := range runs {
@@ -1115,10 +1108,10 @@ func runTriage(opts *options) int {
 		encoded, err := artifact.Encode(doc)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Print(string(encoded))
-		return exitOK
+		return exitcode.OK
 	}
 	for _, name := range names {
 		dir := runs[name]
@@ -1132,13 +1125,13 @@ func runTriage(opts *options) int {
 		run := strings.TrimPrefix(filepath.Base(dir), name+"-")
 		fmt.Printf("--- %s (%s/%s)\n%s", name, day, run, triage.Summarize(model))
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 func runStackup(opts *options, args []string) int {
 	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, "usage: fab stackup record|judge [flags]\n")
-		return exitRejected
+		return exitcode.Rejected
 	}
 	sub := args[0]
 	flags := map[string]string{}
@@ -1150,13 +1143,13 @@ func runStackup(opts *options, args []string) int {
 		arg := args[i]
 		if !strings.HasPrefix(arg, "--") {
 			fmt.Fprintf(os.Stderr, "fab: unexpected argument %q\n", arg)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		name, value, inline := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
 		if !inline {
 			if i+1 >= len(args) {
 				fmt.Fprintf(os.Stderr, "fab: --%s needs a value\n", name)
-				return exitRejected
+				return exitcode.Rejected
 			}
 			value = args[i+1]
 			i++
@@ -1169,7 +1162,7 @@ func runStackup(opts *options, args []string) int {
 			n, err := strconv.ParseFloat(value, 64)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "fab: --stall-s: %v\n", err)
-				return exitRejected
+				return exitcode.Rejected
 			}
 			stallS = n
 			continue
@@ -1182,7 +1175,7 @@ func runStackup(opts *options, args []string) int {
 		dir := runs[target]
 		if dir == "" {
 			fmt.Fprintf(os.Stderr, "fab: no run for %s under %s\n", target, opts.results)
-			return exitIncomplete
+			return exitcode.Incomplete
 		}
 		var version *string
 		if v, ok := flags["version"]; ok {
@@ -1191,31 +1184,31 @@ func runStackup(opts *options, args []string) int {
 		entry, err := stackup.Record(filepath.Join(dir, "stackup.jsonl"), target, flags["component"], flags["event"], version, flags["note"])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		line, _ := json.Marshal(entry.Map())
 		fmt.Println(string(line))
-		return exitOK
+		return exitcode.OK
 	}
 	if sub == "quarantine" {
 		target := flags["target"]
 		dir := runs[target]
 		if dir == "" {
 			fmt.Fprintf(os.Stderr, "fab: no run for %s under %s\n", target, opts.results)
-			return exitIncomplete
+			return exitcode.Incomplete
 		}
 		entry, err := stackup.Quarantine(filepath.Join(dir, "stackup.jsonl"), target, flags["component"], flags["reason"])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		line, _ := json.Marshal(entry.Map())
 		fmt.Println(string(line))
-		return exitOK
+		return exitcode.OK
 	}
 	if sub != "judge" {
 		fmt.Fprintf(os.Stderr, "fab: unknown stackup subcommand %q\n", sub)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	judged := map[string]stackup.Verdict{}
 	names := make([]string, 0, len(runs))
@@ -1223,7 +1216,7 @@ func runStackup(opts *options, args []string) int {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	worst := exitOK
+	worst := exitcode.OK
 	for _, name := range names {
 		dir := runs[name]
 		events := stackup.ReadEvents(filepath.Join(dir, "stackup.jsonl"))
@@ -1236,23 +1229,23 @@ func runStackup(opts *options, args []string) int {
 		judged[name] = verdict
 		switch verdict.Phase {
 		case "quarantined":
-			if exitRejected > worst {
-				worst = exitRejected
+			if exitcode.Rejected > worst {
+				worst = exitcode.Rejected
 			}
 		case "admitted", "verified":
 		default:
-			if exitIncomplete > worst {
-				worst = exitIncomplete
+			if exitcode.Incomplete > worst {
+				worst = exitcode.Incomplete
 			}
 		}
 	}
 	if len(judged) == 0 {
 		fmt.Fprintf(os.Stderr, "fab: no runs to judge under %s\n", opts.results)
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
 	if err := stackup.WriteVerdict(filepath.Join(opts.results, "stackup.json"), judged); err != nil {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Print(stackup.Summarize(judged))
 	return worst
@@ -1271,13 +1264,13 @@ func runRebar(opts *options, args []string) int {
 		arg := args[i]
 		if !strings.HasPrefix(arg, "--") {
 			fmt.Fprintf(os.Stderr, "fab: unexpected argument %q\n", arg)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		name, value, inline := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
 		if !inline {
 			if i+1 >= len(args) {
 				fmt.Fprintf(os.Stderr, "fab: --%s needs a value\n", name)
-				return exitRejected
+				return exitcode.Rejected
 			}
 			value = args[i+1]
 			i++
@@ -1291,18 +1284,18 @@ func runRebar(opts *options, args []string) int {
 			n, err := strconv.ParseFloat(value, 64)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "fab: --stall-s: %v\n", err)
-				return exitRejected
+				return exitcode.Rejected
 			}
 			stallS = n
 		default:
 			fmt.Fprintf(os.Stderr, "fab: unknown flag --%s\n", name)
-			return exitRejected
+			return exitcode.Rejected
 		}
 	}
 	runs := discoverRuns(opts.results)
 	if len(runs) == 0 {
 		fmt.Fprintf(os.Stderr, "fab: no runs under %s\n", opts.results)
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
 	// rebar.json is rack-level: it lives at the results root, the same place Python's
 	// `fab rebar` and `stackup.json` write it, not in a per-target or per-day directory.
@@ -1312,12 +1305,12 @@ func runRebar(opts *options, args []string) int {
 		raw, err := os.ReadFile(snapshotPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: snapshot: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		snapshot, err := artifact.Decode(raw)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: snapshot: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		ledgers := map[string][]any{}
 		for target, dir := range runs {
@@ -1339,30 +1332,30 @@ func runRebar(opts *options, args []string) int {
 		encoded, err := artifact.Encode(model)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		path := filepath.Join(runRoot, "rebar.json")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		if err := os.WriteFile(path, encoded, 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Print(rebar.Summarize(model))
 		fmt.Println()
-		return exitOK
+		return exitcode.OK
 	}
 	path := filepath.Join(runRoot, "rebar.json")
 	doc := artifact.ReadMapOrNil(path)
 	if doc == nil {
 		fmt.Fprintf(os.Stderr, "fab: no rebar.json under %s; build it with --snapshot\n", runRoot)
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
 	fmt.Print(rebar.Summarize(doc))
 	fmt.Println()
-	return exitOK
+	return exitcode.OK
 }
 
 // runMasBrief is the read-only brief a MAS agent gets during a bring-up: the stack-set,
@@ -1489,8 +1482,8 @@ func runMasBrief(opts *options) int {
 	encoded, err := artifact.Encode(doc)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	fmt.Print(string(encoded))
-	return exitOK
+	return exitcode.OK
 }

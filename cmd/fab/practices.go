@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/practices"
 	"github.com/sk1nt/fade-fabric/internal/pyfmt"
@@ -19,12 +20,12 @@ func runPractices(opts *options) int {
 	catalog, err := practices.Load(opts.practices)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	model, err := practices.Build(catalog, opts.references, opts.gates, ".")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab: %v\n", err)
-		return exitError
+		return exitcode.Error
 	}
 	totals := jsonx.Map(model["totals"])
 	switch {
@@ -59,7 +60,7 @@ func runPractices(opts *options) int {
 	case opts.out != "":
 		if err := os.WriteFile(opts.out, []byte(practices.RenderMarkdown(model)), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "fab: %s: %v\n", opts.out, err)
-			return exitError
+			return exitcode.Error
 		}
 		fmt.Printf("wrote %s\n", opts.out)
 	default:
@@ -76,7 +77,7 @@ func runPractices(opts *options) int {
 		}
 	}
 	if pyfmt.ToInt(totals["gaps"]) != 0 {
-		return exitIncomplete
+		return exitcode.Incomplete
 	}
-	return exitOK
+	return exitcode.OK
 }

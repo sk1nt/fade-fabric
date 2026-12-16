@@ -12,6 +12,7 @@ import (
 	"github.com/sk1nt/fade-fabric/internal/collect"
 	"github.com/sk1nt/fade-fabric/internal/domains"
 	"github.com/sk1nt/fade-fabric/internal/dpu"
+	"github.com/sk1nt/fade-fabric/internal/exitcode"
 	"github.com/sk1nt/fade-fabric/internal/gates"
 	"github.com/sk1nt/fade-fabric/internal/jsonx"
 	"github.com/sk1nt/fade-fabric/internal/metrics"
@@ -128,7 +129,7 @@ func runMap(opts *options) int {
 	targets, err := selectTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab map: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	layout := layoutForPhase(opts)
 	facts := factsByTarget(layout, targets)
@@ -149,12 +150,12 @@ func runMap(opts *options) int {
 		overlayModel := overlay.Build(one, nosOne, expectations)
 		if err := collect.WriteJSON(filepath.Join(dir, "overlay.json"), overlayModel); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: overlay.json: %v\n", name, err)
-			return exitError
+			return exitcode.Error
 		}
 		topo := radix.Build(one, nosOne, overlayModel, design)
 		if err := collect.WriteJSON(filepath.Join(dir, "topo.json"), topo); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: topo.json: %v\n", name, err)
-			return exitError
+			return exitcode.Error
 		}
 		dpuModel := dpu.Build(one)
 		collect.WriteJSON(filepath.Join(dir, "dpu.json"), dpuModel)
@@ -199,7 +200,7 @@ func runMap(opts *options) int {
 			}
 		}
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 func loadRunState(layout collect.Layout, name string) *collect.RunState {
@@ -227,16 +228,16 @@ func runVerify(opts *options) int {
 	targets, err := selectTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab verify: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	gatesRaw, err := gates.LoadGates(opts.gates)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab verify: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	layout := layoutForPhase(opts)
 	defaultProfile := defaultGateProfile(gatesRaw)
-	worst := exitOK
+	worst := exitcode.OK
 	measured := 0
 	names := make([]string, 0, len(targets))
 	for _, t := range targets {
@@ -302,7 +303,7 @@ func runVerify(opts *options) int {
 		gateList, err := gates.GatesFor(gatesRaw, profile)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fab verify: %v\n", err)
-			return exitRejected
+			return exitcode.Rejected
 		}
 		report := gates.Evaluate(flat, gateList, profile, true, name)
 		collect.WriteJSON(filepath.Join(dir, "gates.json"), report.ToDict())
@@ -333,9 +334,9 @@ func runVerify(opts *options) int {
 			measured++
 		}
 		if len(report.Blocking()) > 0 {
-			worst = max(worst, exitRejected)
+			exitcode.Accumulate(&worst, exitcode.Rejected)
 		} else if pyfmt.ToInt(report.Summary["fail"]) != 0 || !report.Measured() {
-			worst = max(worst, exitIncomplete)
+			exitcode.Accumulate(&worst, exitcode.Incomplete)
 		}
 		if opts.explainSkips {
 			for _, line := range gates.ExplainSkips(report) {
@@ -345,7 +346,7 @@ func runVerify(opts *options) int {
 	}
 	if measured == 0 {
 		fmt.Fprintf(os.Stderr, "fab: verify measured nothing on %d target(s); this tree is not an accepted fabric (every gate skipped)\n", len(names))
-		return max(worst, exitIncomplete)
+		return max(worst, exitcode.Incomplete)
 	}
 	return worst
 }
@@ -390,7 +391,7 @@ func runStatus(opts *options) int {
 	inventory, err := selectTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab status: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	inventoryNames := map[string]bool{}
 	for _, t := range inventory {
@@ -446,7 +447,7 @@ func runStatus(opts *options) int {
 	if len(strangers) > 0 {
 		fmt.Fprintf(os.Stderr, "fab: runs on disk for targets absent from the inventory: %s\n", strings.Join(strangers, ", "))
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // runDiff reports drift of the newest run against a metrics baseline.
@@ -459,7 +460,7 @@ func runDiff(opts *options) int {
 	targets, err := selectTargets(opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fab diff: %v\n", err)
-		return exitRejected
+		return exitcode.Rejected
 	}
 	runs := discoverRuns(opts.results)
 	names := make([]string, 0, len(targets))
@@ -467,7 +468,7 @@ func runDiff(opts *options) int {
 		names = append(names, t.Name)
 	}
 	sort.Strings(names)
-	worst := exitOK
+	worst := exitcode.OK
 	for _, name := range names {
 		dir, ok := runs[name]
 		if !ok {
@@ -486,7 +487,7 @@ func runDiff(opts *options) int {
 				pyStr(row["prior"]), pyStr(row["observed"]), pyfmt.ToFloat(row["pct"]))
 		}
 		if len(rows) > 0 {
-			worst = max(worst, exitIncomplete)
+			exitcode.Accumulate(&worst, exitcode.Incomplete)
 		}
 	}
 	return worst
