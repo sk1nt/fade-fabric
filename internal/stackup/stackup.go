@@ -24,9 +24,6 @@ import (
 // that makes a node scheduler-visible, and it is explicit: nothing promotes by inference.
 var Events = []string{"start", "progress", "complete", "fail", "admit"}
 
-// Phases is the node lifecycle, in the order a bring-up walks them.
-var Phases = []string{"pending", "upgrading", "upgraded", "verified", "quarantined", "admitted"}
-
 // DefaultStallS is the liveness threshold: a component whose last event is older than
 // this is stalled, not failed. 30-60 minute updates are the norm, so an hour by default.
 const DefaultStallS = 3600

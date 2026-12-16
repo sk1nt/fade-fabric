@@ -314,4 +314,4 @@ printf '{"schema":"fade-fabric.bench.v2","status":"%s","tool":"nccl-collectives"
   "${H2D:-null}" "${D2H:-null}" "${D2D:-null}" "$(q "$PCIE_LINK")" \
   "$(command -v nvbandwidth >/dev/null 2>&1 && echo true || echo false)"
 
-[ "$STATUS" = ok ] && exit 0 || exit 0
+exit 0

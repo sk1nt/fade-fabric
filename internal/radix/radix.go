@@ -96,7 +96,7 @@ func NodeRadix(facts map[string]any) map[string]any {
 			numaSet = append(numaSet, w["numa"])
 		}
 	}
-	vendor := gpuVendor(gpu)
+	vendor := GpuVendor(gpu)
 	amd := LinkFanout(XgmiMatrix(gpu["rocm_smi_showtopo"]), directRe)
 	nvlink := LinkFanout(TopoMatrix(gpu["nvidia_smi_topo_m"]), directRe)
 	pairs := mergePairs(TopoMatrix(gpu["nvidia_smi_topo_m"]), XgmiMatrix(gpu["rocm_smi_showtopo"]))
@@ -319,8 +319,6 @@ func GpuVendor(gpu map[string]string) string {
 	}
 	return "none"
 }
-
-func gpuVendor(gpu map[string]string) string { return GpuVendor(gpu) }
 
 // NicCensus lists physical NICs, speed, MTU, pause counters.
 func NicCensus(facts map[string]any) []map[string]any {
@@ -611,19 +609,10 @@ func SwitchRadix(nos map[string]any) map[string]any {
 	}
 }
 
-// oversubOut is Python's max(..., default=0): the float max when any switch has a
-// truthy oversubscription, else the int 0 — not 0.0.
-func oversubOut(max float64, found bool) any {
-	if found {
-		return max
-	}
-	return 0
-}
-
-// aggregateOut is the same rule for node_aggregate_gbps: Python's
-// max(..., default=0) yields the int 0 when no node has an ok rail model, and
-// the artifact must not print 0.0 in its place.
-func aggregateOut(max float64, found bool) any {
+// pyMaxDefault is Python's max(..., default=0): the float max when anything
+// was found, else the int 0 — not 0.0. It backs both switch_oversubscription_max
+// and node_aggregate_gbps, where the artifact must not print 0.0 in place of 0.
+func pyMaxDefault(max float64, found bool) any {
 	if found {
 		return max
 	}
@@ -830,7 +819,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			"node_gpu_min_pcie_gen":         minGen,
 			"switch_downlink_max":           downlinkMax,
 			"switch_uplink_min":             uplinkMin,
-			"switch_oversubscription_max":   oversubOut(oversubMax, hasOversub),
+			"switch_oversubscription_max":   pyMaxDefault(oversubMax, hasOversub),
 			"link_count":                    len(links),
 			"node_gpu_vendor":               toAny(vendors),
 			"node_gpu_min_nvlink_fanout":    nilIfNoInt(hasNVLink, minNVLink),
@@ -840,7 +829,7 @@ func Build(factsByTarget map[string]map[string]any, nosByTarget map[string]map[s
 			"rail_min":                      nilIfNoInt(hasRailMin, railMin),
 			"standard_eight_wire":           nilIfNoInt(hasEight, eightWire),
 			"gpu_nic_local_affinity":        nilIfNoInt(hasAffinity, localAffinity),
-			"node_aggregate_gbps":           aggregateOut(aggregate, hasAggregate),
+			"node_aggregate_gbps":           pyMaxDefault(aggregate, hasAggregate),
 			"clos":                          clos,
 			"overlay":                       overlayRadix,
 		},

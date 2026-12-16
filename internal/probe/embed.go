@@ -39,16 +39,6 @@ func Text(kind, name string) (string, bool) {
 	return string(body), true
 }
 
-// SHA is the collector's identity, the value provenance records as
-// `collector_sha`.
-func SHA(kind, name string) (string, bool) {
-	body, ok := Text(kind, name)
-	if !ok {
-		return "", false
-	}
-	return hash(body), true
-}
-
 // Census is the `{kind/name: {sha256, bytes}}` map provenance records and
 // `fab preflight` prints, so a pack can be compared across builds.
 func Census() map[string]any {

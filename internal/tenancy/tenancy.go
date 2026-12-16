@@ -104,7 +104,7 @@ func TenantRtStrings(expectations map[string]any) map[string][]string {
 // RtOverlaps is the pairs of tenants that share a route target.
 func RtOverlaps(expectations map[string]any) []map[string]any {
 	rts := TenantRtStrings(expectations)
-	names := sortedStringKeys(rts)
+	names := sortedKeys(rts)
 	var overlaps []map[string]any
 	for i, left := range names {
 		for _, right := range names[i+1:] {
@@ -160,7 +160,7 @@ func SharedBridges(vnis []map[string]any, expectations map[string]any) []map[str
 		byBridge[b][tenant] = true
 	}
 	var out []map[string]any
-	for _, b := range sortedStringKeys(byBridge) {
+	for _, b := range sortedKeys(byBridge) {
 		if len(byBridge[b]) > 1 {
 			out = append(out, map[string]any{"bridge": b, "tenants": toAny(sortedBool(byBridge[b]))})
 		}
@@ -283,7 +283,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 			unserved = append(unserved, anyText(row["name"]))
 		}
 	}
-	add("tenancy.vnis_present", verdictOf(len(unserved) > 0), listOrNone("tenants with no VNI here", unserved))
+	add("tenancy.vnis_present", map[bool]string{true: "fail", false: "pass"}[len(unserved) > 0], listOrNone("tenants with no VNI here", unserved))
 
 	var missingVrf []string
 	for _, row := range tenantRows {
@@ -291,7 +291,7 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 			missingVrf = append(missingVrf, anyText(row["name"]))
 		}
 	}
-	add("tenancy.vrf_present", verdictOf(len(missingVrf) > 0), listOrNone("tenants whose VRF is absent", missingVrf))
+	add("tenancy.vrf_present", map[bool]string{true: "fail", false: "pass"}[len(missingVrf) > 0], listOrNone("tenants whose VRF is absent", missingVrf))
 
 	if len(overlaps) > 0 {
 		add("tenancy.rt_isolation", "fail", "shared route targets: "+pyReprList(mapsToAny(overlaps)))
@@ -365,13 +365,6 @@ func Checks(vrfs []map[string]any, vnis []map[string]any, tenantRows []map[strin
 	add("tenancy.lost_in_underlay", lbVerdict,
 		fmt.Sprintf("loopback pool=%s vtep_source=%s", pyfmt.PyStr(underlay["loopback_pool"]), pyfmt.PyStr(underlay["vtep_source"])))
 	return out
-}
-
-func verdictOf(fail bool) string {
-	if fail {
-		return "fail"
-	}
-	return "pass"
 }
 
 func listOrNone(prefix string, list []string) string {
@@ -605,8 +598,6 @@ func sortedKeys[V any](m map[string]V) []string {
 	slices.Sort(keys)
 	return keys
 }
-
-func sortedStringKeys[V any](m map[string]V) []string { return sortedKeys(m) }
 
 func sortedBool(set map[string]bool) []string {
 	out := make([]string, 0, len(set))

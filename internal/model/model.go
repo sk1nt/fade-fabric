@@ -1169,9 +1169,8 @@ func str(v any) string {
 	return pyfmt.PyStr(v)
 }
 
-func pyStr(v any) string      { return pyfmt.PyStr(v) }
-func pyBool(v any) bool       { return pyfmt.PyBool(v) }
-func pyBoolStr(b bool) string { return pyfmt.PyBoolStr(b) }
+func pyStr(v any) string { return pyfmt.PyStr(v) }
+func pyBool(v any) bool  { return pyfmt.PyBool(v) }
 
 func toInt(v any) int {
 	switch t := v.(type) {
@@ -1335,13 +1334,6 @@ func union(a []any, b []any) []any {
 
 func maxInt(a, b int) int {
 	if a > b {
-		return a
-	}
-	return b
-}
-
-func minFloat(a, b float64) float64 {
-	if a < b {
 		return a
 	}
 	return b

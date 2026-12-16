@@ -34,12 +34,6 @@
     "ondemand",
     "per_work_order"
   ],
-  "cadence_samples_per_day": {
-    "1min": 1440,
-    "10min": 144,
-    "hourly": 24,
-    "daily": 1
-  },
   "retention_tiers": {
     "hot": 90,
     "warm": 730,

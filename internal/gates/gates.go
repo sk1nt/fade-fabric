@@ -345,6 +345,19 @@ func numeric(observed any) bool {
 	return false
 }
 
+// verdictFor maps a gate outcome to its verdict: pass when the comparison
+// holds, warn for a warn/info severity, fail otherwise. Both the non-numeric
+// and the measured branches go through it so the severity rule has one home.
+func verdictFor(g Gate, ok bool) string {
+	if ok {
+		return "pass"
+	}
+	if g.Severity == "warn" || g.Severity == "info" {
+		return "warn"
+	}
+	return "fail"
+}
+
 // Evaluate gates a metric set. collected=false means no metrics document exists.
 func Evaluate(metrics map[string]any, gates []Gate, profile string, collected bool, target string) *GateReport {
 	report := &GateReport{Profile: profile, Target: target}
@@ -384,30 +397,17 @@ func Evaluate(metrics map[string]any, gates []Gate, profile string, collected bo
 		needsNumber := gate.Op == "min" || gate.Op == "max"
 		if needsNumber && !numeric(observed) {
 			// A non-numeric observation fails the gate like any other
-			// measured failure, so severity governs the verdict here too:
-			// a warn/info gate must never count as a fail.
+			// measured failure, so severity governs the verdict here too.
 			reason := fmt.Sprintf("metric %s is not numeric: %s", gate.Metric, pyfmt.PyRepr(observed))
-			if gate.Severity == "warn" || gate.Severity == "info" {
-				counts["warn"]++
-				report.Gates = append(report.Gates, row(gate, "warn", observed, reason))
-			} else {
-				counts["fail"]++
-				report.Gates = append(report.Gates, row(gate, "fail", observed, reason))
-			}
+			verdict := verdictFor(gate, false)
+			counts[verdict]++
+			report.Gates = append(report.Gates, row(gate, verdict, observed, reason))
 			continue
 		}
 		ok, reason := Compare(gate.Op, observed, gate.Value)
-		switch {
-		case ok:
-			counts["pass"]++
-			report.Gates = append(report.Gates, row(gate, "pass", observed, reason))
-		case gate.Severity == "warn" || gate.Severity == "info":
-			counts["warn"]++
-			report.Gates = append(report.Gates, row(gate, "warn", observed, reason))
-		default:
-			counts["fail"]++
-			report.Gates = append(report.Gates, row(gate, "fail", observed, reason))
-		}
+		verdict := verdictFor(gate, ok)
+		counts[verdict]++
+		report.Gates = append(report.Gates, row(gate, verdict, observed, reason))
 	}
 	report.Summary = map[string]any{
 		"pass": counts["pass"], "fail": counts["fail"], "warn": counts["warn"], "skip": counts["skip"],

@@ -35,7 +35,6 @@ const toyContract = `{
   "revision": 1,
   "domains": ["asset"],
   "cadences": ["hourly", "10min"],
-  "cadence_samples_per_day": {"10min": 144, "hourly": 24},
   "retention_tiers": {"hot": 90, "warm": 730, "cold": 2555},
   "retention_bands": [
     {"min_samples_per_day": 144, "tier": "hot"},

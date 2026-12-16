@@ -319,7 +319,7 @@ func (r *Rest) Run(name, cmd string, opts RunOpts) Exec {
 			"-u", fmt.Sprintf("%s:%s", userOrDefault(t), password), url}
 	case "eos":
 		url := fmt.Sprintf("https://%s/command-api", t.Host)
-		payload := fmt.Sprintf(`{"format": "json", "version": 1, "cmds": [%s]}`, quoteJSON(cmd))
+		payload := fmt.Sprintf(`{"format": "json", "version": 1, "cmds": [%s]}`, fmt.Sprintf("%q", cmd))
 		argv = []string{"curl", "-sS", "-k", "-m", fmt.Sprint(r.timeout),
 			"-u", fmt.Sprintf("%s:%s", userOrDefault(t), password),
 			"-H", "content-type: application/json", "-d", payload, url}
@@ -423,8 +423,4 @@ func userOrDefault(t spec.Target) string {
 		return t.User
 	}
 	return "admin"
-}
-
-func quoteJSON(s string) string {
-	return fmt.Sprintf("%q", s)
 }
