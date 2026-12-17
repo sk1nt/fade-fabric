@@ -9,6 +9,46 @@ not a model repo, not an orchestrator.
 Status: implemented and running against a real box (2x RTX 5090, no NVLink, PCIe Gen5 x16,
 no RDMA devices). Git repo on `main`, pushed to `github.com/sk1nt/fade-fabric`.
 
+## Standing Engineering Standards
+
+Canonical full list (19 rules): `/home/rwest/projects/AGENTS.md`. This section is a
+self-contained pointer so a standalone session enforces every rule without prose bloat.
+
+- **Main objective:** static zero-dependency Go GPU/AI fabric CLI (`fab`: probe, map,
+  verify, bench, operate). Not a service, model repo, or orchestrator — flag any
+  off-objective request before writing code.
+- **Language & pinning:** lead with Go (latest); Python is for training/existing helpers
+  only. Go >= 1.26, stdlib only, no third-party modules; Python stdlib helpers only.
+  A version pin needs a documented technical reason — never "just because" (e.g.
+  `CUDA_ARCHS=120` for sm_120 GB202, SHA-256 vendor packs).
+- **Code:** read all relevant code first; clean, compact, non-redundant code is king —
+  consolidate/reuse instead of duplicating logic, abstractions, or prose.
+- **Fanout & verification:** fan out agents for independent slices (check
+  `qwen_pool_status` first, max 4 workers per GPU replica); verification-at-minimum
+  posture with intake expected; one 6-way parallel optimization pass per coding task
+  (algorithm/complexity, allocations/memory, concurrency/I/O, hot-path tightening,
+  code compaction/dedup, startup/dependency overhead) — adopt only empirically
+  verified wins with all gates green.
+- **Evidence:** empirical evidence only — zero assumptions about repo state, versions,
+  running processes, or test outcomes. Fast box: never be lazy or cut corners.
+- **Scratch:** `/home/rwest/scratch` is erased every night; never RAM-backed `/tmp`
+  or a `.scratch/` dir inside the repo.
+- **Dirty repo:** offer to clean up, commit, and push existing work before editing.
+- **Parity:** prove running parity (live binary, systemd service, venv), not just unit
+  tests — or explicitly state it was not reloaded.
+- **Git hygiene:** zero build/cache/tool garbage (`__pycache__/`, `*.pyc`, `target/`,
+  `.scratch/`); run Python with `-B` / `PYTHONDONTWRITEBYTECODE=1`.
+- **Gates:** honest gates only — never silence lint, weaken thresholds, or fabricate
+  `0`/silent passes; every skip names the missing prerequisite.
+- **Post-conditions:** verify live (remote SHA after push, test count > 0, health
+  endpoints, train-vs-inference wire parity) — never trust a wrapper exit 0 alone.
+- **Cleanup:** root-cause fixes over band-aids; delete dead code once zero live
+  consumers are empirically proven.
+- **Occupancy:** check GPU/pool occupancy (`qwen_pool_status` / `nvidia-smi`) before
+  heavy jobs, benchmarks, or model loads.
+- **Three strikes:** on the 3rd identical `(tool, refusal class, target)` failure,
+  stop and report the verbatim errors.
+
 ## Project Overview
 
 Five jobs in order, each writing artifacts under `results/<YYYY-MM-DD>/<target>-<runid>/`:
